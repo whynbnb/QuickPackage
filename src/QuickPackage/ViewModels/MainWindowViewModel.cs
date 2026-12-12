@@ -2047,21 +2047,37 @@ public partial class MainWindowViewModel : ObservableObject
         StatusMessage = Loc.T("Checking for updates…");
         try
         {
-            _updates = await _manager.CheckUpdatesAsync(cts.Token);
+            var check = await _manager.CheckUpdatesAsync(cts.Token);
             if (cts.IsCancellationRequested)
             {
                 StatusMessage = Loc.T("Cancelled");
                 return;
             }
+            // Preserve the previous markers for a backend whose check failed:
+            // a network or tool failure must not look like "no updates".
+            foreach (var backend in check.FailedBackends)
+            {
+                if (_updates.TryGetValue(backend, out var previous))
+                    check.Updates[backend] = previous;
+            }
+            _updates = check.Updates;
             _updatesLoaded = true;
             ApplyUpdatesToModels();
             ApplyFilter();
             SyncFilterSelection();
             UpdateCounters();
             RebuildDetail(SelectedPackage);
-            StatusMessage = HasUpdates
-                ? Loc.T("%1 updates available", _scopedUpdateCount)
-                : Loc.T("All packages are up to date");
+            var failed = check.FailedBackends
+                .Where(backend => _all.Any(item =>
+                    item.Model.Backend == backend && item.Model.Installed))
+                .Select(BackendInfo.DisplayName)
+                .OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+            StatusMessage = failed.Count > 0
+                ? Loc.T("Some update checks failed: %1", string.Join(", ", failed))
+                : HasUpdates
+                    ? Loc.T("%1 updates available", _scopedUpdateCount)
+                    : Loc.T("All packages are up to date");
         }
         catch (OperationCanceledException)
         {

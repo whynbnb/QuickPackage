@@ -737,5 +737,6 @@ internal static class TranslationsZh
         ["The system package manager is APT (Debian/Ubuntu)."] = "系统包管理器为 APT（Debian/Ubuntu）。",
         ["The system package manager is pacman (Arch Linux)."] = "系统包管理器为 pacman（Arch Linux）。",
         ["Could not read repository metadata; installed packages are shown without repository information."] = "无法读取仓库元数据；已安装软件包将不显示仓库来源。",
+        ["Some update checks failed: %1"] = "部分更新检查失败：%1",
     };
 }

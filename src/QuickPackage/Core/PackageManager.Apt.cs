@@ -531,15 +531,15 @@ public sealed partial class PackageManager
         }
     }
 
-    private async Task<Dictionary<string, string>> AptUpdateNamesAsync(
+    private async Task<Dictionary<string, string>?> AptUpdateNamesAsync(
         CancellationToken cancellationToken)
     {
         var run = await CommandRunner.RunAsync(
             "apt", ["list", "--upgradable"], _downloadTimeoutMilliseconds,
             AptEnvironment(), cancellationToken, logOutput: false).ConfigureAwait(false);
         var updates = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (!run.Ok && run.Output.Length == 0)
-            return updates;
+        if (!run.Ok)
+            return null;
         foreach (var rawLine in run.Output.Split('\n'))
         {
             var line = rawLine.TrimEnd('\r');

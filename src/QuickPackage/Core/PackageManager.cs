@@ -1358,11 +1358,15 @@ public sealed partial class PackageManager
 
     // --------------------------------------------------------------- updates
 
-    public async Task<Dictionary<Backend, Dictionary<string, string>>> CheckUpdatesAsync(
+    public sealed record UpdateCheckResult(
+        Dictionary<Backend, Dictionary<string, string>> Updates,
+        IReadOnlySet<Backend> FailedBackends);
+
+    public async Task<UpdateCheckResult> CheckUpdatesAsync(
         CancellationToken cancellationToken)
     {
         var helper = AurHelper();
-        var tasks = new List<Task<(Backend Key, Dictionary<string, string> Updates)>>();
+        var tasks = new List<Task<(Backend Key, Dictionary<string, string>? Updates)>>();
 
         if (SystemBackend == Backend.Pacman && _enabled[Backend.Pacman])
             tasks.Add(Wrap(Backend.Pacman, QueryPacmanUpdatesAsync(cancellationToken)));
@@ -1381,17 +1385,23 @@ public sealed partial class PackageManager
 
         var results = await Task.WhenAll(tasks).ConfigureAwait(false);
         var updates = new Dictionary<Backend, Dictionary<string, string>>();
+        var failed = new HashSet<Backend>();
         foreach (var (key, map) in results)
         {
+            if (map is null)
+            {
+                failed.Add(key);
+                continue;
+            }
             if (!updates.TryGetValue(key, out var target))
                 updates[key] = target = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var (name, version) in map)
                 target[name] = version;
         }
-        return updates;
+        return new UpdateCheckResult(updates, failed);
 
-        static async Task<(Backend, Dictionary<string, string>)> Wrap(
-            Backend key, Task<Dictionary<string, string>> task)
+        static async Task<(Backend, Dictionary<string, string>?)> Wrap(
+            Backend key, Task<Dictionary<string, string>?> task)
             => (key, await task.ConfigureAwait(false));
     }
 
@@ -1419,7 +1429,7 @@ public sealed partial class PackageManager
         return updates;
     }
 
-    private async Task<Dictionary<string, string>> QueryPacmanUpdatesAsync(CancellationToken cancellationToken)
+    private async Task<Dictionary<string, string>?> QueryPacmanUpdatesAsync(CancellationToken cancellationToken)
     {
         if (CommandRunner.HasExecutable("checkupdates"))
         {
@@ -1443,7 +1453,7 @@ public sealed partial class PackageManager
             .ConfigureAwait(false);
         return fallback.Ok || (fallback.ExitCode == 1 && fallback.Output.Length == 0)
             ? ParseUpdateLines(fallback.Output)
-            : [];
+            : null;
     }
 
     /// <summary>Configured AUR helper, falling back to whichever one is installed.</summary>
@@ -1458,7 +1468,7 @@ public sealed partial class PackageManager
         return null;
     }
 
-    private async Task<Dictionary<string, string>> AurUpdateNamesAsync(
+    private async Task<Dictionary<string, string>?> AurUpdateNamesAsync(
         string helper, CancellationToken cancellationToken)
     {
         var run = await RunNetworkAsync(helper, ["-Qua"], _downloadTimeoutMilliseconds, ProxyEnvironment(Backend.Aur), cancellationToken,
@@ -1466,16 +1476,16 @@ public sealed partial class PackageManager
             .ConfigureAwait(false);
         return run.Ok || (run.ExitCode == 1 && run.Output.Length == 0)
             ? ParseUpdateLines(run.Output)
-            : [];
+            : null;
     }
 
-    private async Task<Dictionary<string, string>> MiseUpdateNamesAsync(CancellationToken cancellationToken)
+    private async Task<Dictionary<string, string>?> MiseUpdateNamesAsync(CancellationToken cancellationToken)
     {
         var updates = new Dictionary<string, string>(StringComparer.Ordinal);
         var run = await RunNetworkAsync("mise", ["outdated"], _downloadTimeoutMilliseconds, ProxyEnvironment(Backend.Mise), cancellationToken)
             .ConfigureAwait(false);
         if (!run.Ok)
-            return updates;
+            return null;
         // Rows: "tool requested current latest path" — latest is the 4th token.
         foreach (var rawLine in run.Output.Split('\n'))
         {
@@ -1487,14 +1497,14 @@ public sealed partial class PackageManager
         return updates;
     }
 
-    private async Task<Dictionary<string, string>> RustupUpdateNamesAsync(CancellationToken cancellationToken)
+    private async Task<Dictionary<string, string>?> RustupUpdateNamesAsync(CancellationToken cancellationToken)
     {
         var updates = new Dictionary<string, string>(StringComparer.Ordinal);
         var run = await RunNetworkAsync("rustup", ["check"], _downloadTimeoutMilliseconds, ProxyEnvironment(Backend.Rustup), cancellationToken,
             expectedExits: [new CommandRunner.ExpectedExit(100, "Updates available")])
             .ConfigureAwait(false);
         if (!run.Ok && run.ExitCode != 100)
-            return updates;
+            return null;
         // "<toolchain> - up to date: …" / "<toolchain> - Update available: 1.90.0 (x) -> 1.91.0 (y)"
         foreach (var rawLine in run.Output.Split('\n'))
         {
@@ -1520,7 +1530,7 @@ public sealed partial class PackageManager
         return updates;
     }
 
-    private async Task<Dictionary<string, string>> FlatpakUpdateNamesAsync(
+    private async Task<Dictionary<string, string>?> FlatpakUpdateNamesAsync(
         CancellationToken cancellationToken)
     {
         var updates = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -1528,18 +1538,18 @@ public sealed partial class PackageManager
             "flatpak", ["remote-ls", "--updates", "--app", "--columns=application,version"],
             _downloadTimeoutMilliseconds, ProxyEnvironment(Backend.Flatpak), cancellationToken).ConfigureAwait(false);
         if (!run.Ok)
-            return updates;
+            return null;
         foreach (var rawLine in run.Output.Split('\n'))
         {
             var columns = rawLine.TrimEnd('\r').Split('\t');
-            if (string.IsNullOrWhiteSpace(columns[0]))
+            if (string.IsNullOrWhiteSpace(columns[0]) || columns[0].Contains(' '))
                 continue;
             updates[columns[0].Trim()] = columns.Length > 1 && columns[1] != "-" ? columns[1].Trim() : string.Empty;
         }
         return updates;
     }
 
-    private async Task<Dictionary<string, string>> CargoUpdateNamesAsync(
+    private async Task<Dictionary<string, string>?> CargoUpdateNamesAsync(
         CancellationToken cancellationToken)
     {
         var updates = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -1547,7 +1557,7 @@ public sealed partial class PackageManager
             "cargo", ["install-update", "--list"], _downloadTimeoutMilliseconds,
             ProxyEnvironment(Backend.Cargo), cancellationToken).ConfigureAwait(false);
         if (!run.Ok)
-            return updates;
+            return null;
         // Rows: "name vInstalled vLatest Yes|No" — only Yes needs an update.
         foreach (var line in run.Output.Split('\n'))
         {
