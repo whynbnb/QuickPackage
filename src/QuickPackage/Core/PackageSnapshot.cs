@@ -215,16 +215,26 @@ public static class SnapshotStore
     public static List<PackageSnapshot> Deserialize(string json)
     {
         var snapshots = JsonSerializer.Deserialize<List<PackageSnapshot>>(json, Options) ?? [];
+        snapshots.RemoveAll(snapshot => snapshot is null);
         foreach (var snapshot in snapshots)
         {
-            if (snapshot is null)
-                continue;
+            if (string.IsNullOrEmpty(snapshot.Id))
+                snapshot.Id = Guid.NewGuid().ToString("N");
             snapshot.Packages ??= [];
             snapshot.Packages.RemoveAll(entry => entry is null);
             var needsMigration = snapshot.SchemaVersion < PackageSnapshot.CurrentSchema;
             foreach (var entry in snapshot.Packages)
             {
-                if (string.IsNullOrEmpty(entry.PackageId))
+                entry.Name ??= string.Empty;
+                entry.PackageId ??= string.Empty;
+                entry.Version ??= string.Empty;
+                entry.Origin ??= string.Empty;
+                entry.Description ??= string.Empty;
+                entry.Size ??= string.Empty;
+                entry.InstallDate ??= string.Empty;
+                entry.Architecture ??= string.Empty;
+                entry.IconFile ??= string.Empty;
+                if (entry.PackageId.Length == 0)
                     entry.PackageId = entry.Name;
                 if (!needsMigration)
                     continue;

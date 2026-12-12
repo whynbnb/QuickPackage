@@ -40,7 +40,16 @@ public partial class SnapshotWindow : Window
             Loc.T("OK"),
             Loc.T("Cancel"));
         if (await dialog.ShowDialog<bool>(this))
-            viewModel.DeleteSelected();
+        {
+            try
+            {
+                viewModel.DeleteSelected();
+            }
+            catch (Exception exception)
+            {
+                await ShowInfoAsync(Loc.T("Delete failed"), exception.Message);
+            }
+        }
     }
 
     private async void OnExport(object? sender, RoutedEventArgs e)

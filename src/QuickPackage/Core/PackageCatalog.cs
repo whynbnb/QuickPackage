@@ -89,10 +89,26 @@ public static class PackageCatalogStore
         var catalog = JsonSerializer.Deserialize<PackageCatalog>(json, Options)
             ?? new PackageCatalog();
         catalog.Packages ??= [];
+        catalog.Packages.RemoveAll(entry => entry is null);
         foreach (var entry in catalog.Packages)
         {
-            if (entry is not null)
-                entry.Versions ??= [];
+            entry.Name ??= string.Empty;
+            entry.PackageId ??= string.Empty;
+            entry.Description ??= string.Empty;
+            entry.Origin ??= string.Empty;
+            entry.Architecture ??= string.Empty;
+            entry.Url ??= string.Empty;
+            entry.Licenses ??= string.Empty;
+            entry.Groups ??= string.Empty;
+            entry.Size ??= string.Empty;
+            entry.DownloadSize ??= string.Empty;
+            entry.InstallDate ??= string.Empty;
+            entry.LatestVersion ??= string.Empty;
+            entry.InstalledVersion ??= string.Empty;
+            entry.Versions ??= [];
+            entry.Versions.RemoveAll(version => version is null);
+            foreach (var version in entry.Versions)
+                version.Version ??= string.Empty;
         }
         PackageCatalogMerger.Deduplicate(catalog);
         if (catalog.SchemaVersion < PackageCatalog.CurrentSchema)
