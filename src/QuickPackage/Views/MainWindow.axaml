@@ -54,26 +54,45 @@
             BorderThickness="0,0,1,0"
             BorderBrush="{DynamicResource DividerBrush}">
       <Grid RowDefinitions="Auto,*,Auto" Margin="8,12" RowSpacing="10">
-        <Grid Grid.Row="0" ColumnDefinitions="Auto,*" Margin="6,0,6,4"
-              IsVisible="{Binding ShowSidebarLabels}">
-          <Border Width="34" Height="34" CornerRadius="9" ClipToBounds="True"
-                  VerticalAlignment="Center"
-                  Background="{DynamicResource AccentSoftBrush}">
+        <StackPanel Grid.Row="0" Spacing="6">
+          <Grid ColumnDefinitions="Auto,*" Margin="6,0,6,4"
+                IsVisible="{Binding ShowSidebarLabels}">
+            <Border Width="34" Height="34" CornerRadius="9" ClipToBounds="True"
+                    VerticalAlignment="Center"
+                    Background="{DynamicResource AccentSoftBrush}">
+              <Image Stretch="Uniform"
+                     Source="avares://QuickPackage/Assets/org.quickpackage.QuickPackage.png"/>
+            </Border>
+            <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="1"
+                        VerticalAlignment="Center">
+              <TextBlock Text="QuickPackage" FontSize="15" FontWeight="Bold"/>
+              <TextBlock Text="{Binding L.PackageManager}" Classes="faint" FontSize="11"/>
+            </StackPanel>
+          </Grid>
+          <Border Width="34" Height="34" CornerRadius="9"
+                  ClipToBounds="True" HorizontalAlignment="Center"
+                  IsVisible="{Binding IsSidebarCollapsed}">
             <Image Stretch="Uniform"
                    Source="avares://QuickPackage/Assets/org.quickpackage.QuickPackage.png"/>
           </Border>
-          <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="1"
-                      VerticalAlignment="Center">
-            <TextBlock Text="QuickPackage" FontSize="15" FontWeight="Bold"/>
-            <TextBlock Text="{Binding L.PackageManager}" Classes="faint" FontSize="11"/>
-          </StackPanel>
-        </Grid>
-        <Border Grid.Row="0" Width="34" Height="34" CornerRadius="9"
-                ClipToBounds="True" HorizontalAlignment="Center"
-                IsVisible="{Binding IsSidebarCollapsed}">
-          <Image Stretch="Uniform"
-                 Source="avares://QuickPackage/Assets/org.quickpackage.QuickPackage.png"/>
-        </Border>
+
+          <!-- Collapse/expand sits under the title so the bottom of the
+               sidebar stays free of navigation entries. -->
+          <Button Classes="nav" Classes.rail="{Binding IsSidebarCollapsed}"
+                  Command="{Binding ToggleSidebarCommand}"
+                  HorizontalAlignment="Stretch"
+                  ToolTip.Tip="{Binding SidebarToggleTip}">
+            <Grid ColumnDefinitions="Auto,*">
+              <Border Classes="navicon">
+                <TextBlock Text="{Binding SidebarToggleText}" Classes="navglyph"/>
+              </Border>
+              <TextBlock Grid.Column="1" Text="{Binding L.CollapseSidebar}" FontSize="13"
+                         Margin="9,0,0,0"
+                         VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                         IsVisible="{Binding ShowSidebarLabels}"/>
+            </Grid>
+          </Button>
+        </StackPanel>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
@@ -102,50 +121,6 @@
                           ItemTemplate="{StaticResource SidebarItemTemplate}"/>
           </StackPanel>
         </ScrollViewer>
-
-        <StackPanel Grid.Row="2" Spacing="2">
-          <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="8,2,8,6"
-                  IsVisible="{Binding ShowSidebarLabels}"/>
-          <Button Classes="nav" Classes.rail="{Binding IsSidebarCollapsed}"
-                  Command="{Binding SettingsCommand}"
-                  ToolTip.Tip="{Binding L.Preferences}">
-            <Grid ColumnDefinitions="Auto,*">
-              <Border Classes="navicon">
-                <TextBlock Text="⚙" Classes="navglyph"/>
-              </Border>
-              <TextBlock Grid.Column="1" Text="{Binding L.Preferences}" FontSize="13"
-                         Margin="9,0,0,0"
-                         VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                         IsVisible="{Binding ShowSidebarLabels}"/>
-            </Grid>
-          </Button>
-          <Button Classes="nav" Classes.rail="{Binding IsSidebarCollapsed}"
-                  Command="{Binding AboutCommand}"
-                  ToolTip.Tip="{Binding L.About}">
-            <Grid ColumnDefinitions="Auto,*">
-              <Border Classes="navicon">
-                <TextBlock Text="ⓘ" Classes="navglyph"/>
-              </Border>
-              <TextBlock Grid.Column="1" Text="{Binding L.About}" FontSize="13"
-                         Margin="9,0,0,0"
-                         VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                         IsVisible="{Binding ShowSidebarLabels}"/>
-            </Grid>
-          </Button>
-          <Button Classes="nav" Classes.rail="{Binding IsSidebarCollapsed}"
-                  Command="{Binding ToggleSidebarCommand}"
-                  ToolTip.Tip="{Binding SidebarToggleTip}">
-            <Grid ColumnDefinitions="Auto,*">
-              <Border Classes="navicon">
-                <TextBlock Text="{Binding SidebarToggleText}" Classes="navglyph"/>
-              </Border>
-              <TextBlock Grid.Column="1" Text="{Binding L.CollapseSidebar}" FontSize="13"
-                         Margin="9,0,0,0"
-                         VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                         IsVisible="{Binding ShowSidebarLabels}"/>
-            </Grid>
-          </Button>
-        </StackPanel>
       </Grid>
     </Border>
 
