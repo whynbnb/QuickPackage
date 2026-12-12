@@ -789,6 +789,12 @@ public sealed partial class PackageManager
         var syncQuery = await CommandRunner.RunAsync(
             "pacman", ["-Si"], _queryTimeoutMilliseconds, environment, cancellationToken)
             .ConfigureAwait(false);
+        var syncAvailable = syncQuery.Ok;
+        if (!syncAvailable)
+        {
+            Report(Loc.T(
+                "Could not read repository metadata; installed packages are shown without repository information."));
+        }
         var sync = new Dictionary<string, Package>(StringComparer.Ordinal);
         var syncOrder = new List<string>();
         foreach (var available in ParsePackageInfo(syncQuery.Output, installed: false))
@@ -814,9 +820,21 @@ public sealed partial class PackageManager
         {
             item.Orphan = orphans.Contains(item.Name);
             installedNames.Add(item.Name);
-            if (sync.TryGetValue(item.Name, out var entry))
+            if (syncAvailable && sync.TryGetValue(item.Name, out var entry))
             {
                 item.Origin = entry.Origin;
+                item.Backend = Backend.Pacman;
+                item.Foreign = false;
+                if (_enabled[Backend.Pacman])
+                    enabled.Add(item);
+            }
+            else if (!syncAvailable)
+            {
+                // Without the sync database there is no way to distinguish
+                // repository packages from AUR/local ones. Keep them as system
+                // packages so they remain visible and removable; do not hide
+                // them all when the AUR backend is disabled.
+                item.Origin = string.Empty;
                 item.Backend = Backend.Pacman;
                 item.Foreign = false;
                 if (_enabled[Backend.Pacman])
