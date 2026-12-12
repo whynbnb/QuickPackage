@@ -32,11 +32,11 @@ package() {
     install -m 755 "$srcdir/$srcdir_name/"*.so "$pkgdir/usr/lib/quickpackage/"
     ln -s ../lib/quickpackage/QuickPackage "$pkgdir/usr/bin/quickpackage"
     sed "s|^Exec=.*|Exec=quickpackage|" \
-        "$srcdir/$srcdir_name/share/applications/org.quickpackage.QuickPackage.desktop" \
-        > "$pkgdir/usr/share/applications/org.quickpackage.QuickPackage.desktop"
+        "$srcdir/$srcdir_name/share/applications/me.whynbnb.QuickPackage.desktop" \
+        > "$pkgdir/usr/share/applications/me.whynbnb.QuickPackage.desktop"
     cp -a "$srcdir/$srcdir_name/share/icons/hicolor" "$pkgdir/usr/share/icons/"
     install -m 644 \
-        "$srcdir/$srcdir_name/share/metainfo/org.quickpackage.QuickPackage.metainfo.xml" \
+        "$srcdir/$srcdir_name/share/metainfo/me.whynbnb.QuickPackage.metainfo.xml" \
         "$pkgdir/usr/share/metainfo/"
     install -m 644 "$srcdir/$srcdir_name/LICENSE" \
         "$pkgdir/usr/share/licenses/$pkgname/LICENSE"

@@ -36,10 +36,10 @@ rm -f "$LIB_DIR/install.sh"
 ln -sfn "$LIB_DIR/QuickPackage" "$BIN_DIR/QuickPackage"
 
 sed "s|^Exec=.*|Exec=$BIN_DIR/QuickPackage|" \
-    "$HERE/share/applications/org.quickpackage.QuickPackage.desktop" \
-    > "$APPLICATIONS/org.quickpackage.QuickPackage.desktop"
+    "$HERE/share/applications/me.whynbnb.QuickPackage.desktop" \
+    > "$APPLICATIONS/me.whynbnb.QuickPackage.desktop"
 cp -a "$HERE/share/icons/hicolor/." "$ICONS/"
-cp "$HERE/share/metainfo/org.quickpackage.QuickPackage.metainfo.xml" "$METAINFO/"
+cp "$HERE/share/metainfo/me.whynbnb.QuickPackage.metainfo.xml" "$METAINFO/"
 
 update-desktop-database "$APPLICATIONS" >/dev/null 2>&1 || true
 gtk-update-icon-cache -f -t "$ICONS" >/dev/null 2>&1 || true

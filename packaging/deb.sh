@@ -62,10 +62,10 @@ strip_debug_files "$ROOTDIR/usr/lib/quickpackage"
 ln -s ../lib/quickpackage/QuickPackage "$ROOTDIR/usr/bin/$PACKAGE"
 
 sed "s|^Exec=.*|Exec=$PACKAGE|" \
-    "$ROOT/data/org.quickpackage.QuickPackage.desktop" \
-    > "$ROOTDIR/usr/share/applications/org.quickpackage.QuickPackage.desktop"
+    "$ROOT/data/me.whynbnb.QuickPackage.desktop" \
+    > "$ROOTDIR/usr/share/applications/me.whynbnb.QuickPackage.desktop"
 cp -a "$ROOT/data/icons/hicolor/." "$ROOTDIR/usr/share/icons/hicolor/"
-cp "$ROOT/data/org.quickpackage.QuickPackage.metainfo.xml" \
+cp "$ROOT/data/me.whynbnb.QuickPackage.metainfo.xml" \
     "$ROOTDIR/usr/share/metainfo/"
 
 cp "$ROOT/LICENSE" "$ROOTDIR/usr/share/doc/$PACKAGE/LICENSE"

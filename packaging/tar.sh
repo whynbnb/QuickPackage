@@ -40,9 +40,9 @@ strip_debug_files "$STAGE"
 
 mkdir -p "$STAGE/share/applications" "$STAGE/share/icons/hicolor" \
     "$STAGE/share/metainfo" "$STAGE/docs"
-cp "$ROOT/data/org.quickpackage.QuickPackage.desktop" "$STAGE/share/applications/"
+cp "$ROOT/data/me.whynbnb.QuickPackage.desktop" "$STAGE/share/applications/"
 cp -a "$ROOT/data/icons/hicolor/." "$STAGE/share/icons/hicolor/"
-cp "$ROOT/data/org.quickpackage.QuickPackage.metainfo.xml" "$STAGE/share/metainfo/"
+cp "$ROOT/data/me.whynbnb.QuickPackage.metainfo.xml" "$STAGE/share/metainfo/"
 cp "$ROOT/LICENSE" "$ROOT/README.md" "$ROOT/README.zh-CN.md" "$STAGE/"
 cp -a "$ROOT/docs/en" "$ROOT/docs/zh-CN" "$STAGE/docs/"
 install -m 755 "$ROOT/packaging/tarball/install.sh" "$STAGE/install.sh"

@@ -115,9 +115,9 @@ All packages use the same layout:
 ```text
 /usr/lib/quickpackage/                 application + native libraries
 /usr/bin/quickpackage -> ../lib/quickpackage/QuickPackage
-/usr/share/applications/org.quickpackage.QuickPackage.desktop
-/usr/share/icons/hicolor/*/apps/org.quickpackage.QuickPackage.png
-/usr/share/metainfo/org.quickpackage.QuickPackage.metainfo.xml
+/usr/share/applications/me.whynbnb.QuickPackage.desktop
+/usr/share/icons/hicolor/*/apps/me.whynbnb.QuickPackage.png
+/usr/share/metainfo/me.whynbnb.QuickPackage.metainfo.xml
 /usr/share/doc/quickpackage/           deb docs
 /usr/share/licenses/quickpackage/      Arch license
 ```
@@ -126,6 +126,31 @@ The `.deb` is assembled with `ar`/`tar` and does not require `dpkg-deb`. The
 Arch package is assembled directly with `bsdtar`/`zstd` and does not require
 `makepkg`, which is what makes arm64 packaging possible on the Ubuntu arm
 runner.
+
+## Local data migration (1.0)
+
+The 1.0 rebrand uses the application id `me.whynbnb.QuickPackage` for the XDG
+config and data directories:
+
+```text
+$XDG_CONFIG_HOME/me.whynbnb.QuickPackage/quickpackagerc
+$XDG_CONFIG_HOME/me.whynbnb.QuickPackage/quickpackage-snapshots.json
+$XDG_CONFIG_HOME/me.whynbnb.QuickPackage/quickpackage-snapshot-prefs.json
+$XDG_DATA_HOME/me.whynbnb.QuickPackage/appimages
+$XDG_DATA_HOME/me.whynbnb.QuickPackage/package-catalog.json
+$XDG_DATA_HOME/me.whynbnb.QuickPackage/snapshot-icons
+```
+
+The application intentionally does not contain migration code. A one-time
+helper moves a local profile and rewrites the absolute paths stored in the
+AppImage manifest and generated desktop entries:
+
+```bash
+./packaging/migrate-local-data.sh
+```
+
+It also renames the application desktop entry and icons to the new id. Run it
+once after upgrading; it is safe to re-run.
 
 ## GitHub Actions
 
@@ -159,4 +184,6 @@ Only these options exist for arm64 AOT:
   且 Mesa/LLVM 仍可能崩溃，因此默认不发布。
 - AppImage 用 AOT 产物制作，是“单文件分发”的推荐方案。
 - 发布 deb 应在 Ubuntu 22.04 上构建，避免 Arch glibc 过新导致 Debian 不兼容。
+- 1.0 的应用 ID 是 `me.whynbnb.QuickPackage`，XDG 配置/数据目录随之改变；
+  应用本身不做迁移，可执行一次 `packaging/migrate-local-data.sh` 移动本地数据。
 - 暂不发布 AUR；`packaging/arch/PKGBUILD.in` 只是模板。

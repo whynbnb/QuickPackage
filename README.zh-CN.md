@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="data/icons/hicolor/256x256/apps/org.quickpackage.QuickPackage.png" width="128" alt="QuickPackage 图标">
+  <img src="data/icons/hicolor/256x256/apps/me.whynbnb.QuickPackage.png" width="128" alt="QuickPackage 图标">
 </p>
 
 <h1 align="center">QuickPackage</h1>
@@ -71,7 +71,7 @@ mkdir -p ~/.local/lib/quickpackage ~/.local/bin \
 cp -r src/QuickPackage/bin/Release/net10.0/linux-x64/publish/. \
   ~/.local/lib/quickpackage/
 ln -sf ~/.local/lib/quickpackage/QuickPackage ~/.local/bin/QuickPackage
-cp data/org.quickpackage.QuickPackage.desktop ~/.local/share/applications/
+cp data/me.whynbnb.QuickPackage.desktop ~/.local/share/applications/
 cp -r data/icons/hicolor/* ~/.local/share/icons/hicolor/
 update-desktop-database ~/.local/share/applications
 gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor

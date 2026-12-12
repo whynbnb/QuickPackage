@@ -1,11 +1,16 @@
 [Desktop Entry]
 Type=Application
 Name=QuickPackage
+Name[zh_CN]=QuickPackage 软件包管理
 GenericName=Package Manager
+GenericName[zh_CN]=软件包管理器
 Comment=Package manager for pacman, APT, Flatpak, cargo and AUR
+Comment[zh_CN]=管理 pacman、AUR、Flatpak、cargo 及开发者工具链
 Exec=QuickPackage
-Icon=org.quickpackage.QuickPackage
+Icon=me.whynbnb.QuickPackage
 Terminal=false
 Categories=System;PackageManager;
 Keywords=pacman;aur;apt;debian;ubuntu;flatpak;cargo;mise;rustup;fvm;package;install;update;
 StartupNotify=true
+SingleMainWindow=true
+X-KDE-StartupNotify=true

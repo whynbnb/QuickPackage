@@ -57,22 +57,11 @@ public sealed partial class AppImageManager
     private static readonly string[] IconExtensions =
         [".png", ".svg", ".jpg", ".jpeg", ".webp", ".xpm"];
 
-    public static string DataHome
-    {
-        get
-        {
-            var xdg = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
-            if (!string.IsNullOrEmpty(xdg))
-                return xdg;
-            return Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                ".local", "share");
-        }
-    }
+    public static string DataHome => AppInfo.DataHome;
 
     /// <summary>Directory holding the installed AppImages and the manifest.</summary>
     public static string RootDirectory
-        => Path.Combine(DataHome, "quickpackage", "appimages");
+        => Path.Combine(AppInfo.DataDirectory, "appimages");
 
     public static string ApplicationsDirectory
         => Path.Combine(DataHome, "applications");

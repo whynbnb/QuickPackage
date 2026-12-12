@@ -119,7 +119,7 @@ public static class SnapshotStore
     /// directory, next to the AppImage store.
     /// </summary>
     public static string IconRootDirectory
-        => Path.Combine(AppImageManager.DataHome, "quickpackage", "snapshot-icons");
+        => Path.Combine(AppInfo.DataDirectory, "snapshot-icons");
 
     public static string IconDirectory(string snapshotId)
         => Path.Combine(IconRootDirectory, SafeId(snapshotId));

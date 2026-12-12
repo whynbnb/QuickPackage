@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>org.quickpackage.QuickPackage</id>
+  <id>me.whynbnb.QuickPackage</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>QuickPackage</name>
@@ -15,7 +15,7 @@
       <li>HTTP/SOCKS5 proxy support, light/dark themes and English/Chinese UI</li>
     </ul>
   </description>
-  <launchable type="desktop-id">org.quickpackage.QuickPackage.desktop</launchable>
+  <launchable type="desktop-id">me.whynbnb.QuickPackage.desktop</launchable>
   <categories>
     <category>System</category>
     <category>PackageManager</category>

@@ -60,7 +60,7 @@ public sealed class PackageCatalogVersion
 public static class PackageCatalogStore
 {
     public static string FilePath
-        => Path.Combine(AppImageManager.DataHome, "quickpackage", "package-catalog.json");
+        => Path.Combine(AppInfo.DataDirectory, "package-catalog.json");
 
     public static PackageCatalog Load()
     {

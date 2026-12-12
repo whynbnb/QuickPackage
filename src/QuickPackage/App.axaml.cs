@@ -24,7 +24,7 @@ public partial class App : Application
             Resources["ContentControlThemeFontFamily"] = FontStrategy.PrimaryFamily;
             // One window icon for every top-level window, including dialogs.
             Resources["AppIcon"] = new WindowIcon(AssetLoader.Open(
-                new Uri("avares://QuickPackage/Assets/org.quickpackage.QuickPackage.png")));
+                new Uri("avares://QuickPackage/Assets/me.whynbnb.QuickPackage.png")));
             desktop.MainWindow = new MainWindow();
         }
         base.OnFrameworkInitializationCompleted();

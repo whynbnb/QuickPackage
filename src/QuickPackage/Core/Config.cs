@@ -1,8 +1,8 @@
 namespace QuickPackage.Core;
 
 /// <summary>
-/// INI store ("quickpackagerc") in the established format, so user settings
-/// from earlier releases carry over.
+/// INI store ("quickpackagerc") inside the application-specific XDG config
+/// directory.
 /// </summary>
 public sealed class Config
 {
@@ -10,15 +10,7 @@ public sealed class Config
         new(StringComparer.Ordinal);
 
     public static string FilePath
-    {
-        get
-        {
-            var baseDir = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
-            if (string.IsNullOrEmpty(baseDir))
-                baseDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
-            return Path.Combine(baseDir, "quickpackagerc");
-        }
-    }
+        => Path.Combine(AppInfo.ConfigDirectory, "quickpackagerc");
 
     public static Config Load()
     {

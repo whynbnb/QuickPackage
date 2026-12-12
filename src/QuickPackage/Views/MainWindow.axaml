@@ -62,7 +62,7 @@
                     VerticalAlignment="Center"
                     Background="{DynamicResource AccentSoftBrush}">
               <Image Stretch="Uniform"
-                     Source="avares://QuickPackage/Assets/org.quickpackage.QuickPackage.png"/>
+                     Source="avares://QuickPackage/Assets/me.whynbnb.QuickPackage.png"/>
             </Border>
             <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="1"
                         VerticalAlignment="Center">
@@ -74,7 +74,7 @@
                   ClipToBounds="True" HorizontalAlignment="Center"
                   IsVisible="{Binding IsSidebarCollapsed}">
             <Image Stretch="Uniform"
-                   Source="avares://QuickPackage/Assets/org.quickpackage.QuickPackage.png"/>
+                   Source="avares://QuickPackage/Assets/me.whynbnb.QuickPackage.png"/>
           </Border>
 
           <!-- Collapse/expand sits under the title so the bottom of the

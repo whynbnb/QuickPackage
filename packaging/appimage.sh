@@ -41,18 +41,18 @@ strip_debug_files "$APPDIR"
 chmod -R a+rX "$APPDIR"
 
 sed "s|^Exec=.*|Exec=QuickPackage|" \
-    "$ROOT/data/org.quickpackage.QuickPackage.desktop" \
-    > "$APPDIR/org.quickpackage.QuickPackage.desktop"
-cp "$APPDIR/org.quickpackage.QuickPackage.desktop" \
-    "$APPDIR/usr/share/applications/org.quickpackage.QuickPackage.desktop"
-cp "$ROOT/data/icons/hicolor/256x256/apps/org.quickpackage.QuickPackage.png" \
-    "$APPDIR/org.quickpackage.QuickPackage.png"
+    "$ROOT/data/me.whynbnb.QuickPackage.desktop" \
+    > "$APPDIR/me.whynbnb.QuickPackage.desktop"
+cp "$APPDIR/me.whynbnb.QuickPackage.desktop" \
+    "$APPDIR/usr/share/applications/me.whynbnb.QuickPackage.desktop"
+cp "$ROOT/data/icons/hicolor/256x256/apps/me.whynbnb.QuickPackage.png" \
+    "$APPDIR/me.whynbnb.QuickPackage.png"
 cp -a "$ROOT/data/icons/hicolor/." "$APPDIR/usr/share/icons/hicolor/"
-cp "$ROOT/data/org.quickpackage.QuickPackage.metainfo.xml" \
+cp "$ROOT/data/me.whynbnb.QuickPackage.metainfo.xml" \
     "$APPDIR/usr/share/metainfo/"
 # appimagetool historically looks for the .appdata.xml spelling.
-cp "$ROOT/data/org.quickpackage.QuickPackage.metainfo.xml" \
-    "$APPDIR/usr/share/metainfo/org.quickpackage.QuickPackage.appdata.xml"
+cp "$ROOT/data/me.whynbnb.QuickPackage.metainfo.xml" \
+    "$APPDIR/usr/share/metainfo/me.whynbnb.QuickPackage.appdata.xml"
 cp "$ROOT/LICENSE" "$APPDIR/LICENSE"
 install -m 755 "$ROOT/packaging/appimage/AppRun" "$APPDIR/AppRun"
 

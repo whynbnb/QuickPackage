@@ -80,7 +80,7 @@ internal static class Program
         => AppBuilder.Configure<App>()
             // Keep the Wayland app id in sync with the installed desktop entry
             // so compositors can associate the window with its icon/metadata.
-            .With(new WaylandPlatformOptions { AppId = "org.quickpackage.QuickPackage" })
+            .With(new WaylandPlatformOptions { AppId = "me.whynbnb.QuickPackage" })
             .UsePlatformDetect()
             // Prefer the native Wayland backend when a compositor is reachable
             // and fall back to the X11 backend otherwise (including XWayland).
