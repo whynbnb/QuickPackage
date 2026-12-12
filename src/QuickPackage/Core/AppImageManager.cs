@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace QuickPackage.Core;
 
@@ -97,6 +99,24 @@ public sealed partial class AppImageManager
             WriteManifest(entries);
             UpdateDesktopDatabase();
         }
+
+        // Older installs may have been captured before the file-name fallback
+        // understood platform suffixes such as _linux_x64. Recover the version
+        // from the original download name so existing entries heal in place.
+        var recovered = false;
+        foreach (var entry in entries)
+        {
+            if (entry.Version.Length > 0 || entry.OriginalFileName.Length == 0)
+                continue;
+            var version = ParseFileName(entry.OriginalFileName).Version;
+            if (version.Length == 0)
+                continue;
+            entry.Version = version;
+            recovered = true;
+        }
+        if (recovered)
+            WriteManifest(entries);
+
         return entries
             .OrderBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(entry => entry.Version, StringComparer.OrdinalIgnoreCase)
@@ -336,12 +356,232 @@ public sealed partial class AppImageManager
         if (result.Name.Length == 0)
             result.Name = "AppImage";
         if (result.Version.Length == 0)
+            result.Version = ReadEmbeddedVersion(root, result);
+        // The release file name is only the last resort. Many AppImages omit
+        // X-AppImage-Version, but the extracted tree often still ships an
+        // AppStream release or an application VERSION file.
+        if (result.Version.Length == 0)
             result.Version = fallback.Version;
 
         result.IconBytes = FindIcon(
             root, values.GetValueOrDefault("Icon", string.Empty), out var extension);
         result.IconExtension = extension;
     }
+
+    /// <summary>
+    /// AppImages have no mandatory version field. Prefer standardized or
+    /// application-provided metadata inside the extracted tree over guessing
+    /// from the download file name.
+    /// </summary>
+    private static string ReadEmbeddedVersion(string root, AppImageInspection result)
+    {
+        var appStream = ReadAppStreamVersion(root);
+        if (appStream.Length > 0)
+            return appStream;
+
+        var rootVersion = ReadVersionValue(Path.Combine(root, "VERSION"));
+        if (rootVersion.Length == 0)
+            rootVersion = ReadVersionValue(Path.Combine(root, "version"));
+        if (rootVersion.Length > 0)
+            return rootVersion;
+
+        var docRoot = Path.Combine(root, "usr", "share", "doc");
+        if (!Directory.Exists(docRoot))
+            return string.Empty;
+
+        var stems = VersionStems(result);
+        var unmatched = new List<string>();
+        try
+        {
+            foreach (var directory in Directory.EnumerateDirectories(docRoot))
+            {
+                string? versionFile;
+                try
+                {
+                    versionFile = Directory.EnumerateFiles(directory)
+                        .FirstOrDefault(file => string.Equals(
+                            Path.GetFileName(file), "VERSION",
+                            StringComparison.OrdinalIgnoreCase));
+                }
+                catch
+                {
+                    continue;
+                }
+                if (versionFile is null)
+                    continue;
+                var version = ReadVersionValue(versionFile);
+                if (version.Length == 0)
+                    continue;
+                var directoryName = NormalizeIdentity(Path.GetFileName(directory));
+                if (stems.Any(stem => IdentitiesMatch(directoryName, stem)))
+                    return version;
+                unmatched.Add(version);
+            }
+        }
+        catch
+        {
+            // Metadata extraction is best effort.
+        }
+
+        // Exactly one app VERSION file is still useful when its directory name
+        // differs from the desktop or executable name.
+        return unmatched.Count == 1 ? unmatched[0] : string.Empty;
+    }
+
+    private static string ReadAppStreamVersion(string root)
+    {
+        foreach (var relative in new[] { "usr/share/metainfo", "usr/share/appdata" })
+        {
+            var directory = Path.Combine(root,
+                relative.Replace('/', Path.DirectorySeparatorChar));
+            if (!Directory.Exists(directory))
+                continue;
+            IEnumerable<string> files;
+            try
+            {
+                files = Directory.EnumerateFiles(directory, "*.xml");
+            }
+            catch
+            {
+                continue;
+            }
+            foreach (var file in files)
+            {
+                var version = ReadAppStreamVersionFile(file);
+                if (version.Length > 0)
+                    return version;
+            }
+        }
+        return string.Empty;
+    }
+
+    private static string ReadAppStreamVersionFile(string path)
+    {
+        try
+        {
+            using var reader = XmlReader.Create(path, new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+            });
+            var document = XDocument.Load(reader);
+            // AppStream requires releases to be listed newest first.
+            foreach (var release in document.Descendants()
+                         .Where(element => element.Name.LocalName == "release"))
+            {
+                var version = NormalizeVersion(
+                    (string?)release.Attribute("version") ?? string.Empty);
+                if (version.Length > 0)
+                    return version;
+            }
+        }
+        catch
+        {
+            // A malformed metadata file must not break inspection.
+        }
+        return string.Empty;
+    }
+
+    private static string ReadVersionValue(string path)
+    {
+        try
+        {
+            if (!File.Exists(path))
+                return string.Empty;
+            using var reader = new StreamReader(path);
+            for (var line = 0; line < 5; ++line)
+            {
+                var text = reader.ReadLine();
+                if (text is null)
+                    break;
+                var version = NormalizeVersion(text);
+                if (version.Length > 0)
+                    return version;
+            }
+        }
+        catch
+        {
+            // Ignore an unreadable VERSION file.
+        }
+        return string.Empty;
+    }
+
+    private static string NormalizeVersion(string raw)
+    {
+        var value = raw.Trim().Trim('"', '\'');
+        if (value.Length == 0 || value.Length > 80)
+            return string.Empty;
+        var equals = value.LastIndexOf('=');
+        if (equals >= 0 && equals < value.Length - 1)
+            value = value[(equals + 1)..].Trim();
+        var colon = value.LastIndexOf(':');
+        if (colon >= 0 && colon < value.Length - 1)
+            value = value[(colon + 1)..].Trim();
+        if (value.Contains(' '))
+        {
+            var parts = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            value = parts.Length > 0 ? parts[^1] : string.Empty;
+        }
+        if (value.Length > 1 && value[0] is 'v' or 'V'
+            && char.IsAsciiDigit(value[1]))
+        {
+            value = value[1..];
+        }
+        return VersionToken().IsMatch(value) ? value : string.Empty;
+    }
+
+    private static HashSet<string> VersionStems(AppImageInspection result)
+    {
+        var stems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(string? value)
+        {
+            var normalized = NormalizeIdentity(value);
+            if (normalized.Length >= 3)
+                stems.Add(normalized);
+        }
+        Add(result.Name);
+        Add(Path.GetFileNameWithoutExtension(result.DesktopFileName));
+        Add(Path.GetFileNameWithoutExtension(result.SourcePath));
+        Add(ExecutableStem(result.Exec));
+        return stems;
+    }
+
+    private static string ExecutableStem(string exec)
+    {
+        var first = exec.Trim().Split(' ', '\t')[0].Trim('"', '\'');
+        if (first.Length == 0)
+            return string.Empty;
+        var name = Path.GetFileNameWithoutExtension(Path.GetFileName(first));
+        foreach (var suffix in new[] { "-native", "-bin", "-app", "-gtk", "-qt", "-cli" })
+        {
+            if (name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
+                && name.Length > suffix.Length)
+            {
+                name = name[..^suffix.Length];
+                break;
+            }
+        }
+        return name;
+    }
+
+    private static string NormalizeIdentity(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return string.Empty;
+        var builder = new StringBuilder(value.Length);
+        foreach (var character in value)
+        {
+            if (char.IsAsciiLetterOrDigit(character))
+                builder.Append(char.ToLowerInvariant(character));
+        }
+        return builder.ToString();
+    }
+
+    private static bool IdentitiesMatch(string left, string right)
+        => left.Length >= 3
+           && right.Length >= 3
+           && (left.Contains(right, StringComparison.Ordinal)
+               || right.Contains(left, StringComparison.Ordinal));
 
     private static string? FindDesktopFile(string root, string sourcePath)
     {
@@ -587,7 +827,11 @@ public sealed partial class AppImageManager
     private static (string Name, string Version) ParseFileName(string path)
     {
         var name = Path.GetFileNameWithoutExtension(path);
-        name = ArchitectureSuffix().Replace(name, string.Empty);
+        // AppImage release names commonly end in _linux_x64,
+        // -linux-amd64 or just -x86_64. Strip those as a unit before looking
+        // for the version, otherwise the version is no longer at the end.
+        name = PlatformSuffix().Replace(name, string.Empty);
+        name = PlatformOnlySuffix().Replace(name, string.Empty);
         var match = VersionSuffix().Match(name);
         if (!match.Success)
             return (name, string.Empty);
@@ -1145,9 +1389,15 @@ public sealed partial class AppImageManager
         }
     }
 
-    [GeneratedRegex(@"(?i)[-_.](x86_64|amd64|aarch64|arm64|armhf|armel|i[3-6]86|riscv64)$")]
-    private static partial Regex ArchitectureSuffix();
+    [GeneratedRegex(@"(?i)(?:[-_ .](?:linux|linux64|lin|unix))?(?:[-_ .](?:x86_64|x64|amd64|x86|aarch64|arm64|armhf|armel|armv7l|i[3-6]86|riscv64|universal|noarch))+$")]
+    private static partial Regex PlatformSuffix();
+
+    [GeneratedRegex(@"(?i)[-_ .](?:linux|linux64|lin|unix)$")]
+    private static partial Regex PlatformOnlySuffix();
 
     [GeneratedRegex(@"(?i)^(?<name>.+?)[-_ ]v?(?<version>\d+(?:\.\d+){0,3}(?:[-+~][0-9A-Za-z.]+)?)$")]
     private static partial Regex VersionSuffix();
+
+    [GeneratedRegex(@"^[0-9]+(?:[._\-+~][0-9A-Za-z]+)*$")]
+    private static partial Regex VersionToken();
 }

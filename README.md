@@ -95,7 +95,12 @@ C# 14 and Avalonia.
   `$XDG_DATA_HOME/quickpackage/appimages`, marks it executable, extracts the
   icon and writes a desktop entry; installed AppImages can be launched,
   located and removed from the AppImage manager, and fall back to
-  extract-and-run when FUSE is unavailable
+  extract-and-run when FUSE is unavailable. The version is read from the
+  embedded `X-AppImage-Version` first, then from AppStream release metadata or
+  an application `VERSION` file inside the extracted image, and only then
+  from the release file name (`_linux_x64`, `-linux-amd64` and similar
+  platform suffixes are stripped; existing entries with an empty version are
+  healed on load)
 - Clickable forward and reverse dependency chips for pacman/AUR packages,
   with back/forward history navigation between viewed packages, and a
   recursive **dependency tree** window
