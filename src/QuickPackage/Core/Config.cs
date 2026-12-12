@@ -59,18 +59,33 @@ public sealed class Config
 
     public void Save()
     {
-        var directory = Path.GetDirectoryName(FilePath);
-        if (!string.IsNullOrEmpty(directory))
-            Directory.CreateDirectory(directory);
         var lines = new List<string>();
         foreach (var (name, section) in _sections)
         {
             lines.Add($"[{name}]");
             foreach (var (key, value) in section)
-                lines.Add($"{key}={value}");
+            {
+                // The format is line based; an embedded newline would break
+                // the next key or section. Keep the value on one line.
+                lines.Add($"{key}={value.Replace('\r', ' ').Replace('\n', ' ')}");
+            }
             lines.Add(string.Empty);
         }
-        File.WriteAllLines(FilePath, lines);
+
+        try
+        {
+            var directory = Path.GetDirectoryName(FilePath);
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
+            var temporary = FilePath + ".tmp";
+            File.WriteAllLines(temporary, lines);
+            File.Move(temporary, FilePath, overwrite: true);
+        }
+        catch
+        {
+            // A read-only or full configuration directory must not crash the
+            // running UI. The in-memory configuration stays usable.
+        }
     }
 
     private Dictionary<string, string> GetSection(string name)
