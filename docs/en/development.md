@@ -33,6 +33,28 @@ Publishing output:
 src/QuickPackage/bin/Release/net10.0/linux-x64/publish/
 ```
 
+## Release packaging
+
+Official releases use Native AOT. The scripts in `packaging/` produce the
+tarball, `.deb`, Arch `.pkg.tar.zst` and AppImage:
+
+```bash
+./packaging/build.sh                 # current arch: AOT + all package formats
+./packaging/build.sh --formats tar   # portable tarball only
+```
+
+- Native AOT is the primary channel; deb and pacman packages are built from the
+  AOT publish tree.
+- x64 can be built locally; **arm64 AOT cannot cross-compile**, so it needs the
+  arm64 CI runner or an arm64 machine.
+- Release debs are built on Ubuntu 22.04 so they link the older glibc baseline.
+- `aot-static` remains experimental and is not released by default; AppImage is
+  the recommended single-file channel.
+- AUR publication is not implemented; `packaging/arch/PKGBUILD.in` is only a
+  template.
+
+See [packaging/README.md](../../packaging/README.md) for the full matrix.
+
 ## Localization rules
 
 - The UI source language is English. Add new user-visible strings with the

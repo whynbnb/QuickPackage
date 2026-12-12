@@ -33,6 +33,24 @@ dotnet publish src/QuickPackage/QuickPackage.csproj \
 src/QuickPackage/bin/Release/net10.0/linux-x64/publish/
 ```
 
+## 发布打包
+
+正式发布使用 Native AOT，并由 `packaging/` 脚本生成 tarball、`.deb`、Arch
+`.pkg.tar.zst` 和 AppImage：
+
+```bash
+./packaging/build.sh                 # 当前架构：AOT + 全部包格式
+./packaging/build.sh --formats tar   # 只生成便携 tarball
+```
+
+- AOT 是主发布通道；deb 和 pacman 包都从 AOT 产物打包。
+- x64 可在本机构建；**arm64 AOT 不能交叉编译**，必须使用 arm64 CI 或机器。
+- 发布 deb 应在 Ubuntu 22.04 上构建，以较旧的 glibc 为基线。
+- `aot-static` 仍为实验通道，默认不发布；AppImage 是推荐的单文件方案。
+- AUR 暂不发布；`packaging/arch/PKGBUILD.in` 仅为模板。
+
+完整说明见 [packaging/README.md](../../packaging/README.md)。
+
 ## 本地化规则
 
 - UI 源语言是英文。新增用户可见字符串时使用英文原文作为键。

@@ -80,6 +80,10 @@ gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor
 请确保 `~/.local/bin` 在 `PATH` 中，以便桌面入口找到启动器。完整的构建、发布、
 系统级安装和卸载说明见[安装与构建](docs/zh-CN/installation.md)。
 
+正式发布产物（Native AOT tarball、`.deb`、Arch 包和 AppImage）由
+`./packaging/build.sh` 生成；发布通道矩阵和 arm64 CI 要求见
+[packaging/README.md](packaging/README.md)。
+
 ## 文档
 
 | English | 简体中文 |

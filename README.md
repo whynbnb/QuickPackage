@@ -88,6 +88,11 @@ Keep `~/.local/bin` in `PATH` so the desktop entry can find the launcher. See
 [Installation](docs/en/installation.md) for the full build, publish,
 system-wide and uninstall instructions.
 
+Official release artifacts (Native AOT tarball, `.deb`, Arch package and
+AppImage) are built with `./packaging/build.sh`; see
+[packaging/README.md](packaging/README.md) for the channel matrix and the arm64
+CI requirements.
+
 ## Documentation
 
 | English | 简体中文 |
