@@ -3309,7 +3309,9 @@ public partial class MainWindowViewModel : ObservableObject
     private async Task HistoryAsync()
     {
         var viewModel = new HistoryViewModel(SystemBackend);
+        var loading = viewModel.LoadAsync();
         await _dialogs.ShowHistoryAsync(viewModel);
+        await loading;
     }
 
     [RelayCommand]

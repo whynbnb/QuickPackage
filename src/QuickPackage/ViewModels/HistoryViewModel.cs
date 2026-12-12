@@ -19,13 +19,12 @@ public sealed class HistoryEntryViewModel
 /// <summary>Shows the recent libalpm transactions with a text/action filter.</summary>
 public partial class HistoryViewModel : ObservableObject
 {
-    private readonly List<HistoryEntry> _all;
     private readonly bool _apt;
+    private List<HistoryEntry>? _all;
 
     public HistoryViewModel(Backend systemBackend)
     {
         _apt = systemBackend == Backend.Apt;
-        _all = _apt ? AptHistory.Load() : PacmanHistory.Load();
         ActionFilters.Add(new OptionItem { Value = "all", Label = Loc.T("All actions") });
         ActionFilters.Add(new OptionItem { Value = "installed", Label = Loc.T("Installed") });
         ActionFilters.Add(new OptionItem { Value = "upgraded", Label = Loc.T("Upgraded") });
@@ -33,7 +32,21 @@ public partial class HistoryViewModel : ObservableObject
         ActionFilters.Add(new OptionItem { Value = "reinstalled", Label = Loc.T("Reinstalled") });
         ActionFilters.Add(new OptionItem { Value = "downgraded", Label = Loc.T("Downgraded") });
         _selectedActionFilter = ActionFilters[0];
-        Apply();
+    }
+
+    /// <summary>Reads the system transaction log off the UI thread.</summary>
+    public async Task LoadAsync()
+    {
+        var apt = _apt;
+        try
+        {
+            _all = await Task.Run(() => apt ? AptHistory.Load() : PacmanHistory.Load());
+        }
+        finally
+        {
+            IsLoading = false;
+            Apply();
+        }
     }
 
     public ObservableCollection<HistoryEntryViewModel> Entries { get; } = [];
@@ -52,6 +65,11 @@ public partial class HistoryViewModel : ObservableObject
     [ObservableProperty]
     private bool _hasEntries;
 
+    [ObservableProperty]
+    private bool _isLoading = true;
+
+    partial void OnIsLoadingChanged(bool value) => OnPropertyChanged(nameof(EmptyText));
+
     public string Title => Loc.T("Package history");
     public string Subtitle => _apt
         ? Loc.T("Recent APT transactions from /var/log/apt/history.log")
@@ -61,7 +79,9 @@ public partial class HistoryViewModel : ObservableObject
     public string ActionHeader => Loc.T("Action");
     public string PackageHeader => Loc.T("Package");
     public string VersionHeader => Loc.T("Version");
-    public string EmptyText => Loc.T("No matching history entries");
+    public string EmptyText => IsLoading
+        ? Loc.T("Loading history…")
+        : Loc.T("No matching history entries");
     public string CloseText => Loc.T("Close");
 
     partial void OnSelectedActionFilterChanged(OptionItem? value) => Apply();
@@ -70,6 +90,8 @@ public partial class HistoryViewModel : ObservableObject
 
     private void Apply()
     {
+        if (_all is null)
+            return;
         var search = SearchText.Trim();
         var filter = SelectedActionFilter?.Value ?? "all";
         Entries.Clear();

@@ -129,6 +129,7 @@ internal static class TranslationsZh
         ["Light"] = "浅色",
         ["Loaded %1 packages"] = "已加载 %1 个软件包",
         ["Loading package lists…"] = "正在加载软件包列表…",
+        ["Loading history…"] = "正在加载历史记录…",
         ["Mise"] = "Mise",
         ["Mode:"] = "模式:",
         ["More"] = "更多",
