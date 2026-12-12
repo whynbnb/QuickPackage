@@ -590,7 +590,8 @@ public sealed partial class PackageManager
             if (columns.Length < 3 || !AptStatusInstalled(columns[0].Trim()))
                 continue;
             AddSnapshotEntry(
-                entries, Backend.Apt, AptBaseName(columns[1]), columns[2].Trim(), lookup);
+                entries, Backend.Apt, AptBaseName(columns[1]), columns[2].Trim(),
+                lookup, columns[1].Trim());
         }
     }
 

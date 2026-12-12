@@ -551,14 +551,17 @@ public sealed partial class PackageManager
 
     private static void AddSnapshotEntry(
         List<SnapshotEntry> entries, Backend backend, string name, string version,
-        Dictionary<(Backend, string), Package> lookup)
+        Dictionary<(Backend, string), Package> lookup, string? packageId = null)
     {
-        lookup.TryGetValue((backend, name), out var package);
+        var identity = string.IsNullOrEmpty(packageId) ? name : packageId;
+        lookup.TryGetValue((backend, identity), out var package);
+        if (package is null && identity != name)
+            lookup.TryGetValue((backend, name), out package);
         entries.Add(new SnapshotEntry
         {
             Backend = backend,
             Name = name,
-            PackageId = package?.EffectiveId ?? name,
+            PackageId = packageId ?? package?.EffectiveId ?? name,
             Version = version,
             Origin = package?.Origin ?? string.Empty,
             Description = package?.Description ?? string.Empty,
