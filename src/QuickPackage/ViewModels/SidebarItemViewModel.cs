@@ -10,16 +10,21 @@ namespace QuickPackage.ViewModels;
 /// </summary>
 public sealed partial class SidebarItemViewModel : ObservableObject
 {
-    public SidebarItemViewModel(string key, string glyph, string labelKey, ICommand? command = null)
+    public SidebarItemViewModel(string key, string glyph, string labelKey,
+        ICommand? command = null, bool separatorBefore = false)
     {
         Key = key;
         Glyph = glyph;
         LabelKey = labelKey;
         Label = Loc.T(labelKey);
         Command = command;
+        SeparatorBefore = separatorBefore;
     }
 
     public string Key { get; }
+
+    /// <summary>Draws a divider above this entry to separate navigation groups.</summary>
+    public bool SeparatorBefore { get; }
 
     public string Glyph { get; }
 
@@ -33,9 +38,6 @@ public sealed partial class SidebarItemViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isActive;
-
-    [ObservableProperty]
-    private bool _isEnabled = true;
 
     [ObservableProperty]
     private string _badge = string.Empty;

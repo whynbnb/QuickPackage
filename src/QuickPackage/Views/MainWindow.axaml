@@ -18,25 +18,30 @@
 
   <Window.Resources>
     <DataTemplate x:Key="SidebarItemTemplate" x:DataType="vm:SidebarItemViewModel">
-      <Button Classes="nav" Classes.active="{Binding IsActive}"
-              Classes.rail="{Binding IsRail}"
-              HorizontalAlignment="Stretch"
-              Command="{Binding Command}" IsEnabled="{Binding IsEnabled}"
-              ToolTip.Tip="{Binding ToolTip}">
-        <Grid ColumnDefinitions="Auto,*,Auto">
-          <TextBlock Text="{Binding Glyph}" FontSize="14"
-                     MinWidth="18" TextAlignment="Center"
-                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
-          <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="13"
-                     Margin="10,0,0,0"
-                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                     IsVisible="{Binding ShowLabels}"/>
-          <Border Grid.Column="2" Classes="navbadge" Margin="8,0,0,0"
-                  IsVisible="{Binding ShowBadge}">
-            <TextBlock Text="{Binding Badge}" FontSize="10"/>
-          </Border>
-        </Grid>
-      </Button>
+      <StackPanel>
+        <Border Height="1" Margin="8,6"
+                Background="{DynamicResource CardBorderBrush}"
+                IsVisible="{Binding SeparatorBefore}"/>
+        <Button Classes="nav" Classes.active="{Binding IsActive}"
+                Classes.rail="{Binding IsRail}"
+                HorizontalAlignment="Stretch"
+                Command="{Binding Command}"
+                ToolTip.Tip="{Binding ToolTip}">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <TextBlock Text="{Binding Glyph}" FontSize="14"
+                       MinWidth="18" TextAlignment="Center"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="13"
+                       Margin="10,0,0,0"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       IsVisible="{Binding ShowLabels}"/>
+            <Border Grid.Column="2" Classes="navbadge" Margin="8,0,0,0"
+                    IsVisible="{Binding ShowBadge}">
+              <TextBlock Text="{Binding Badge}" FontSize="10"/>
+            </Border>
+          </Grid>
+        </Button>
+      </StackPanel>
     </DataTemplate>
   </Window.Resources>
 
@@ -59,9 +64,8 @@
         <MenuItem Header="{Binding L.History}" Command="{Binding HistoryCommand}"/>
         <MenuItem Header="{Binding L.InstallLocalPackage}" Click="OnInstallLocalPackage"/>
         <Separator/>
-        <MenuItem Header="{Binding UpdatesChipText}" ToggleType="CheckBox"
-                  IsChecked="{Binding ShowUpdatesOnly, Mode=TwoWay}"
-                  IsEnabled="{Binding HasUpdates}"/>
+        <MenuItem Header="{Binding UpdatesChipText}"
+                  Command="{Binding SelectUpdatesSectionCommand}"/>
       </MenuItem>
       <MenuItem Header="{Binding L.Settings}">
         <MenuItem Header="{Binding L.Preferences}" InputGesture="Ctrl+Shift+OemComma" Command="{Binding SettingsCommand}"/>

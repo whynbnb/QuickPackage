@@ -36,9 +36,6 @@
   <Style Selector="Button.nav.active:pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource PrimaryHoverBrush}"/>
   </Style>
-  <Style Selector="Button.nav:disabled">
-    <Setter Property="Opacity" Value="0.45"/>
-  </Style>
   <Style Selector="Button.nav.rail">
     <Setter Property="Padding" Value="0,8"/>
     <Setter Property="HorizontalContentAlignment" Value="Center"/>

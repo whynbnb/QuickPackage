@@ -492,16 +492,20 @@ public partial class MainWindowViewModel : ObservableObject
 
     private void BuildSidebar()
     {
-        AddSidebarItem(PackageNavItems, "all", "▦", "All packages",
-            new RelayCommand(() => SelectPackagesSection("all")));
+        // Installed is the home scope, so it sits first together with the
+        // update and orphan views derived from it. Browsing scopes that leave
+        // the installed set sit below a divider.
         AddSidebarItem(PackageNavItems, "installed", "✓", "Installed",
             new RelayCommand(() => SelectPackagesSection("installed")));
-        AddSidebarItem(PackageNavItems, "not-installed", "○", "Not installed",
-            new RelayCommand(() => SelectPackagesSection("not-installed")));
         AddSidebarItem(PackageNavItems, "updates", "↑", "Updates",
             new RelayCommand(() => SelectPackagesSection("updates")));
         AddSidebarItem(PackageNavItems, "orphans", "◇", "Orphans",
             new RelayCommand(() => SelectPackagesSection("orphans")));
+        AddSidebarItem(PackageNavItems, "not-installed", "○", "Not installed",
+            new RelayCommand(() => SelectPackagesSection("not-installed")),
+            separatorBefore: true);
+        AddSidebarItem(PackageNavItems, "all", "▦", "All packages",
+            new RelayCommand(() => SelectPackagesSection("all")));
 
         AddSidebarItem(ToolNavItems, "history", "↺", "Package history", HistoryCommand);
         AddSidebarItem(ToolNavItems, "snapshots", "◈", "Snapshots", SnapshotsCommand);
@@ -512,9 +516,10 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     private void AddSidebarItem(ObservableCollection<SidebarItemViewModel> target,
-        string key, string glyph, string labelKey, ICommand? command)
+        string key, string glyph, string labelKey, ICommand? command,
+        bool separatorBefore = false)
     {
-        var item = new SidebarItemViewModel(key, glyph, labelKey, command)
+        var item = new SidebarItemViewModel(key, glyph, labelKey, command, separatorBefore)
         {
             ShowLabels = ShowSidebarLabels,
         };
@@ -522,46 +527,51 @@ public partial class MainWindowViewModel : ObservableObject
         _sidebarItems[key] = item;
     }
 
-    /// <summary>Package sections are mutually exclusive navigation entries.</summary>
+    /// <summary>Set while a sidebar section rewrites several filters at once.</summary>
+    private bool _suppressSectionEvents;
+
+    /// <summary>
+    /// Sidebar sections are exclusive navigation entries, never toggles:
+    /// picking one always replaces the previous filter. Update and orphan
+    /// views are scopes of installed packages; Not installed is an
+    /// independent scope and switches directly without disabling anything.
+    /// </summary>
     private void SelectPackagesSection(string section)
     {
-        switch (section)
+        var state = section switch
         {
-            case "installed":
-                SetInstallState(InstallStateFilter.Installed);
-                if (ShowUpdatesOnly)
-                    ShowUpdatesOnly = false;
-                if (ShowOrphansOnly)
-                    ShowOrphansOnly = false;
-                break;
-            case "not-installed":
-                SetInstallState(InstallStateFilter.NotInstalled);
-                if (ShowUpdatesOnly)
-                    ShowUpdatesOnly = false;
-                if (ShowOrphansOnly)
-                    ShowOrphansOnly = false;
-                break;
-            case "updates":
-                SetInstallState(InstallStateFilter.Installed);
-                if (ShowOrphansOnly)
-                    ShowOrphansOnly = false;
-                ShowUpdatesOnly = !ShowUpdatesOnly;
-                break;
-            case "orphans":
-                SetInstallState(InstallStateFilter.Installed);
-                if (ShowUpdatesOnly)
-                    ShowUpdatesOnly = false;
-                ShowOrphansOnly = !ShowOrphansOnly;
-                break;
-            default:
-                SetInstallState(InstallStateFilter.All);
-                if (ShowUpdatesOnly)
-                    ShowUpdatesOnly = false;
-                if (ShowOrphansOnly)
-                    ShowOrphansOnly = false;
-                break;
-        }
+            "installed" or "updates" or "orphans" => InstallStateFilter.Installed,
+            "not-installed" => InstallStateFilter.NotInstalled,
+            _ => InstallStateFilter.All,
+        };
+
+        ApplySection(state, updates: section == "updates", orphans: section == "orphans");
+    }
+
+    /// <summary>
+    /// Applies one navigation section in a single pass so intermediate filter
+    /// combinations (for example updates still on while switching to Not
+    /// installed) never reach the list or the sidebar.
+    /// </summary>
+    private void ApplySection(InstallStateFilter state, bool updates, bool orphans)
+    {
+        var stateChanged = _installState != state;
+        _suppressSectionEvents = true;
+        _installState = state;
+        ShowUpdatesOnly = updates;
+        ShowOrphansOnly = orphans;
+        _suppressSectionEvents = false;
+
+        OnPropertyChanged(nameof(IsInstalledFilter));
+        OnPropertyChanged(nameof(IsNotInstalledFilter));
+        OnPropertyChanged(nameof(IsAllPackagesFilter));
+        if (stateChanged)
+            RebuildOriginOptions();
+        SyncFilterSelection();
+        ApplyFilter();
+        UpdateCounters();
         UpdateSidebarState();
+        NotifyFilterState();
     }
 
     private void UpdateSidebarState()
@@ -580,12 +590,11 @@ public partial class MainWindowViewModel : ObservableObject
 
         foreach (var item in PackageNavItems)
             item.IsActive = item.Key == section;
-
-        if (_sidebarItems.TryGetValue("updates", out var updates))
-            updates.IsEnabled = HasUpdates || ShowUpdatesOnly;
-        if (_sidebarItems.TryGetValue("orphans", out var orphans))
-            orphans.IsEnabled = HasOrphans || ShowOrphansOnly;
     }
+
+    /// <summary>Menu shortcut for the Updates sidebar section.</summary>
+    [RelayCommand]
+    private void SelectUpdatesSection() => SelectPackagesSection("updates");
 
     private void RefreshSidebarLabels()
     {
@@ -915,6 +924,8 @@ public partial class MainWindowViewModel : ObservableObject
 
     partial void OnShowUpdatesOnlyChanged(bool value)
     {
+        if (_suppressSectionEvents)
+            return;
         if (value && ShowOrphansOnly)
             ShowOrphansOnly = false;
         SyncFilterSelection();
@@ -925,6 +936,8 @@ public partial class MainWindowViewModel : ObservableObject
 
     partial void OnShowOrphansOnlyChanged(bool value)
     {
+        if (_suppressSectionEvents)
+            return;
         if (value && ShowUpdatesOnly)
             ShowUpdatesOnly = false;
         SyncFilterSelection();
@@ -937,8 +950,10 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (!value)
         {
+            _suppressSelectionCounters = true;
             foreach (var item in _all)
                 item.IsSelected = false;
+            _suppressSelectionCounters = false;
         }
         SyncFilterSelection();
         UpdateCounters();
@@ -980,8 +995,17 @@ public partial class MainWindowViewModel : ObservableObject
     private void OnPackagePropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(PackageItemViewModel.IsSelected))
+        {
+            // Bulk selection syncs touch every row; recounting the whole list
+            // for each one turned switching scopes into an O(n²) freeze.
+            if (_suppressSelectionCounters)
+                return;
             UpdateCounters();
+        }
     }
+
+    /// <summary>Set while selection is rewritten in bulk.</summary>
+    private bool _suppressSelectionCounters;
 
     partial void OnCurrentCommandChanged(string value) => OnPropertyChanged(nameof(FooterText));
 
@@ -1178,15 +1202,23 @@ public partial class MainWindowViewModel : ObservableObject
     private void SyncFilterSelection()
     {
         var filtered = (ShowUpdatesOnly || ShowOrphansOnly) && !IsSelectionMode;
-        foreach (var item in _all)
+        _suppressSelectionCounters = true;
+        try
         {
-            var accepted = Accepts(item);
-            var selectable = filtered && accepted;
-            item.ShowSelection = IsSelectionMode ? accepted : selectable;
-            if (filtered)
-                item.IsSelected = selectable;
-            else if (!IsSelectionMode)
-                item.IsSelected = false;
+            foreach (var item in _all)
+            {
+                var accepted = Accepts(item);
+                var selectable = filtered && accepted;
+                item.ShowSelection = IsSelectionMode ? accepted : selectable;
+                if (filtered)
+                    item.IsSelected = selectable;
+                else if (!IsSelectionMode)
+                    item.IsSelected = false;
+            }
+        }
+        finally
+        {
+            _suppressSelectionCounters = false;
         }
     }
 
@@ -1508,6 +1540,15 @@ public partial class MainWindowViewModel : ObservableObject
             }
         }
 
+        // The sidebar counts ignore the install-state/search filters: updates
+        // and orphans are always installed packages, so they stay meaningful
+        // while the Not-installed section is open and clicking one switches
+        // back to installed packages.
+        var scopedOrphans = _all.Count(item =>
+            item.Model.Orphan
+            && MatchesChip(item)
+            && BackendInfo.IsDev(item.Model.Backend) == _isDevMode);
+
         static string ChipText(string label, int total, int updates)
             => updates > 0
                 ? Loc.T("%1 (%2, %3 updates)", label, total, updates)
@@ -1540,19 +1581,15 @@ public partial class MainWindowViewModel : ObservableObject
         HasUninstallSelection = selectedRemove > 0;
         OrphansChipText = Loc.T("Orphans (%1)", orphans);
         HasUpdates = scopedUpdates > 0;
-        if (!HasUpdates && ShowUpdatesOnly)
-            ShowUpdatesOnly = false;
-        HasOrphans = orphans > 0;
-        if (!HasOrphans && ShowOrphansOnly)
-            ShowOrphansOnly = false;
+        HasOrphans = scopedOrphans > 0;
 
         if (_sidebarItems.TryGetValue("updates", out var updatesNav))
             updatesNav.Badge = scopedUpdates > 0
                 ? scopedUpdates.ToString(CultureInfo.InvariantCulture)
                 : string.Empty;
         if (_sidebarItems.TryGetValue("orphans", out var orphansNav))
-            orphansNav.Badge = orphans > 0
-                ? orphans.ToString(CultureInfo.InvariantCulture)
+            orphansNav.Badge = scopedOrphans > 0
+                ? scopedOrphans.ToString(CultureInfo.InvariantCulture)
                 : string.Empty;
         UpdateSidebarState();
 

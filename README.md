@@ -11,9 +11,10 @@ C# 14 and Avalonia.
 - **Developer tools** (optional, disabled by default): mise, rustup, fvm
 - A prominent **System packages / Developer packages** switch keeps the two
   worlds apart: each side has its own filter chips, counters and update flow
-- **Left navigation sidebar** with package scopes (all, installed, not
-  installed, updates, orphans) and tools (history, snapshots, cache, news,
-  diagnostics); it collapses to an icon rail, remembers that state, and
+- **Left navigation sidebar** with installed packages and their update and
+  orphan views as the home scope; the all and not-installed browsing scopes
+  sit below a divider. Tools (history, snapshots, cache, news, diagnostics)
+  live there too; it collapses to an icon rail, remembers that state, and
   keeps the filter row free for backend and origin filters
 - **On-demand online search** for AUR, Flatpak remotes and crates.io, so
   packages that are not installed yet can be found and installed without
