@@ -54,7 +54,6 @@ public sealed class AppImageInspection
 /// </summary>
 public sealed partial class AppImageManager
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private static readonly string[] IconExtensions =
         [".png", ".svg", ".jpg", ".jpeg", ".webp", ".xpm"];
 
@@ -1461,8 +1460,9 @@ public sealed partial class AppImageManager
         {
             if (!File.Exists(ManifestPath))
                 return [];
-            var entries = JsonSerializer.Deserialize<List<AppImageEntry>>(
-                File.ReadAllText(ManifestPath), JsonOptions) ?? [];
+            var entries = JsonSerializer.Deserialize(
+                File.ReadAllText(ManifestPath),
+                AppJsonContext.Default.ListAppImageEntry) ?? [];
             entries.RemoveAll(entry => entry is null);
             foreach (var entry in entries)
             {
@@ -1493,7 +1493,8 @@ public sealed partial class AppImageManager
     {
         Directory.CreateDirectory(RootDirectory);
         var temporary = ManifestPath + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(entries, JsonOptions));
+        File.WriteAllText(temporary, JsonSerializer.Serialize(
+            entries, AppJsonContext.Default.ListAppImageEntry));
         File.Move(temporary, ManifestPath, overwrite: true);
     }
 

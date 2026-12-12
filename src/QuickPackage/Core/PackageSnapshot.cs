@@ -59,12 +59,6 @@ public sealed class SnapshotEntry
 /// <summary>Persists snapshots next to the main configuration file.</summary>
 public static class SnapshotStore
 {
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() },
-    };
-
     public static string FilePath
     {
         get
@@ -214,7 +208,8 @@ public static class SnapshotStore
 
     public static List<PackageSnapshot> Deserialize(string json)
     {
-        var snapshots = JsonSerializer.Deserialize<List<PackageSnapshot>>(json, Options) ?? [];
+        var snapshots = JsonSerializer.Deserialize(
+                json, AppJsonContext.Default.ListPackageSnapshot) ?? [];
         snapshots.RemoveAll(snapshot => snapshot is null);
         foreach (var snapshot in snapshots)
         {
@@ -257,7 +252,8 @@ public static class SnapshotStore
     }
 
     public static string Serialize(IEnumerable<PackageSnapshot> snapshots)
-        => JsonSerializer.Serialize(snapshots.ToList(), Options);
+        => JsonSerializer.Serialize(
+            snapshots.ToList(), AppJsonContext.Default.ListPackageSnapshot);
 
     /// <summary>
     /// Produces a copy whose icon references are removed. Exported JSON is

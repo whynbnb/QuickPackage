@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace QuickPackage.Core;
 
@@ -60,12 +59,6 @@ public sealed class PackageCatalogVersion
 
 public static class PackageCatalogStore
 {
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() },
-    };
-
     public static string FilePath
         => Path.Combine(AppImageManager.DataHome, "quickpackage", "package-catalog.json");
 
@@ -86,7 +79,8 @@ public static class PackageCatalogStore
 
     public static PackageCatalog Deserialize(string json)
     {
-        var catalog = JsonSerializer.Deserialize<PackageCatalog>(json, Options)
+        var catalog = JsonSerializer.Deserialize(
+                json, AppJsonContext.Default.PackageCatalog)
             ?? new PackageCatalog();
         catalog.Packages ??= [];
         catalog.Packages.RemoveAll(entry => entry is null);
@@ -117,7 +111,7 @@ public static class PackageCatalogStore
     }
 
     public static string Serialize(PackageCatalog catalog)
-        => JsonSerializer.Serialize(catalog, Options);
+        => JsonSerializer.Serialize(catalog, AppJsonContext.Default.PackageCatalog);
 
     public static void Save(PackageCatalog catalog)
     {
