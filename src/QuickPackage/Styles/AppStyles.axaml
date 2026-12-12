@@ -4,6 +4,7 @@
 
   <Style Selector="Window">
     <Setter Property="Background" Value="{DynamicResource AppBackgroundBrush}"/>
+    <Setter Property="Icon" Value="{DynamicResource AppIcon}"/>
   </Style>
 
   <!-- Sidebar navigation. -->

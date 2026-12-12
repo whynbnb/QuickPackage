@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Platform;
 using Avalonia.Styling;
 using QuickPackage.Core;
 using QuickPackage.Views;
@@ -21,6 +22,9 @@ public partial class App : Application
             // Latin-only font that lacks CJK glyphs and falls back to the
             // platform default (a monospace face on some Linux setups).
             Resources["ContentControlThemeFontFamily"] = FontStrategy.PrimaryFamily;
+            // One window icon for every top-level window, including dialogs.
+            Resources["AppIcon"] = new WindowIcon(AssetLoader.Open(
+                new Uri("avares://QuickPackage/Assets/org.quickpackage.QuickPackage.png")));
             desktop.MainWindow = new MainWindow();
         }
         base.OnFrameworkInitializationCompleted();

@@ -149,8 +149,15 @@ dotnet publish src/QuickPackage/QuickPackage.csproj \
 # binary in src/QuickPackage/bin/Release/net10.0/linux-x64/publish/QuickPackage
 ```
 
-Install the desktop entry from `data/` next to the binary (or into
-`~/.local/share/applications`) so it shows up in the application menu.
+Install the desktop entry and the hicolor icon tree from `data/` so the
+application shows up in the menu with its own icon:
+
+```bash
+cp data/org.quickpackage.QuickPackage.desktop ~/.local/share/applications/
+cp -r data/icons/hicolor/* ~/.local/share/icons/hicolor/
+update-desktop-database ~/.local/share/applications
+gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor
+```
 
 ## Configuration
 
