@@ -220,7 +220,7 @@
     <Grid Grid.Row="3" x:Name="ContentSplit" Margin="12,0,12,8">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="3*" MinWidth="360"/>
-        <ColumnDefinition Width="6"/>
+        <ColumnDefinition Width="7"/>
         <ColumnDefinition Width="2*" MinWidth="300"/>
       </Grid.ColumnDefinitions>
 
@@ -348,13 +348,18 @@
         </Grid>
       </Border>
 
-      <Panel Grid.Column="1">
-        <Border Width="1" HorizontalAlignment="Center" IsHitTestVisible="False"
-                Background="{DynamicResource CardBorderBrush}"/>
-        <GridSplitter ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
-                      Background="Transparent" Cursor="SizeWestEast"
-                      DragCompleted="OnContentSplitDragCompleted"/>
-      </Panel>
+      <Border Grid.Column="1" Width="1" HorizontalAlignment="Center"
+              IsHitTestVisible="False"
+              Background="{DynamicResource CardBorderBrush}"/>
+      <!-- The splitter must be a direct child of the grid it resizes: Avalonia
+           looks up the parent grid, so wrapping it in a Panel silently breaks
+           dragging. -->
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns"
+                    ResizeBehavior="PreviousAndNext"
+                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                    Background="Transparent" Cursor="SizeWestEast"
+                    ToolTip.Tip="{Binding L.ResizePanesHint}"
+                    DragCompleted="OnContentSplitDragCompleted"/>
 
       <Border Grid.Column="2" Classes="pane" Margin="4,0,0,0">
         <Grid>
