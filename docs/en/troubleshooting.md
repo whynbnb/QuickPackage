@@ -128,7 +128,7 @@ behavior. Only the affected backends are reloaded and no update check is run.
 - Application activity: the in-app activity log.
 - pacman transactions: `/var/log/pacman.log`.
 - APT transactions: `/var/log/apt/history.log`.
-- Configuration: `$XDG_CONFIG_HOME/quickpackagerc`.
+- Configuration: `$XDG_CONFIG_HOME/me.whynbnb.QuickPackage/quickpackagerc`.
 - Data and snapshots: see [Configuration](configuration.md).
 
 ## Reset a broken configuration
@@ -138,4 +138,4 @@ Back up the files first, then remove the relevant one:
 - settings: `quickpackagerc`;
 - snapshots: `quickpackage-snapshots.json`;
 - snapshot preference: `quickpackage-snapshot-prefs.json`;
-- software history: `$XDG_DATA_HOME/quickpackage/package-catalog.json`.
+- software history: `$XDG_DATA_HOME/me.whynbnb.QuickPackage/package-catalog.json`.

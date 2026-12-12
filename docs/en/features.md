@@ -91,7 +91,7 @@ backend has its own sidebar entry and never mixes with the system list.
   against another snapshot (the previous one by default) with added, removed,
   updated and unchanged packages and a change filter.
 - Optional snapshot icons stored under
-  `$XDG_DATA_HOME/quickpackage/snapshot-icons/<snapshot-id>`; icons are not
+  `$XDG_DATA_HOME/me.whynbnb.QuickPackage/snapshot-icons/<snapshot-id>`; icons are not
   part of JSON exports.
 - Snapshots can be exported/imported as JSON, and a selected snapshot can
   restore missing packages.
@@ -108,7 +108,7 @@ backend has its own sidebar entry and never mixes with the system list.
 
 - Inspect an AppImage's embedded desktop metadata without installing it.
 - Integrate an AppImage into the application menu: copy it to
-  `$XDG_DATA_HOME/quickpackage/appimages`, mark it executable, extract the
+  `$XDG_DATA_HOME/me.whynbnb.QuickPackage/appimages`, mark it executable, extract the
   icon and write a desktop entry.
 - Launch, locate and remove installed AppImages; fall back to extract-and-run
   when FUSE is unavailable.

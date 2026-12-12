@@ -80,7 +80,7 @@ src/QuickPackage/bin/Release/net10.0/linux-x64/publish/
 ## 手动验证：快照
 
 1. 打开**快照**并启用**随快照保存图标**创建快照；确认列表显示图标数量，
-   且 `$XDG_DATA_HOME/quickpackage/snapshot-icons/<id>` 中有 PNG/JPEG 文件。
+   且 `$XDG_DATA_HOME/me.whynbnb.QuickPackage/snapshot-icons/<id>` 中有 PNG/JPEG 文件。
 2. 选择快照打开**详情**；按后端、安装原因和名称过滤，检查来源、版本、大小、
    安装日期、架构和描述。
 3. 打开**比较**；快照与上一个配对，摘要显示新增、移除、更新数量。切换状态

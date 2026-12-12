@@ -83,7 +83,7 @@ ln -sf ~/.local/lib/quickpackage/QuickPackage ~/.local/bin/QuickPackage
 
 # 4. Install the desktop entry and icons
 mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor
-cp data/org.quickpackage.QuickPackage.desktop ~/.local/share/applications/
+cp data/me.whynbnb.QuickPackage.desktop ~/.local/share/applications/
 cp -r data/icons/hicolor/* ~/.local/share/icons/hicolor/
 update-desktop-database ~/.local/share/applications
 gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor
@@ -100,8 +100,8 @@ sudo install -d /opt/quickpackage
 sudo cp -r path/to/publish/. /opt/quickpackage/
 sudo ln -sf /opt/quickpackage/QuickPackage /usr/local/bin/QuickPackage
 
-sudo install -Dm644 data/org.quickpackage.QuickPackage.desktop \
-  /usr/share/applications/org.quickpackage.QuickPackage.desktop
+sudo install -Dm644 data/me.whynbnb.QuickPackage.desktop \
+  /usr/share/applications/me.whynbnb.QuickPackage.desktop
 sudo install -d /usr/share/icons/hicolor
 sudo cp -r data/icons/hicolor/* /usr/share/icons/hicolor/
 sudo update-desktop-database /usr/share/applications
@@ -127,16 +127,14 @@ Remove the application and launcher:
 ```bash
 rm -rf ~/.local/lib/quickpackage
 rm -f ~/.local/bin/QuickPackage
-rm -f ~/.local/share/applications/org.quickpackage.QuickPackage.desktop
+rm -f ~/.local/share/applications/me.whynbnb.QuickPackage.desktop
 ```
 
 Optionally remove user data:
 
 ```bash
-rm -f ~/.config/quickpackagerc
-rm -f ~/.config/quickpackage-snapshots.json
-rm -f ~/.config/quickpackage-snapshot-prefs.json
-rm -rf ~/.local/share/quickpackage
+rm -rf ~/.config/me.whynbnb.QuickPackage
+rm -rf ~/.local/share/me.whynbnb.QuickPackage
 ```
 
 These directories contain user configuration, snapshots, the software

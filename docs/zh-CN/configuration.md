@@ -4,12 +4,12 @@
 
 | 路径 | 内容 |
 | --- | --- |
-| `$XDG_CONFIG_HOME/quickpackagerc`（默认 `~/.config/quickpackagerc`） | 主 INI 配置 |
-| `$XDG_CONFIG_HOME/quickpackage-snapshots.json` | 已保存的软件包快照 |
-| `$XDG_CONFIG_HOME/quickpackage-snapshot-prefs.json` | 快照窗口偏好（是否复制图标） |
-| `$XDG_DATA_HOME/quickpackage/package-catalog.json` | 软件历史目录 |
-| `$XDG_DATA_HOME/quickpackage/snapshot-icons/<snapshot-id>` | 可选快照图标 |
-| `$XDG_DATA_HOME/quickpackage/appimages` | 已管理的 AppImage 及其清单 |
+| `$XDG_CONFIG_HOME/me.whynbnb.QuickPackage/quickpackagerc`（默认 `~/.config/me.whynbnb.QuickPackage/quickpackagerc`） | 主 INI 配置 |
+| `$XDG_CONFIG_HOME/me.whynbnb.QuickPackage/quickpackage-snapshots.json` | 已保存的软件包快照 |
+| `$XDG_CONFIG_HOME/me.whynbnb.QuickPackage/quickpackage-snapshot-prefs.json` | 快照窗口偏好（是否复制图标） |
+| `$XDG_DATA_HOME/me.whynbnb.QuickPackage/package-catalog.json` | 软件历史目录 |
+| `$XDG_DATA_HOME/me.whynbnb.QuickPackage/snapshot-icons/<snapshot-id>` | 可选快照图标 |
+| `$XDG_DATA_HOME/me.whynbnb.QuickPackage/appimages` | 已管理的 AppImage 及其清单 |
 | `$XDG_DATA_HOME/applications` | 生成的 AppImage 桌面入口 |
 | `$XDG_DATA_HOME/flatpak/overrides`（或 `$FLATPAK_USER_DIR/overrides`） | Flatpak 每应用用户覆盖层 |
 
@@ -74,14 +74,14 @@ pacman 与 AUR 共用一个身份，因此 `Pacman:name` 也覆盖 AUR 结果。
 条目只有元数据，绝不复制 AppImage 文件。
 
 图标是可选的，仅保存在本地：
-`$XDG_DATA_HOME/quickpackage/snapshot-icons/<snapshot-id>`，不会进入 JSON
+`$XDG_DATA_HOME/me.whynbnb.QuickPackage/snapshot-icons/<snapshot-id>`，不会进入 JSON
 导出/导入。
 
 快照窗口偏好文件只有一行 `saveIcons=true|false`。
 
 ## 软件历史
 
-历史目录保存在 `$XDG_DATA_HOME/quickpackage/package-catalog.json`，在后端成功
+历史目录保存在 `$XDG_DATA_HOME/me.whynbnb.QuickPackage/package-catalog.json`，在后端成功
 刷新后更新。查询失败不会把软件包标记为已移除。软件身份规则：
 
 - Flatpak 使用应用 ID；
@@ -100,7 +100,7 @@ pacman 与 AUR 共用一个身份，因此 `Pacman:name` 也覆盖 AUR 结果。
 
 ## AppImage
 
-已管理文件位于 `$XDG_DATA_HOME/quickpackage/appimages`，包含 `index.json` 清单
+已管理文件位于 `$XDG_DATA_HOME/me.whynbnb.QuickPackage/appimages`，包含 `index.json` 清单
 和提取的图标。生成的桌面入口位于 `$XDG_DATA_HOME/applications`。入口名称优先
 使用内嵌 desktop 文件名；冲突时回退到 `quickpackage-<id>.desktop`，绝不覆盖
 外来桌面文件。
@@ -108,5 +108,5 @@ pacman 与 AUR 共用一个身份，因此 `Pacman:name` 也覆盖 AUR 结果。
 ## 重置
 
 删除 `quickpackagerc` 可重置设置；删除快照 JSON 和
-`$XDG_DATA_HOME/quickpackage/snapshot-icons` 可重置快照；删除
+`$XDG_DATA_HOME/me.whynbnb.QuickPackage/snapshot-icons` 可重置快照；删除
 `package-catalog.json` 可重置软件历史。操作前请先备份需要保留的数据。

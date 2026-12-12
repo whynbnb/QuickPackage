@@ -90,7 +90,7 @@ See [packaging/README.md](../../packaging/README.md) for the full matrix.
 
 1. Open **Snapshots** and create one with **Save icons with the snapshot**
    enabled; confirm the list shows an icon count and that
-   `$XDG_DATA_HOME/quickpackage/snapshot-icons/<id>` contains PNG/JPEG files.
+   `$XDG_DATA_HOME/me.whynbnb.QuickPackage/snapshot-icons/<id>` contains PNG/JPEG files.
 2. Select the snapshot and open **Details**; filter by backend, install reason
    and package name, then inspect origin, version, size, install date,
    architecture and description.

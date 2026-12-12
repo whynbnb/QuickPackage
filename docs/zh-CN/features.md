@@ -68,7 +68,7 @@ QuickPackage 将**系统软件包**与**独立工具链**分开。主软件包�
 - 快照详情支持图标、搜索、后端/原因过滤；可与另一个快照（默认上一个）比较，
   显示新增、移除、更新和未变化，并支持变化过滤器。
 - 可选快照图标保存在
-  `$XDG_DATA_HOME/quickpackage/snapshot-icons/<snapshot-id>`，不会进入 JSON 导出。
+  `$XDG_DATA_HOME/me.whynbnb.QuickPackage/snapshot-icons/<snapshot-id>`，不会进入 JSON 导出。
 - 快照可导出/导入 JSON，并可为选中快照恢复缺失的包。
 - **包历史**读取 `/var/log/pacman.log` 或 `/var/log/apt/history.log`，支持
   安装、升级、移除、重装、降级过滤。
@@ -79,7 +79,7 @@ QuickPackage 将**系统软件包**与**独立工具链**分开。主软件包�
 ## AppImage
 
 - 不安装也可以查看 AppImage 内嵌的桌面元数据。
-- 一键集成到应用菜单：复制到 `$XDG_DATA_HOME/quickpackage/appimages`，
+- 一键集成到应用菜单：复制到 `$XDG_DATA_HOME/me.whynbnb.QuickPackage/appimages`，
   设置可执行权限，提取图标并写入桌面入口。
 - 支持启动、定位和删除已安装 AppImage；FUSE 不可用时回退到解包运行。
 - 版本优先读取内嵌 `X-AppImage-Version`，其次 AppStream 发布元数据或内部

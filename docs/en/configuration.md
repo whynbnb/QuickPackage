@@ -4,12 +4,12 @@
 
 | Path | Contents |
 | --- | --- |
-| `$XDG_CONFIG_HOME/quickpackagerc` (default `~/.config/quickpackagerc`) | Main INI configuration |
-| `$XDG_CONFIG_HOME/quickpackage-snapshots.json` | Saved package snapshots |
-| `$XDG_CONFIG_HOME/quickpackage-snapshot-prefs.json` | Snapshot window preferences (icon copying) |
-| `$XDG_DATA_HOME/quickpackage/package-catalog.json` | Software history catalogue |
-| `$XDG_DATA_HOME/quickpackage/snapshot-icons/<snapshot-id>` | Optional snapshot icons |
-| `$XDG_DATA_HOME/quickpackage/appimages` | Managed AppImages and their manifest |
+| `$XDG_CONFIG_HOME/me.whynbnb.QuickPackage/quickpackagerc` (default `~/.config/me.whynbnb.QuickPackage/quickpackagerc`) | Main INI configuration |
+| `$XDG_CONFIG_HOME/me.whynbnb.QuickPackage/quickpackage-snapshots.json` | Saved package snapshots |
+| `$XDG_CONFIG_HOME/me.whynbnb.QuickPackage/quickpackage-snapshot-prefs.json` | Snapshot window preferences (icon copying) |
+| `$XDG_DATA_HOME/me.whynbnb.QuickPackage/package-catalog.json` | Software history catalogue |
+| `$XDG_DATA_HOME/me.whynbnb.QuickPackage/snapshot-icons/<snapshot-id>` | Optional snapshot icons |
+| `$XDG_DATA_HOME/me.whynbnb.QuickPackage/appimages` | Managed AppImages and their manifest |
 | `$XDG_DATA_HOME/applications` | Generated AppImage desktop entries |
 | `$XDG_DATA_HOME/flatpak/overrides` (or `$FLATPAK_USER_DIR/overrides`) | Flatpak per-application user overrides |
 
@@ -78,7 +78,7 @@ architecture, orphan state and — for pacman/AUR/APT — the install reason.
 AppImage entries contain metadata only; the AppImage file is never copied.
 
 Icons are optional and local-only. They are stored under
-`$XDG_DATA_HOME/quickpackage/snapshot-icons/<snapshot-id>` and are not included
+`$XDG_DATA_HOME/me.whynbnb.QuickPackage/snapshot-icons/<snapshot-id>` and are not included
 in JSON export/import.
 
 The snapshot window preference file contains a single `saveIcons=true|false`
@@ -87,7 +87,7 @@ line.
 ## Software history
 
 The catalogue is stored in
-`$XDG_DATA_HOME/quickpackage/package-catalog.json` and is updated after a
+`$XDG_DATA_HOME/me.whynbnb.QuickPackage/package-catalog.json` and is updated after a
 successful backend refresh. A failed query never marks packages as removed.
 Package identity is:
 
@@ -109,7 +109,7 @@ adjacent `global` file. Dynamic portal permissions are changed through
 
 ## AppImages
 
-Managed files live in `$XDG_DATA_HOME/quickpackage/appimages` with an
+Managed files live in `$XDG_DATA_HOME/me.whynbnb.QuickPackage/appimages` with an
 `index.json` manifest and extracted icons. Generated desktop entries are in
 `$XDG_DATA_HOME/applications`. The entry name prefers the embedded desktop
 file basename; collisions fall back to `quickpackage-<id>.desktop`. Foreign
@@ -118,6 +118,6 @@ desktop files are never overwritten.
 ## Resetting
 
 Delete `quickpackagerc` to reset settings. To reset snapshots, delete the
-snapshot JSON files and `$XDG_DATA_HOME/quickpackage/snapshot-icons`. To reset
+snapshot JSON files and `$XDG_DATA_HOME/me.whynbnb.QuickPackage/snapshot-icons`. To reset
 the software history, delete `package-catalog.json`. Back up any data you want
 to keep first.

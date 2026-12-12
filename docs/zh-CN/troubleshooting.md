@@ -108,7 +108,7 @@ Arch news 和镜像状态是 Arch 专属入口，在 APT 系统上隐藏。在 p
 - 应用活动：应用内活动日志。
 - pacman 事务：`/var/log/pacman.log`。
 - APT 事务：`/var/log/apt/history.log`。
-- 配置：`$XDG_CONFIG_HOME/quickpackagerc`。
+- 配置：`$XDG_CONFIG_HOME/me.whynbnb.QuickPackage/quickpackagerc`。
 - 数据与快照：见[配置参考](configuration.md)。
 
 ## 重置损坏的配置
@@ -118,4 +118,4 @@ Arch news 和镜像状态是 Arch 专属入口，在 APT 系统上隐藏。在 p
 - 设置：`quickpackagerc`；
 - 快照：`quickpackage-snapshots.json`；
 - 快照偏好：`quickpackage-snapshot-prefs.json`；
-- 软件历史：`$XDG_DATA_HOME/quickpackage/package-catalog.json`。
+- 软件历史：`$XDG_DATA_HOME/me.whynbnb.QuickPackage/package-catalog.json`。
