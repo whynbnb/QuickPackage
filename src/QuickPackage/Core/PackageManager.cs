@@ -1512,8 +1512,14 @@ public sealed partial class PackageManager
         foreach (var rawLine in run.Output.Split('\n'))
         {
             var tokens = WhitespaceRegex().Split(rawLine.Trim());
-            if (tokens.Length < 2 || tokens[0].Length == 0 || tokens[0] == "Tool")
+            if (tokens.Length < 2
+                || tokens[0].Length == 0
+                || tokens[0] is "Tool" or "mise"
+                || tokens[0].StartsWith("warn", StringComparison.OrdinalIgnoreCase)
+                || tokens[0].StartsWith("error", StringComparison.OrdinalIgnoreCase))
+            {
                 continue;
+            }
             updates[tokens[0]] = tokens.Length >= 4 ? tokens[3] : string.Empty;
         }
         return updates;
