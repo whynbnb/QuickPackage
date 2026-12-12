@@ -739,5 +739,7 @@ internal static class TranslationsZh
         ["Could not read repository metadata; installed packages are shown without repository information."] = "无法读取仓库元数据；已安装软件包将不显示仓库来源。",
         ["Some update checks failed: %1"] = "部分更新检查失败：%1",
         ["Delete failed"] = "删除失败",
+        ["Package database"] = "软件包数据库",
+        ["AppImage"] = "AppImage",
     };
 }
