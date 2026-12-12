@@ -185,3 +185,46 @@ Snapshots are stored next to it in
 Installed AppImages live in `$XDG_DATA_HOME/quickpackage/appimages` together
 with their manifest and icons. Their generated desktop entries are written to
 `$XDG_DATA_HOME/applications`.
+
+### AppImage desktop entries
+
+QuickPackage names the generated desktop entry after the AppImage's embedded
+`.desktop` file (for example `me.whynbnb.SourceFork.desktop`), so KDE can
+match the Wayland window to the launcher. `StartupWMClass` is always written;
+when the embedded entry does not provide one, QuickPackage uses the embedded
+desktop basename as the fallback. If the name is already used by another
+application, the entry falls back to `quickpackage-<id>.desktop`; a desktop
+file that does not belong to QuickPackage is never overwritten.
+
+Reinstalling migrates an older `quickpackage-<id>.desktop` entry to the new
+name and removes the old file. Because the launcher filename changes, a pinned
+entry from an older install may need to be unpinned and pinned once more.
+
+Repeatable manual verification:
+
+1. Install `sourcefork-1.2-linux-x64-aot.AppImage` and confirm that
+   `~/.local/share/applications/me.whynbnb.SourceFork.desktop` exists.
+2. Confirm that the file contains
+   `StartupWMClass=me.whynbnb.SourceFork`, even though the embedded desktop
+   file has no `StartupWMClass` key.
+3. Install an AppImage whose embedded desktop file contains a
+   `StartupWMClass=custom.Class` key and confirm that the generated entry
+   keeps `StartupWMClass=custom.Class` unchanged.
+4. Launch SourceFork from the application menu under KDE Wayland and confirm
+   that the task bar shows a single SourceFork icon and not the generic
+   Wayland placeholder.
+5. Create a foreign
+   `~/.local/share/applications/com.example.Conflict.desktop`, install an
+   AppImage whose embedded desktop is `com.example.Conflict.desktop`, and
+   confirm that QuickPackage writes `quickpackage-<id>.desktop` instead and
+   leaves the foreign file untouched. Repeat with a desktop file that has
+   `X-QuickPackage-AppImage=true` and a different
+   `X-QuickPackage-AppImage-Id`; it must also fall back.
+6. Reinstall the same AppImage and confirm that the old
+   `quickpackage-<id>.desktop` file is removed once the new entry is written.
+7. Remove the AppImage and confirm that the recorded desktop entry is
+   deleted and that the menu cache is refreshed.
+8. Inspect an AppImage whose embedded desktop file has spaces or other unsafe
+   characters in its name and confirm that the generated file uses a cleaned
+   basename (or `quickpackage-<id>.desktop`) and still contains
+   `StartupWMClass`.

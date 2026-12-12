@@ -188,6 +188,12 @@ public sealed partial class AppImageManager
             File.WriteAllBytes(iconPath, bytes);
         }
 
+        // Read the manifest before writing so a reinstall can reuse its own
+        // desktop file and clean up the previous path afterwards.
+        var entries = ReadManifest();
+        var previous = entries.FirstOrDefault(existing => existing.Id == id);
+        var desktopFilePath = ResolveDesktopFilePath(id, inspection, previous, entries);
+
         var entry = new AppImageEntry
         {
             Id = id,
@@ -199,18 +205,26 @@ public sealed partial class AppImageManager
             Architecture = inspection.Architecture,
             FilePath = target,
             IconPath = iconPath,
-            DesktopFilePath = Path.Combine(
-                ApplicationsDirectory, "quickpackage-" + id + ".desktop"),
+            DesktopFilePath = desktopFilePath,
             OriginalFileName = Path.GetFileName(inspection.SourcePath),
             Size = new FileInfo(target).Length,
             InstalledAt = DateTimeOffset.Now,
         };
         WriteDesktopEntry(entry, inspection);
 
-        var entries = ReadManifest();
         entries.RemoveAll(existing => existing.Id == id);
         entries.Add(entry);
         WriteManifest(entries);
+
+        // A reinstall may move the desktop entry (for example from the old
+        // quickpackage-<id> name to the embedded application id). Remove the
+        // old file once the new one is safely recorded.
+        if (previous is not null
+            && !PathsEqual(previous.DesktopFilePath, desktopFilePath))
+        {
+            TryDeleteOwnedDesktopEntry(previous.DesktopFilePath, id, entries);
+        }
+
         UpdateDesktopDatabase();
         return entry;
     }
@@ -583,6 +597,195 @@ public sealed partial class AppImageManager
 
     // ---------------------------------------------------------------- desktop
 
+    /// <summary>
+    /// Picks the desktop file name for an installed AppImage. The embedded
+    /// desktop basename is the Wayland app id in most AppImages, so preferring
+    /// it lets KWin and the task bar match the window to the launcher. A file
+    /// owned by someone else is never overwritten; in that case the stable
+    /// quickpackage-&lt;id&gt; name is used instead.
+    /// </summary>
+    private static string ResolveDesktopFilePath(
+        string id, AppImageInspection inspection, AppImageEntry? previous,
+        IReadOnlyList<AppImageEntry> entries)
+    {
+        Directory.CreateDirectory(ApplicationsDirectory);
+
+        var embedded = GetSafeDesktopFileName(inspection.DesktopFileName);
+        if (embedded is not null)
+        {
+            var candidate = Path.Combine(ApplicationsDirectory, embedded);
+            if (CanUseDesktopPath(candidate, id, previous, entries))
+                return candidate;
+        }
+
+        var fallback = Path.Combine(ApplicationsDirectory,
+            "quickpackage-" + id + ".desktop");
+        if (CanUseDesktopPath(fallback, id, previous, entries))
+            return fallback;
+
+        // The fallback itself is occupied by a foreign or unknown legacy
+        // file. Keep the QuickPackage prefix and pick an unused suffix rather
+        // than overwriting a file we do not own.
+        for (var suffix = 2; suffix < 1000; ++suffix)
+        {
+            var alternate = Path.Combine(ApplicationsDirectory,
+                "quickpackage-" + id + "-" + suffix.ToString() + ".desktop");
+            if (CanUseDesktopPath(alternate, id, previous, entries))
+                return alternate;
+        }
+        throw new IOException("Could not find an available desktop entry file name.");
+    }
+
+    /// <summary>
+    /// Validates an embedded desktop file name and strips any unsuitable
+    /// characters. Only a basename is accepted; the original case is kept
+    /// because Wayland app ids and Linux file names are case-sensitive.
+    /// </summary>
+    private static string? GetSafeDesktopFileName(string? fileName)
+    {
+        var stem = GetDesktopStem(fileName);
+        if (stem.Length == 0)
+            return null;
+        var sanitized = SanitizeDesktopStem(stem);
+        if (sanitized.Length == 0 || sanitized is "." or "..")
+            return null;
+        return sanitized + ".desktop";
+    }
+
+    /// <summary>
+    /// Returns the basename minus ".desktop", or an empty string when the
+    /// value is not usable as a desktop entry file name.
+    /// </summary>
+    private static string GetDesktopStem(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName))
+            return string.Empty;
+        var name = fileName.Trim();
+        if (name is "." or "..")
+            return string.Empty;
+        if (name.Contains('/') || name.Contains('\\'))
+            return string.Empty;
+        if (!name.EndsWith(".desktop", StringComparison.OrdinalIgnoreCase))
+            return string.Empty;
+        var stem = name[..^".desktop".Length];
+        if (stem.Length == 0 || stem is "." or "..")
+            return string.Empty;
+        return stem;
+    }
+
+    private static string SanitizeDesktopStem(string stem)
+    {
+        var builder = new StringBuilder(stem.Length);
+        foreach (var character in stem)
+        {
+            if (char.IsAsciiLetterOrDigit(character) || character is '.' or '_' or '-')
+            {
+                builder.Append(character);
+            }
+            else if (builder.Length > 0 && builder[^1] != '-')
+            {
+                builder.Append('-');
+            }
+        }
+        return builder.ToString().Trim('-');
+    }
+
+    private static bool CanUseDesktopPath(
+        string path, string id, AppImageEntry? previous,
+        IReadOnlyList<AppImageEntry> entries)
+    {
+        var fullPath = Path.GetFullPath(path);
+
+        // A different QuickPackage entry already claims this path.
+        foreach (var entry in entries)
+        {
+            if (entry.Id == id || string.IsNullOrEmpty(entry.DesktopFilePath))
+                continue;
+            if (PathsEqual(entry.DesktopFilePath, fullPath))
+                return false;
+        }
+
+        if (!File.Exists(fullPath))
+            return !Directory.Exists(fullPath);
+
+        var owner = ReadDesktopEntryOwner(fullPath);
+        if (owner is null)
+            return false;
+        if (owner.Length == 0)
+        {
+            // A legacy entry has no id marker; only reuse it when it is this
+            // installation's previous desktop file.
+            return previous is not null
+                && PathsEqual(previous.DesktopFilePath, fullPath);
+        }
+        return string.Equals(owner, id, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Returns null for a foreign desktop file, the owner id for one written
+    /// by this version, or an empty string for a QuickPackage entry written
+    /// before the id marker was added.
+    /// </summary>
+    private static string? ReadDesktopEntryOwner(string path)
+    {
+        var values = ParseDesktopFile(path);
+        if (!values.TryGetValue("X-QuickPackage-AppImage", out var marker)
+            || !string.Equals(marker, "true", StringComparison.OrdinalIgnoreCase))
+            return null;
+        return values.GetValueOrDefault("X-QuickPackage-AppImage-Id", string.Empty).Trim();
+    }
+
+    private static void TryDeleteOwnedDesktopEntry(
+        string path, string id, IReadOnlyList<AppImageEntry> remaining)
+    {
+        if (string.IsNullOrEmpty(path))
+            return;
+        if (remaining.Any(entry => PathsEqual(entry.DesktopFilePath, path)))
+            return;
+
+        var owner = ReadDesktopEntryOwner(path);
+        if (owner is null)
+            return;
+        var owned = owner.Length == 0
+            ? string.Equals(Path.GetFileName(path),
+                "quickpackage-" + id + ".desktop", StringComparison.Ordinal)
+            : string.Equals(owner, id, StringComparison.Ordinal);
+        if (owned)
+            TryDelete(path);
+    }
+
+    private static bool PathsEqual(string left, string right)
+    {
+        if (string.IsNullOrEmpty(left) || string.IsNullOrEmpty(right))
+            return string.Equals(left, right, StringComparison.Ordinal);
+        try
+        {
+            return string.Equals(
+                Path.GetFullPath(left), Path.GetFullPath(right), StringComparison.Ordinal);
+        }
+        catch
+        {
+            return string.Equals(left, right, StringComparison.Ordinal);
+        }
+    }
+
+    private static string ResolveStartupWMClass(
+        AppImageInspection inspection, AppImageEntry entry)
+    {
+        var explicitClass = SanitizeDesktopValue(inspection.StartupWMClass);
+        if (explicitClass.Length > 0)
+            return explicitClass;
+
+        // AppImages usually use their embedded desktop basename as the
+        // Wayland app id. Keep that value even when the desktop file itself
+        // had to fall back to quickpackage-<id>.desktop.
+        var embedded = GetDesktopStem(inspection.DesktopFileName);
+        if (embedded.Length > 0)
+            return embedded;
+
+        return Path.GetFileNameWithoutExtension(entry.DesktopFilePath);
+    }
+
     private static void WriteDesktopEntry(AppImageEntry entry, AppImageInspection inspection)
     {
         Directory.CreateDirectory(ApplicationsDirectory);
@@ -610,13 +813,17 @@ public sealed partial class AppImageManager
         lines.Add("Terminal=" + (inspection.Terminal ? "true" : "false"));
         if (entry.Categories.Length > 0)
             lines.Add("Categories=" + SanitizeDesktopValue(entry.Categories));
-        if (inspection.StartupWMClass.Length > 0)
-            lines.Add("StartupWMClass=" + SanitizeDesktopValue(inspection.StartupWMClass));
+        // Wayland app ids normally equal the embedded desktop basename. Write
+        // the field even when the file name had to fall back so KWin can
+        // still group the window with this launcher.
+        lines.Add("StartupWMClass=" + SanitizeDesktopValue(
+            ResolveStartupWMClass(inspection, entry)));
         if (inspection.MimeType.Length > 0)
             lines.Add("MimeType=" + SanitizeDesktopValue(inspection.MimeType));
         if (entry.Version.Length > 0)
             lines.Add("X-AppImage-Version=" + SanitizeDesktopValue(entry.Version));
         lines.Add("X-QuickPackage-AppImage=true");
+        lines.Add("X-QuickPackage-AppImage-Id=" + SanitizeDesktopValue(entry.Id));
         File.WriteAllLines(entry.DesktopFilePath, lines);
     }
 
