@@ -88,6 +88,33 @@ public sealed class Package
     public bool Orphan { get; set; }
 
     public string EffectiveId => string.IsNullOrEmpty(PackageId) ? Name : PackageId;
+
+    /// <summary>Extra Flatpak metadata loaded for the detail pane.</summary>
+    public FlatpakDetails? Flatpak { get; set; }
+}
+
+/// <summary>
+/// Flatpak-specific information from "flatpak list" and "flatpak info".
+/// Populated lazily because the richer fields need an extra query.
+/// </summary>
+public sealed class FlatpakDetails
+{
+    public string Branch { get; set; } = string.Empty;
+    public string Runtime { get; set; } = string.Empty;
+    public string Sdk { get; set; } = string.Empty;
+    public string Installation { get; set; } = string.Empty;
+    public string CommitDate { get; set; } = string.Empty;
+    public string License { get; set; } = string.Empty;
+    public string Shared { get; set; } = string.Empty;
+    public string Sockets { get; set; } = string.Empty;
+    public string Devices { get; set; } = string.Empty;
+    public string Filesystems { get; set; } = string.Empty;
+    public string Features { get; set; } = string.Empty;
+    public string Persistent { get; set; } = string.Empty;
+    public string SessionBus { get; set; } = string.Empty;
+
+    /// <summary>True once "flatpak info" has filled the extra fields.</summary>
+    public bool Loaded { get; set; }
 }
 
 public static class BackendInfo

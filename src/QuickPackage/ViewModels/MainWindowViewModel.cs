@@ -28,6 +28,8 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly Dictionary<ChipKind, ChipViewModel> _chipByKind = [];
     private readonly Dictionary<string, SidebarItemViewModel> _sidebarItems = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _descriptionCache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, FlatpakDetails> _flatpakDetailsCache = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _flatpakDetailsLoading = new(StringComparer.Ordinal);
     private readonly bool _checkUpdatesOnStart;
     private readonly ConcurrentQueue<Action> _pendingLog = new();
     private readonly Dictionary<long, LogItemViewModel> _commandsByActivity = [];
@@ -1114,6 +1116,8 @@ public partial class MainWindowViewModel : ObservableObject
         RebuildDetail(value);
         if (!_suppressNavigation && value is not null)
             PushNavigation(value);
+        if (value?.Model is { Backend: Backend.Flatpak, Installed: true } package)
+            _ = LoadFlatpakDetailsAsync(package);
     }
 
     private void OnPackagePropertyChanged(object? sender, PropertyChangedEventArgs args)
@@ -3150,6 +3154,14 @@ public partial class MainWindowViewModel : ObservableObject
                 ? (model.Explicit ? Loc.T("Explicitly installed") : Loc.T("Installed as a dependency"))
                 : model.InstallReason);
         Add(Loc.T("Architecture:"), model.Architecture);
+        if (model.Backend == Backend.Flatpak && model.Flatpak is { } flatpak)
+        {
+            Add(Loc.T("Branch:"), flatpak.Branch);
+            Add(Loc.T("Installation:"), FlatpakInstallationText(flatpak.Installation));
+            Add(Loc.T("Runtime:"), flatpak.Runtime);
+            Add(Loc.T("SDK:"), flatpak.Sdk);
+            Add(Loc.T("Commit date:"), flatpak.CommitDate);
+        }
         if (item.GroupChips.Count > 0)
             DetailFields.Add(DetailFieldViewModel.ChipList(Loc.T("Groups:"), item.GroupChips));
         Add(Loc.T("Packager:"), model.Packager);
@@ -3175,6 +3187,16 @@ public partial class MainWindowViewModel : ObservableObject
         Add(Loc.T("Optional deps:"), model.OptionalDeps);
         Add(Loc.T("Conflicts:"), model.Conflicts);
         Add(Loc.T("Binaries:"), model.Binaries);
+        if (model.Backend == Backend.Flatpak && model.Flatpak is { } permissions)
+        {
+            Add(Loc.T("Shared resources:"), permissions.Shared);
+            Add(Loc.T("Sockets:"), permissions.Sockets);
+            Add(Loc.T("Devices:"), permissions.Devices);
+            Add(Loc.T("Filesystem access:"), permissions.Filesystems);
+            Add(Loc.T("Features:"), permissions.Features);
+            Add(Loc.T("Persistent:"), permissions.Persistent);
+            Add(Loc.T("Session bus:"), permissions.SessionBus);
+        }
         UpdateDependencies(model);
 
         var statusText = model.Status == PackageStatus.Installed ? string.Empty : BackendInfo.StatusText(model.Status);
@@ -3249,6 +3271,53 @@ public partial class MainWindowViewModel : ObservableObject
             });
         }
     }
+
+    private async Task LoadFlatpakDetailsAsync(Package package)
+    {
+        var details = package.Flatpak ??= new FlatpakDetails();
+        if (details.Loaded)
+            return;
+
+        var key = package.EffectiveId + "\n" + details.Installation;
+        if (_flatpakDetailsCache.TryGetValue(key, out var cached))
+        {
+            package.Flatpak = cached;
+            if (cached.License.Length > 0)
+                package.Licenses = cached.License;
+            if (SelectedPackage?.Model == package)
+                RebuildDetail(SelectedPackage);
+            return;
+        }
+        if (!_flatpakDetailsLoading.Add(key))
+            return;
+
+        try
+        {
+            var loaded = await _manager
+                .QueryFlatpakDetailsAsync(package, CancellationToken.None);
+            if (loaded is null)
+                return;
+            _flatpakDetailsCache[key] = loaded;
+            if (SelectedPackage?.Model == package)
+                RebuildDetail(SelectedPackage);
+        }
+        catch
+        {
+            // Extra metadata is best-effort; the list values stay visible.
+        }
+        finally
+        {
+            _flatpakDetailsLoading.Remove(key);
+        }
+    }
+
+    private static string FlatpakInstallationText(string installation)
+        => installation.ToLowerInvariant() switch
+        {
+            "user" => Loc.T("User"),
+            "system" => Loc.T("System-wide"),
+            _ => installation,
+        };
 
     private async Task FetchCargoDescriptionAsync(Package package)
     {

@@ -836,7 +836,10 @@ public sealed partial class PackageManager
         var result = new List<Package>();
         var run = await CommandRunner.RunAsync(
             "flatpak",
-            ["list", "--app", "--columns=application,name,version,origin,description"],
+            [
+                "list", "--app",
+                "--columns=application,name,version,origin,description,arch,branch,runtime,installation,size",
+            ],
             _queryTimeoutMilliseconds,
             ProxyEnvironment(Backend.Flatpak),
             cancellationToken).ConfigureAwait(false);
@@ -847,6 +850,12 @@ public sealed partial class PackageManager
             var columns = line.TrimEnd('\r').Split('\t');
             if (columns.Length == 0 || string.IsNullOrEmpty(columns[0]))
                 continue;
+            var details = new FlatpakDetails
+            {
+                Branch = columns.Length > 6 ? columns[6] : string.Empty,
+                Runtime = columns.Length > 7 ? columns[7] : string.Empty,
+                Installation = columns.Length > 8 ? columns[8] : string.Empty,
+            };
             var package = new Package
             {
                 PackageId = columns[0],
@@ -854,13 +863,142 @@ public sealed partial class PackageManager
                 Version = columns.Length > 2 ? columns[2] : string.Empty,
                 Origin = columns.Length > 3 ? columns[3] : string.Empty,
                 Description = columns.Length > 4 ? columns[4] : string.Empty,
+                Architecture = columns.Length > 5 ? columns[5] : string.Empty,
+                Size = columns.Length > 9 ? columns[9] : string.Empty,
                 Backend = Backend.Flatpak,
                 Installed = true,
+                Flatpak = details,
             };
             result.Add(package);
         }
         return new QueryResult(result, run.Ok || result.Count > 0);
     }
+
+    /// <summary>
+    /// Loads the rich information shown in the Flatpak detail pane. The list
+    /// query already provides branch, runtime and installation; "flatpak info"
+    /// adds license, SDK, commit and the app permissions.
+    /// </summary>
+    public async Task<FlatpakDetails?> QueryFlatpakDetailsAsync(
+        Package package, CancellationToken cancellationToken)
+    {
+        if (package.Backend != Backend.Flatpak)
+            return null;
+        var details = package.Flatpak ?? new FlatpakDetails();
+        if (details.Loaded)
+            return details;
+
+        var environment = EnvironmentWith(
+            Backend.Flatpak, ("LANG", "C"), ("LC_ALL", "C"));
+        var info = await CommandRunner.RunAsync(
+            "flatpak", FlatpakInfoArguments(package, showPermissions: false),
+            _queryTimeoutMilliseconds, environment, cancellationToken).ConfigureAwait(false);
+        if (!info.Ok)
+            return null;
+
+        foreach (var rawLine in info.Output.Split('\n'))
+        {
+            var match = FlatpakInfoLineRegex().Match(rawLine.TrimEnd('\r'));
+            if (!match.Success)
+                continue;
+            var label = match.Groups[1].Value;
+            var value = match.Groups[2].Value.Trim();
+            switch (label)
+            {
+                case "Arch": package.Architecture = value; break;
+                case "Branch": details.Branch = value; break;
+                case "Version": package.Version = value; break;
+                case "License": details.License = value; break;
+                case "Origin": package.Origin = value; break;
+                case "Installation": details.Installation = value; break;
+                case "Installed Size": package.Size = value; break;
+                case "Runtime": details.Runtime = value; break;
+                case "Sdk": details.Sdk = value; break;
+                case "Date": details.CommitDate = value; break;
+            }
+        }
+
+        var permissions = await CommandRunner.RunAsync(
+            "flatpak", FlatpakInfoArguments(package, showPermissions: true),
+            _queryTimeoutMilliseconds, environment, cancellationToken).ConfigureAwait(false);
+        ParseFlatpakPermissions(permissions.Output, details);
+
+        details.Loaded = true;
+        package.Flatpak = details;
+        if (details.License.Length > 0)
+            package.Licenses = details.License;
+        return details;
+    }
+
+    private static List<string> FlatpakInfoArguments(Package package, bool showPermissions)
+    {
+        var arguments = new List<string> { "info" };
+        if (showPermissions)
+            arguments.Add("--show-permissions");
+        var installation = package.Flatpak?.Installation ?? string.Empty;
+        if (installation.Equals("user", StringComparison.OrdinalIgnoreCase))
+        {
+            arguments.Add("--user");
+        }
+        else if (installation.Length == 0
+            || installation.Equals("system", StringComparison.OrdinalIgnoreCase))
+        {
+            arguments.Add("--system");
+        }
+        else
+        {
+            arguments.Add("--installation=" + installation);
+        }
+        arguments.Add(package.EffectiveId);
+        return arguments;
+    }
+
+    private static void ParseFlatpakPermissions(string output, FlatpakDetails details)
+    {
+        var section = string.Empty;
+        foreach (var rawLine in output.Split('\n'))
+        {
+            var line = rawLine.TrimEnd('\r').Trim();
+            if (line.Length == 0)
+                continue;
+            if (line.StartsWith('[') && line.EndsWith(']'))
+            {
+                section = line[1..^1];
+                continue;
+            }
+            var separator = line.IndexOf('=');
+            if (separator <= 0)
+                continue;
+            var key = line[..separator].Trim();
+            var value = FormatFlatpakPermissionValue(line[(separator + 1)..]);
+            if (value.Length == 0)
+                continue;
+            switch (key)
+            {
+                case "shared": details.Shared = value; break;
+                case "sockets": details.Sockets = value; break;
+                case "devices": details.Devices = value; break;
+                case "filesystems": details.Filesystems = value; break;
+                case "features": details.Features = value; break;
+                case "persistent": details.Persistent = value; break;
+                default:
+                    if (section == "Session Bus Policy")
+                    {
+                        var entry = key + "=" + value;
+                        details.SessionBus = details.SessionBus.Length == 0
+                            ? entry
+                            : details.SessionBus + ", " + entry;
+                    }
+                    break;
+            }
+        }
+    }
+
+    private static string FormatFlatpakPermissionValue(string value)
+        => string.Join(", ", value
+            .Trim()
+            .TrimEnd(';')
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
     private static Task<QueryResult> QueryCargoAsync()
     {
@@ -2325,4 +2463,7 @@ public sealed partial class PackageManager
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex WhitespaceRegex();
+
+    [GeneratedRegex(@"^[ \t]*([A-Za-z][A-Za-z ]*?):[ \t]+(.+?)[ \t]*$")]
+    private static partial Regex FlatpakInfoLineRegex();
 }

@@ -56,6 +56,10 @@ C# 14 and Avalonia.
   dependencies and conflicts — with package groups also shown as pill tags
   on each list row; clicking a group chip filters the list to that group and
   shows a removable filter chip
+- **Detailed Flatpak information** in the detail pane: origin remote, branch,
+  system/user installation, runtime and SDK, license, commit date, and the
+  sandbox permissions (shared resources, sockets, devices and filesystem
+  access) reported by `flatpak info`
 - A **resizable master/detail split** that starts at a 2:1 ratio and keeps
   the dragged position between launches, alongside the remembered activity
   log height
