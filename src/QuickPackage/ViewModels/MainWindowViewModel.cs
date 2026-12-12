@@ -3362,14 +3362,7 @@ public partial class MainWindowViewModel : ObservableObject
             : "—";
         var version = assembly.GetName().Version;
         var versionText = version is null ? "—" : version.ToString(2);
-        var text = $"{Loc.T("QuickPackage")} {versionText}\n"
-            + Loc.T("A package manager for pacman, APT, Flatpak, cargo, AUR and developer toolchains")
-            + "\n\n"
-            + Loc.T("Build: %1", buildTime) + "\n"
-            + Loc.T("UI font: %1", FontStrategy.PrimaryFamilyName) + "\n"
-            + Loc.T("Text rendering: %1", FontStrategy.DescribeTextOptions())
-            + "\n\n" + Loc.T("© 2026 QuickPackage contributors");
-        await _dialogs.ShowInfoAsync(Loc.T("About"), text);
+        await _dialogs.ShowAboutAsync(versionText, buildTime);
     }
 
     [RelayCommand]

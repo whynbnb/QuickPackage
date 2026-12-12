@@ -275,6 +275,12 @@ public partial class MainWindow : Window, IDialogService
         await dialog.ShowDialog<bool>(this);
     }
 
+    public async Task ShowAboutAsync(string version, string buildTime)
+    {
+        var dialog = new AboutWindow(version, buildTime);
+        await dialog.ShowDialog(this);
+    }
+
     public async Task<bool> ShowSettingsAsync(SettingsViewModel viewModel)
     {
         var dialog = new SettingsWindow { DataContext = viewModel };
