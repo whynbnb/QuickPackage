@@ -197,6 +197,15 @@ public sealed partial class AppImageManager
             id += "-" + ShortHash(inspection.Name);
             previous = entries.FirstOrDefault(existing => existing.Id == id);
         }
+        else if (previous is not null && !IsSameApplication(previous, inspection))
+        {
+            // Two different AppImages can still share one display name. Keep
+            // the plain id for the first and give later ones a suffix derived
+            // from the application itself, so reinstalling replaces the right
+            // entry instead of silently evicting the other app.
+            id = UniqueId(entries, id, ApplicationIdentity(inspection), inspection);
+            previous = entries.FirstOrDefault(existing => existing.Id == id);
+        }
 
         var directory = Path.Combine(RootDirectory, id);
         Directory.CreateDirectory(directory);
@@ -354,6 +363,53 @@ public sealed partial class AppImageManager
             hash *= 16777619u;
         }
         return hash.ToString("x8");
+    }
+
+    /// <summary>
+    /// Whether an installed entry is the same application as a fresh
+    /// inspection. The embedded desktop Exec (or, for older entries, the
+    /// original file name) survives an upgrade, while two apps that merely
+    /// share a display name usually differ there.
+    /// </summary>
+    private static bool IsSameApplication(
+        AppImageEntry existing, AppImageInspection inspection)
+    {
+        if (!string.Equals(existing.Name, inspection.Name, StringComparison.Ordinal))
+            return false;
+        if (existing.Exec.Length > 0 && inspection.Exec.Length > 0)
+            return string.Equals(existing.Exec, inspection.Exec, StringComparison.Ordinal);
+        var sourceName = Path.GetFileName(inspection.SourcePath);
+        return sourceName.Length > 0
+            && string.Equals(
+                existing.OriginalFileName, sourceName, StringComparison.Ordinal);
+    }
+
+    private static string ApplicationIdentity(AppImageInspection inspection)
+    {
+        if (inspection.Exec.Length > 0)
+            return inspection.Exec;
+        if (inspection.DesktopFileName.Length > 0)
+            return inspection.DesktopFileName;
+        return Path.GetFileName(inspection.SourcePath);
+    }
+
+    /// <summary>
+    /// Returns a stable id for an application whose plain slug is taken by a
+    /// different app, reusing that id when this application already owns it.
+    /// </summary>
+    private static string UniqueId(
+        IReadOnlyList<AppImageEntry> entries, string baseId, string identity,
+        AppImageInspection inspection)
+    {
+        var stem = baseId + "-" + ShortHash(identity);
+        var candidate = stem;
+        for (var suffix = 2; ; ++suffix)
+        {
+            var existing = entries.FirstOrDefault(entry => entry.Id == candidate);
+            if (existing is null || IsSameApplication(existing, inspection))
+                return candidate;
+            candidate = stem + "-" + suffix.ToString();
+        }
     }
 
     // --------------------------------------------------------------- metadata
