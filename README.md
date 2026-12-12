@@ -14,6 +14,8 @@
 
 ---
 
+> Made with vibe coding (DeepSeek V4.1 Flash 1017 / OpenCode / HITL)
+
 QuickPackage is a Qt-replacement package manager for Linux, built with C# 14
 and Avalonia. It uses the package manager that actually owns the machine —
 pacman plus AUR on Arch and its derivatives, or APT/dpkg on Debian, Ubuntu
@@ -105,6 +107,12 @@ CI requirements.
 | [Backends](docs/en/backends.md) | [后端说明](docs/zh-CN/backends.md) |
 | [Troubleshooting](docs/en/troubleshooting.md) | [故障排查](docs/zh-CN/troubleshooting.md) |
 | [Development](docs/en/development.md) | [开发与验证](docs/zh-CN/development.md) |
+
+## License
+
+QuickPackage is free software released under the GNU General Public License,
+version 3.0 or later (**GPL-3.0-or-later**). See [LICENSE](LICENSE) for the
+full text.
 
 ## Repository layout
 

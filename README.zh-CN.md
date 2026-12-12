@@ -14,6 +14,8 @@
 
 ---
 
+> Vibe Coding 而成（DeepSeek V4.1 Flash 1017 / OpenCode / HITL）
+
 QuickPackage 是一个使用 C# 14 和 Avalonia 编写的 Linux 包管理器，可作为
 Qt 包管理器的替代。它会使用当前系统真正拥有的包管理器：Arch 及衍生版上的
 pacman + AUR，或 Debian、Ubuntu 及衍生版上的 APT/dpkg；Flatpak、cargo、
@@ -96,6 +98,11 @@ gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor
 | [Backends](docs/en/backends.md) | [后端说明](docs/zh-CN/backends.md) |
 | [Troubleshooting](docs/en/troubleshooting.md) | [故障排查](docs/zh-CN/troubleshooting.md) |
 | [Development](docs/en/development.md) | [开发与验证](docs/zh-CN/development.md) |
+
+## 开源协议
+
+QuickPackage 是自由软件，采用 GNU General Public License v3.0 或更高版本
+（**GPL-3.0-or-later**）发布。完整文本见 [LICENSE](LICENSE)。
 
 ## 仓库结构
 
