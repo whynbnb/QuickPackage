@@ -20,9 +20,9 @@ public static class Loc
 
     public static string DetectSystemLanguage()
     {
-        var value = Environment.GetEnvironmentVariable("LC_ALL")
-            ?? Environment.GetEnvironmentVariable("LC_MESSAGES")
-            ?? Environment.GetEnvironmentVariable("LANG")
+        var value = new[] { "LC_ALL", "LC_MESSAGES", "LANG" }
+            .Select(Environment.GetEnvironmentVariable)
+            .FirstOrDefault(candidate => !string.IsNullOrEmpty(candidate))
             ?? string.Empty;
         if (value.Contains("zh", StringComparison.OrdinalIgnoreCase))
             return Chinese;
