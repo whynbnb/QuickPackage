@@ -104,6 +104,16 @@
             <ItemsControl Classes="sidebarnav" ItemsSource="{Binding PackageNavItems}"
                           ItemTemplate="{StaticResource SidebarItemTemplate}"/>
 
+            <!-- Isolated backends: each entry owns its package list. -->
+            <StackPanel Spacing="2" IsVisible="{Binding ShowBackendSources}">
+              <Border Height="1" Background="{DynamicResource CardBorderBrush}"
+                      Margin="6,8" IsVisible="{Binding ShowSidebarLabels}"/>
+              <TextBlock Text="{Binding L.OtherBackends}" Classes="sidebarheader"
+                         IsVisible="{Binding ShowSidebarLabels}"/>
+              <ItemsControl Classes="sidebarnav" ItemsSource="{Binding BackendNavItems}"
+                            ItemTemplate="{StaticResource SidebarItemTemplate}"/>
+            </StackPanel>
+
             <Border Height="1" Background="{DynamicResource CardBorderBrush}"
                     Margin="6,8" IsVisible="{Binding ShowSidebarLabels}"/>
 
@@ -156,17 +166,10 @@
       </Grid>
     </Border>
 
-    <!-- Top bar: package mode, sort, the long search field and contextual actions. -->
-    <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,Auto,*,Auto" Margin="12,6,12,4" ColumnSpacing="10">
-      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4">
-        <ToggleButton Classes="mode" Content="{Binding L.SystemPackages}"
-                      IsChecked="{Binding IsSystemMode, Mode=TwoWay}"/>
-        <ToggleButton Classes="mode" Content="{Binding L.DeveloperPackages}"
-                      IsChecked="{Binding IsDevMode, Mode=TwoWay}"
-                      IsVisible="{Binding HasDevBackends}"/>
-      </StackPanel>
-
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2"
+    <!-- Top bar: sort, the long search field and contextual actions. The main
+         package scope is pacman and AUR; other backends live in the sidebar. -->
+    <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,*,Auto" Margin="12,6,12,4" ColumnSpacing="10">
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="2"
                   VerticalAlignment="Center">
         <ComboBox ItemsSource="{Binding SortOptions}"
                   SelectedItem="{Binding SelectedSortOption, Mode=TwoWay}"
@@ -177,7 +180,7 @@
                 ToolTip.Tip="{Binding L.SortDirectionHint}"/>
       </StackPanel>
 
-      <Grid Grid.Column="2" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+      <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
         <TextBox x:Name="SearchBox" Text="{Binding SearchText, Mode=TwoWay}"
                  KeyDown="OnSearchKeyDown"
                  PlaceholderText="{Binding L.SearchPackages}" VerticalAlignment="Center"/>
@@ -198,12 +201,15 @@
               <MenuFlyout>
                 <MenuItem Header="{Binding L.SearchAur}"
                           Command="{Binding SearchAurCommand}"
+                          IsVisible="{Binding ShowSearchAur}"
                           IsEnabled="{Binding CanSearchAur}"/>
                 <MenuItem Header="{Binding L.SearchFlatpak}"
                           Command="{Binding SearchFlatpakCommand}"
+                          IsVisible="{Binding ShowSearchFlatpak}"
                           IsEnabled="{Binding CanSearchFlatpak}"/>
                 <MenuItem Header="{Binding L.SearchCrates}"
                           Command="{Binding SearchCratesCommand}"
+                          IsVisible="{Binding ShowSearchCrates}"
                           IsEnabled="{Binding CanSearchCrates}"/>
               </MenuFlyout>
             </Button.Flyout>
@@ -212,7 +218,7 @@
       </Grid>
 
       <!-- Actions live beside the search field so they never consume list height. -->
-      <WrapPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right"
+      <WrapPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right"
                  VerticalAlignment="Center">
         <ComboBox ItemsSource="{Binding ReasonOptions}"
                   SelectedItem="{Binding SelectedReasonOption, Mode=TwoWay}"
@@ -265,8 +271,8 @@
       </WrapPanel>
     </Grid>
 
-    <!-- Filter chips: package scopes and the updates/orphans toggles now live
-         in the sidebar, leaving this row for the backend and origin filters. -->
+    <!-- Filter chips: pacman and AUR only. Isolated backends (Flatpak, cargo
+         and the toolchains) show a source tag instead and keep their own list. -->
     <DockPanel Grid.Row="2" Grid.Column="1" Margin="12,2,12,6">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8"
                   VerticalAlignment="Center">
@@ -280,7 +286,17 @@
                 IsVisible="{Binding HasGroupFilter}"
                 ToolTip.Tip="{Binding L.ClearGroupFilter}"/>
       </StackPanel>
-      <ItemsControl ItemsSource="{Binding Chips}" VerticalAlignment="Center">
+      <Border DockPanel.Dock="Left" Classes="pill" Margin="0,0,8,0"
+              Padding="10,2" VerticalAlignment="Center"
+              Background="{DynamicResource ChipCheckedBrush}"
+              BorderThickness="1"
+              BorderBrush="{DynamicResource ChipCheckedBrush}"
+              IsVisible="{Binding ShowBackendScope}">
+        <TextBlock Text="{Binding ActiveBackendName}" FontSize="12"
+                   Foreground="{DynamicResource ChipCheckedTextBrush}"/>
+      </Border>
+      <ItemsControl ItemsSource="{Binding Chips}" VerticalAlignment="Center"
+                    IsVisible="{Binding ShowSourceChips}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
             <WrapPanel/>

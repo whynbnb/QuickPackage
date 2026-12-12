@@ -38,11 +38,16 @@ public partial class MainWindowViewModel : ObservableObject
     private const int MaxLogItems = 40;
     private const double MinLogPanelHeight = 90;
     private const double MaxLogPanelHeight = 600;
+
+    /// <summary>Backends that are not part of the main pacman/AUR scope.</summary>
+    private static readonly Backend[] OtherBackends =
+        [Backend.Flatpak, Backend.Cargo, Backend.Mise, Backend.Rustup, Backend.Fvm];
+
     private Dictionary<Backend, Dictionary<string, string>> _updates = [];
     private bool _updatesLoaded;
     private int _scopedUpdateCount;
     private bool _suppressChipEvents;
-    private bool _isDevMode;
+    private Backend? _activeBackend;
     private ChipKind _selectedChip = ChipKind.All;
     private CancellationTokenSource? _operationCts;
     private CancellationTokenSource? _remoteSearchCts;
@@ -113,7 +118,7 @@ public partial class MainWindowViewModel : ObservableObject
         BuildReasonOptions();
         BuildSidebar();
         LoadSearchHistory();
-        RefreshModeUi();
+        RefreshBackendUi();
         UpdateCounters();
     }
 
@@ -124,6 +129,9 @@ public partial class MainWindowViewModel : ObservableObject
     public ObservableCollection<ChipViewModel> Chips { get; } = [];
 
     public ObservableCollection<SidebarItemViewModel> PackageNavItems { get; } = [];
+
+    /// <summary>Isolated scopes for Flatpak, cargo and the toolchain backends.</summary>
+    public ObservableCollection<SidebarItemViewModel> BackendNavItems { get; } = [];
 
     public ObservableCollection<SidebarItemViewModel> ToolNavItems { get; } = [];
 
@@ -163,25 +171,39 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private bool _isSearchingRemote;
 
+    private bool SearchAurInScope => _aurEnabled && _activeBackend is null;
+
+    private bool SearchFlatpakInScope => _flatpakEnabled && _activeBackend == Backend.Flatpak;
+
+    private bool SearchCratesInScope => _cargoEnabled && _activeBackend == Backend.Cargo;
+
+    public bool ShowSearchAur => SearchAurInScope;
+
+    public bool ShowSearchFlatpak => SearchFlatpakInScope;
+
+    public bool ShowSearchCrates => SearchCratesInScope;
+
     public bool CanSearchAur =>
-        _aurEnabled && !_isDevMode && !IsBusy && !IsSearchingRemote
+        SearchAurInScope && !IsBusy && !IsSearchingRemote
         && _selectedChip is ChipKind.Aur or ChipKind.All
         && SearchText.Trim().Length >= 2;
 
     public bool CanSearchFlatpak =>
-        _flatpakEnabled && !_isDevMode && !IsBusy && !IsSearchingRemote
-        && _selectedChip is ChipKind.Flatpak or ChipKind.All
+        SearchFlatpakInScope && !IsBusy && !IsSearchingRemote
         && SearchText.Trim().Length >= 2;
 
     public bool CanSearchCrates =>
-        _cargoEnabled && !_isDevMode && !IsBusy && !IsSearchingRemote
-        && _selectedChip is ChipKind.Cargo or ChipKind.All
+        SearchCratesInScope && !IsBusy && !IsSearchingRemote
         && SearchText.Trim().Length >= 2;
 
-    public bool CanSearchOnline => CanSearchAur || CanSearchFlatpak || CanSearchCrates;
+    public bool CanSearchOnline =>
+        (CanSearchAur || CanSearchFlatpak || CanSearchCrates);
 
     private void NotifySearchAvailability()
     {
+        OnPropertyChanged(nameof(ShowSearchAur));
+        OnPropertyChanged(nameof(ShowSearchFlatpak));
+        OnPropertyChanged(nameof(ShowSearchCrates));
         OnPropertyChanged(nameof(CanSearchAur));
         OnPropertyChanged(nameof(CanSearchFlatpak));
         OnPropertyChanged(nameof(CanSearchCrates));
@@ -406,7 +428,7 @@ public partial class MainWindowViewModel : ObservableObject
         || ShowUpdatesOnly
         || ShowOrphansOnly
         || IsSelectionMode
-        || _installState != InstallStateFilter.Installed
+        || (_activeBackend is null && _installState != InstallStateFilter.Installed)
         || ReasonFilterValue != "any"
         || !string.Equals(SelectedOrigin, _allOriginsLabel, StringComparison.Ordinal);
 
@@ -446,7 +468,7 @@ public partial class MainWindowViewModel : ObservableObject
             ShowUpdatesOnly = false;
         if (ShowOrphansOnly)
             ShowOrphansOnly = false;
-        if (_installState != InstallStateFilter.Installed)
+        if (_activeBackend is null && _installState != InstallStateFilter.Installed)
             SetInstallState(InstallStateFilter.Installed);
         if (!string.Equals(SelectedOrigin, _allOriginsLabel, StringComparison.Ordinal))
             SelectedOrigin = _allOriginsLabel;
@@ -479,6 +501,8 @@ public partial class MainWindowViewModel : ObservableObject
         _config.Save();
         foreach (var item in PackageNavItems)
             item.ShowLabels = !value;
+        foreach (var item in BackendNavItems)
+            item.ShowLabels = !value;
         foreach (var item in ToolNavItems)
             item.ShowLabels = !value;
         OnPropertyChanged(nameof(ShowSidebarLabels));
@@ -494,7 +518,8 @@ public partial class MainWindowViewModel : ObservableObject
     {
         // Installed is the home scope, so it sits first together with the
         // update and orphan views derived from it. Browsing scopes that leave
-        // the installed set sit below a divider.
+        // the installed set sit below a divider. The main package scope is
+        // pacman and AUR only; every other backend gets its own entry below.
         AddSidebarItem(PackageNavItems, "installed", "✓", "Installed",
             new RelayCommand(() => SelectPackagesSection("installed")));
         AddSidebarItem(PackageNavItems, "updates", "↑", "Updates",
@@ -507,6 +532,8 @@ public partial class MainWindowViewModel : ObservableObject
         AddSidebarItem(PackageNavItems, "all", "▦", "All packages",
             new RelayCommand(() => SelectPackagesSection("all")));
 
+        BuildBackendNavItems();
+
         AddSidebarItem(ToolNavItems, "history", "↺", "Package history", HistoryCommand);
         AddSidebarItem(ToolNavItems, "snapshots", "◈", "Snapshots", SnapshotsCommand);
         AddSidebarItem(ToolNavItems, "cache", "⌫", "Cache cleanup", CacheCleanupCommand);
@@ -516,11 +543,57 @@ public partial class MainWindowViewModel : ObservableObject
         UpdateSidebarState();
     }
 
+    /// <summary>
+    /// Each enabled non-core backend is an independent navigation scope, so its
+    /// packages never mix with the pacman/AUR list or with another backend.
+    /// </summary>
+    private void BuildBackendNavItems()
+    {
+        BackendNavItems.Clear();
+        foreach (var backend in OtherBackends)
+        {
+            if (!IsOtherBackendEnabled(backend))
+                continue;
+            var target = backend;
+            AddSidebarItem(BackendNavItems, BackendKey(backend), BackendGlyph(backend),
+                BackendInfo.NameKey(backend),
+                new RelayCommand(() => SelectBackendSection(target)),
+                packageBackend: backend);
+        }
+        OnPropertyChanged(nameof(ShowBackendSources));
+        UpdateSidebarState();
+    }
+
+    private static string BackendKey(Backend backend) => "backend:" + backend;
+
+    private static string BackendGlyph(Backend backend) => backend switch
+    {
+        Backend.Flatpak => "⬢",
+        Backend.Cargo => "▣",
+        Backend.Mise => "◆",
+        Backend.Rustup => "⚙",
+        Backend.Fvm => "❖",
+        _ => "▦",
+    };
+
+    private bool IsOtherBackendEnabled(Backend backend) => backend switch
+    {
+        Backend.Flatpak => _flatpakEnabled,
+        Backend.Cargo => _cargoEnabled,
+        Backend.Mise => _miseEnabled,
+        Backend.Rustup => _rustupEnabled,
+        Backend.Fvm => _fvmEnabled,
+        _ => false,
+    };
+
+    public bool ShowBackendSources => BackendNavItems.Count > 0;
+
     private void AddSidebarItem(ObservableCollection<SidebarItemViewModel> target,
         string key, string glyph, string labelKey, ICommand? command,
-        bool separatorBefore = false)
+        bool separatorBefore = false, Backend? packageBackend = null)
     {
-        var item = new SidebarItemViewModel(key, glyph, labelKey, command, separatorBefore)
+        var item = new SidebarItemViewModel(key, glyph, labelKey, command, separatorBefore,
+            packageBackend)
         {
             ShowLabels = ShowSidebarLabels,
         };
@@ -557,6 +630,8 @@ public partial class MainWindowViewModel : ObservableObject
     private void ApplySection(InstallStateFilter state, bool updates, bool orphans)
     {
         var stateChanged = _installState != state;
+        var scopeChanged = _activeBackend is not null;
+        _activeBackend = null;
         _suppressSectionEvents = true;
         _installState = state;
         ShowUpdatesOnly = updates;
@@ -566,14 +641,84 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsInstalledFilter));
         OnPropertyChanged(nameof(IsNotInstalledFilter));
         OnPropertyChanged(nameof(IsAllPackagesFilter));
-        if (stateChanged)
+        if (stateChanged || scopeChanged)
             RebuildOriginOptions();
         SyncFilterSelection();
         ApplyFilter();
         UpdateCounters();
         UpdateSidebarState();
         NotifyFilterState();
+        if (scopeChanged)
+            NotifyScopeUi();
     }
+
+    /// <summary>
+    /// Switches to an isolated backend scope. The pacman/AUR chips, install
+    /// reason and update/orphan sections do not carry over, so this view only
+    /// ever lists the packages of the chosen backend.
+    /// </summary>
+    private void SelectBackendSection(Backend backend)
+    {
+        if (!IsOtherBackendEnabled(backend))
+            return;
+
+        _activeBackend = backend;
+        _suppressSectionEvents = true;
+        _installState = InstallStateFilter.All;
+        ShowUpdatesOnly = false;
+        ShowOrphansOnly = false;
+        _suppressSectionEvents = false;
+
+        _suppressChipEvents = true;
+        _selectedChip = ChipKind.All;
+        foreach (var chip in Chips)
+            chip.IsChecked = chip.Kind == ChipKind.All;
+        _suppressChipEvents = false;
+
+        if (GroupFilter.Length > 0)
+            GroupFilter = string.Empty;
+        if (ReasonFilterValue != "any")
+        {
+            _suppressReasonChange = true;
+            SelectedReasonOption = ReasonOptions.FirstOrDefault(option => option.Value == "any")
+                ?? ReasonOptions.FirstOrDefault();
+            _suppressReasonChange = false;
+        }
+
+        OnPropertyChanged(nameof(IsInstalledFilter));
+        OnPropertyChanged(nameof(IsNotInstalledFilter));
+        OnPropertyChanged(nameof(IsAllPackagesFilter));
+        RebuildOriginOptions();
+        SyncFilterSelection();
+        ApplyFilter();
+        UpdateCounters();
+        UpdateSidebarState();
+        NotifyFilterState();
+        NotifyScopeUi();
+    }
+
+    private void NotifyScopeUi()
+    {
+        OnPropertyChanged(nameof(IsCoreScope));
+        OnPropertyChanged(nameof(ShowSourceChips));
+        OnPropertyChanged(nameof(ShowBackendScope));
+        OnPropertyChanged(nameof(ActiveBackendName));
+        OnPropertyChanged(nameof(ShowBackendHint));
+        OnPropertyChanged(nameof(ShowReasonFilter));
+        OnPropertyChanged(nameof(ShowEmpty));
+        OnPropertyChanged(nameof(HasActiveFilters));
+        NotifySearchAvailability();
+    }
+
+    public bool IsCoreScope => _activeBackend is null;
+
+    public bool ShowSourceChips => _activeBackend is null;
+
+    public bool ShowBackendScope => _activeBackend is not null;
+
+    public string ActiveBackendName => _activeBackend is { } backend
+        ? BackendInfo.DisplayName(backend)
+        : string.Empty;
 
     private void UpdateSidebarState()
     {
@@ -590,7 +735,9 @@ public partial class MainWindowViewModel : ObservableObject
             };
 
         foreach (var item in PackageNavItems)
-            item.IsActive = item.Key == section;
+            item.IsActive = _activeBackend is null && item.Key == section;
+        foreach (var item in BackendNavItems)
+            item.IsActive = item.PackageBackend == _activeBackend;
     }
 
     /// <summary>Menu shortcut for the Updates sidebar section.</summary>
@@ -600,6 +747,8 @@ public partial class MainWindowViewModel : ObservableObject
     private void RefreshSidebarLabels()
     {
         foreach (var item in PackageNavItems)
+            item.RefreshLabel();
+        foreach (var item in BackendNavItems)
             item.RefreshLabel();
         foreach (var item in ToolNavItems)
             item.RefreshLabel();
@@ -617,46 +766,12 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private bool _hasReverseDependencies;
 
-    public bool HasDevBackends => _miseEnabled || _rustupEnabled || _fvmEnabled;
-
     public bool ShowBackendHint =>
-        _isDevMode
-            ? !HasDevBackends
-            : !_pacmanEnabled && !_aurEnabled && !_flatpakEnabled && !_cargoEnabled;
+        !_pacmanEnabled && !_aurEnabled
+        && !_flatpakEnabled && !_cargoEnabled
+        && !_miseEnabled && !_rustupEnabled && !_fvmEnabled;
 
     public bool ShowEmpty => Packages.Count == 0 && !ShowBackendHint;
-
-    public bool IsDevMode
-    {
-        get => _isDevMode;
-        set
-        {
-            if (value)
-            {
-                SetDevMode(true);
-                return;
-            }
-            if (_isDevMode && HasSystemBackend)
-                SetDevMode(false);
-            else
-                OnPropertyChanged(nameof(IsDevMode));
-        }
-    }
-
-    public bool IsSystemMode
-    {
-        get => !_isDevMode;
-        set
-        {
-            if (value)
-                SetDevMode(false);
-            else if (_isDevMode)
-                OnPropertyChanged(nameof(IsSystemMode));
-        }
-    }
-
-    private bool HasSystemBackend =>
-        _pacmanEnabled || _aurEnabled || _flatpakEnabled || _cargoEnabled;
 
     // ------------------------------------------------------- install / origin
 
@@ -676,7 +791,7 @@ public partial class MainWindowViewModel : ObservableObject
     private OptionItem? _selectedReasonOption;
 
     public bool ShowReasonFilter =>
-        !_isDevMode && _selectedChip is ChipKind.Pacman or ChipKind.Aur;
+        _activeBackend is null && _selectedChip is ChipKind.Pacman or ChipKind.Aur;
 
     public string ReasonFilterValue => SelectedReasonOption?.Value ?? "any";
 
@@ -1039,69 +1154,33 @@ public partial class MainWindowViewModel : ObservableObject
     /// <summary>Cancels a running operation (called when the window closes).</summary>
     public void CancelCurrentOperation() => _operationCts?.Cancel();
 
-    // ------------------------------------------------------------------ mode
+    // -------------------------------------------------------------- navigation
 
-    private void SetDevMode(bool dev)
+    /// <summary>
+    /// Rebuilds the isolated backend entries after backend settings change and
+    /// keeps the pacman/AUR chips limited to the enabled core backends.
+    /// </summary>
+    private void RefreshBackendUi()
     {
-        if (dev && !HasDevBackends)
+        if (_activeBackend is { } active && !IsOtherBackendEnabled(active))
         {
-            OnPropertyChanged(nameof(IsDevMode));
-            return;
+            _activeBackend = null;
+            _installState = InstallStateFilter.Installed;
+            ShowUpdatesOnly = false;
+            ShowOrphansOnly = false;
         }
-        if (dev == _isDevMode)
-        {
-            OnPropertyChanged(nameof(IsDevMode));
-            OnPropertyChanged(nameof(IsSystemMode));
-            return;
-        }
-        _isDevMode = dev;
-        OnPropertyChanged(nameof(IsDevMode));
-        OnPropertyChanged(nameof(IsSystemMode));
-        // Groups only exist for system (pacman/AUR) packages.
-        if (GroupFilter.Length > 0)
-            GroupFilter = string.Empty;
-        if (dev)
+
+        BuildBackendNavItems();
+
+        SetChipVisible(ChipKind.Pacman, _pacmanEnabled);
+        SetChipVisible(ChipKind.Aur, _aurEnabled);
+        if ((_selectedChip == ChipKind.Pacman && !_pacmanEnabled)
+            || (_selectedChip == ChipKind.Aur && !_aurEnabled))
             SelectChip(ChipKind.All);
-        if (dev && ReasonFilterValue != "any")
-        {
-            _suppressReasonChange = true;
-            SelectedReasonOption = ReasonOptions.FirstOrDefault(option => option.Value == "any")
-                ?? ReasonOptions.FirstOrDefault();
-            _suppressReasonChange = false;
-        }
-        RefreshModeUi(adjustMode: false);
-        RebuildOriginOptions();
-        ApplyFilter();
-        UpdateCounters();
-    }
 
-    private void RefreshModeUi(bool adjustMode = true)
-    {
-        if (adjustMode)
-        {
-            if (_isDevMode && !HasDevBackends)
-                _isDevMode = false;
-            else if (!_isDevMode && !HasSystemBackend && HasDevBackends)
-                _isDevMode = true;
-            OnPropertyChanged(nameof(IsDevMode));
-            OnPropertyChanged(nameof(IsSystemMode));
-        }
-        OnPropertyChanged(nameof(HasDevBackends));
         OnPropertyChanged(nameof(ShowBackendHint));
-
-        SetChipVisible(ChipKind.Pacman, !_isDevMode && _pacmanEnabled);
-        SetChipVisible(ChipKind.Aur, !_isDevMode && _aurEnabled);
-        SetChipVisible(ChipKind.Flatpak, !_isDevMode && _flatpakEnabled);
-        SetChipVisible(ChipKind.Cargo, !_isDevMode && _cargoEnabled);
-        SetChipVisible(ChipKind.Mise, _isDevMode && _miseEnabled);
-        SetChipVisible(ChipKind.Rustup, _isDevMode && _rustupEnabled);
-        SetChipVisible(ChipKind.Fvm, _isDevMode && _fvmEnabled);
-
-        if (!IsChipVisible(_selectedChip))
-            SelectChip(ChipKind.All);
         OnPropertyChanged(nameof(ShowEmpty));
-        NotifySearchAvailability();
-        OnPropertyChanged(nameof(ShowReasonFilter));
+        NotifyScopeUi();
     }
 
     private void SetChipVisible(ChipKind kind, bool visible)
@@ -1110,10 +1189,6 @@ public partial class MainWindowViewModel : ObservableObject
             chip.IsVisible = visible;
     }
 
-    private bool IsChipVisible(ChipKind kind)
-        => _selectedChip == ChipKind.All
-           || (_chipByKind.TryGetValue(kind, out var chip) && chip.IsVisible);
-
     private void BuildChips()
     {
         Chips.Clear();
@@ -1121,11 +1196,6 @@ public partial class MainWindowViewModel : ObservableObject
         AddChip(ChipKind.All, Loc.T("All"));
         AddChip(ChipKind.Pacman, BackendInfo.DisplayName(Backend.Pacman));
         AddChip(ChipKind.Aur, Loc.T("AUR"));
-        AddChip(ChipKind.Flatpak, BackendInfo.DisplayName(Backend.Flatpak));
-        AddChip(ChipKind.Cargo, BackendInfo.DisplayName(Backend.Cargo));
-        AddChip(ChipKind.Mise, BackendInfo.DisplayName(Backend.Mise));
-        AddChip(ChipKind.Rustup, BackendInfo.DisplayName(Backend.Rustup));
-        AddChip(ChipKind.Fvm, BackendInfo.DisplayName(Backend.Fvm));
         SelectChip(ChipKind.All);
     }
 
@@ -1155,6 +1225,8 @@ public partial class MainWindowViewModel : ObservableObject
 
     private void SelectChip(ChipKind kind)
     {
+        if (_activeBackend is not null)
+            return;
         _selectedChip = kind;
         _suppressChipEvents = true;
         foreach (var chip in Chips)
@@ -1189,11 +1261,18 @@ public partial class MainWindowViewModel : ObservableObject
     private bool MatchesChip(PackageItemViewModel item)
         => _selectedChip == ChipKind.All || (Backend)_selectedChip == item.Model.Backend;
 
-    /// <summary>True when the item is both in the active mode and under the selected chip.</summary>
+    private static bool IsCoreBackend(Backend backend)
+        => backend is Backend.Pacman or Backend.Aur;
+
+    /// <summary>True when the item belongs to the active navigation scope.</summary>
     private bool MatchesScope(PackageItemViewModel item)
-        => MatchesChip(item)
-            && BackendInfo.IsDev(item.Model.Backend) == _isDevMode
+    {
+        if (_activeBackend is { } backend)
+            return item.Model.Backend == backend && MatchesInstallState(item);
+        return IsCoreBackend(item.Model.Backend)
+            && MatchesChip(item)
             && MatchesInstallState(item);
+    }
 
     /// <summary>
     /// Shows checkboxes only on rows the active filter can act on and checks
@@ -1324,7 +1403,8 @@ public partial class MainWindowViewModel : ObservableObject
     {
         CancelRemoteSearch();
         var query = text.Trim();
-        if (!_aurEnabled || _isDevMode || _selectedChip != ChipKind.Aur || query.Length < 2)
+        if (!_aurEnabled || _activeBackend is not null
+            || _selectedChip != ChipKind.Aur || query.Length < 2)
             return;
 
         var cts = new CancellationTokenSource();
@@ -1430,38 +1510,47 @@ public partial class MainWindowViewModel : ObservableObject
     {
         var model = item.Model;
         var backend = model.Backend;
-        var isDev = BackendInfo.IsDev(backend);
-        // The big switch splits system backends from developer tools.
-        if (_isDevMode ? !isDev : isDev)
-            return false;
+
+        if (_activeBackend is { } activeBackend)
+        {
+            // An isolated backend scope never borrows filters from pacman/AUR.
+            if (backend != activeBackend)
+                return false;
+        }
+        else
+        {
+            // The main package list is pacman and AUR only; every other
+            // backend has its own sidebar scope.
+            if (!IsCoreBackend(backend))
+                return false;
+
+            if (ReasonFilterValue is "explicit" or "dependency")
+            {
+                if (!model.Installed)
+                    return false;
+                if (ReasonFilterValue == "explicit" && !model.Explicit)
+                    return false;
+                if (ReasonFilterValue == "dependency" && model.Explicit)
+                    return false;
+            }
+
+            if (_selectedChip != ChipKind.All && (Backend)_selectedChip != backend)
+                return false;
+
+            if (ShowUpdatesOnly && model.Status != PackageStatus.NeedsUpdate)
+                return false;
+
+            if (ShowOrphansOnly && !model.Orphan)
+                return false;
+
+            if (GroupFilter.Length > 0 && !item.HasGroup(GroupFilter))
+                return false;
+        }
 
         if (!MatchesInstallState(item))
             return false;
 
         if (!MatchesOrigin(item))
-            return false;
-
-        if (ReasonFilterValue is "explicit" or "dependency"
-            && model.Backend is Backend.Pacman or Backend.Aur)
-        {
-            if (!model.Installed)
-                return false;
-            if (ReasonFilterValue == "explicit" && !model.Explicit)
-                return false;
-            if (ReasonFilterValue == "dependency" && model.Explicit)
-                return false;
-        }
-
-        if (_selectedChip != ChipKind.All && (Backend)_selectedChip != backend)
-            return false;
-
-        if (ShowUpdatesOnly && model.Status != PackageStatus.NeedsUpdate)
-            return false;
-
-        if (ShowOrphansOnly && !model.Orphan)
-            return false;
-
-        if (GroupFilter.Length > 0 && !item.HasGroup(GroupFilter))
             return false;
 
         if (SearchText.Length > 0)
@@ -1478,17 +1567,30 @@ public partial class MainWindowViewModel : ObservableObject
 
     private void UpdateCounters()
     {
-        int pacman = 0, aur = 0, flatpak = 0, cargo = 0, mise = 0, rustup = 0, fvm = 0;
-        int pacmanUpdates = 0, aurUpdates = 0, devUpdates = 0, totalUpdates = 0, selected = 0, orphans = 0;
+        int pacman = 0, aur = 0, pacmanUpdates = 0, aurUpdates = 0;
+        int selected = 0, orphans = 0;
         int selectedInstall = 0, selectedRemove = 0;
 
         foreach (var item in _all)
         {
             var model = item.Model;
-            // Backend chips describe the rows the current install-state
+            // The pacman/AUR chips describe the rows the current install-state
             // filter can show, so the default view keeps installed counts.
-            if (!MatchesInstallState(item))
-                continue;
+            if (MatchesInstallState(item) && IsCoreBackend(model.Backend))
+            {
+                if (model.Backend == Backend.Pacman)
+                    ++pacman;
+                else
+                    ++aur;
+                if (model.Status == PackageStatus.NeedsUpdate)
+                {
+                    if (model.Backend == Backend.Pacman)
+                        ++pacmanUpdates;
+                    else
+                        ++aurUpdates;
+                }
+            }
+
             // Only rows the user can currently see take part in selection
             // counts; hidden filters must not leak into the toolbar.
             var inScope = Accepts(item);
@@ -1502,78 +1604,32 @@ public partial class MainWindowViewModel : ObservableObject
             }
             if (model.Orphan && inScope)
                 ++orphans;
-            var needsUpdate = model.Status == PackageStatus.NeedsUpdate;
-            if (needsUpdate)
-                ++totalUpdates;
-            switch (model.Backend)
-            {
-                case Backend.Pacman:
-                    ++pacman;
-                    if (needsUpdate)
-                        ++pacmanUpdates;
-                    break;
-                case Backend.Aur:
-                    ++aur;
-                    if (needsUpdate)
-                        ++aurUpdates;
-                    break;
-                case Backend.Flatpak:
-                    ++flatpak;
-                    break;
-                case Backend.Cargo:
-                    ++cargo;
-                    break;
-                case Backend.Mise:
-                    ++mise;
-                    if (needsUpdate)
-                        ++devUpdates;
-                    break;
-                case Backend.Rustup:
-                    ++rustup;
-                    if (needsUpdate)
-                        ++devUpdates;
-                    break;
-                case Backend.Fvm:
-                    ++fvm;
-                    if (needsUpdate)
-                        ++devUpdates;
-                    break;
-            }
         }
 
-        // The sidebar counts ignore the install-state/search filters: updates
-        // and orphans are always installed packages, so they stay meaningful
-        // while the Not-installed section is open and clicking one switches
-        // back to installed packages.
-        var scopedOrphans = _all.Count(item =>
-            item.Model.Orphan
-            && MatchesChip(item)
-            && BackendInfo.IsDev(item.Model.Backend) == _isDevMode);
+        // Sidebar counts ignore the browsing filters: updates and orphans are
+        // always installed pacman/AUR packages, so they stay meaningful while
+        // another scope or the not-installed section is open.
+        var coreUpdates = CountUpdates(Backend.Pacman) + CountUpdates(Backend.Aur);
+        var coreOrphans = _all.Count(item =>
+            item.Model.Orphan && IsCoreBackend(item.Model.Backend));
+        var scopedUpdates = _activeBackend is { } activeBackend
+            ? CountUpdates(activeBackend)
+            : _selectedChip == ChipKind.All ? coreUpdates : CountUpdates((Backend)_selectedChip);
 
         static string ChipText(string label, int total, int updates)
             => updates > 0
                 ? Loc.T("%1 (%2, %3 updates)", label, total, updates)
                 : Loc.T("%1 (%2)", label, total);
 
-        // The All chip only counts the packages of the active mode.
-        SetChipLabel(ChipKind.All, _isDevMode
-            ? ChipText(Loc.T("All"), mise + rustup + fvm, devUpdates)
-            : ChipText(Loc.T("All"), pacman + aur + flatpak + cargo, totalUpdates - devUpdates));
+        SetChipLabel(ChipKind.All,
+            ChipText(Loc.T("All"), pacman + aur, pacmanUpdates + aurUpdates));
         SetChipLabel(ChipKind.Pacman, ChipText(Loc.T("Pacman"), pacman, pacmanUpdates));
         SetChipLabel(ChipKind.Aur, ChipText(Loc.T("AUR"), aur, aurUpdates));
-        SetChipLabel(ChipKind.Flatpak, ChipText(Loc.T("Flatpak"), flatpak, CountUpdates(Backend.Flatpak)));
-        SetChipLabel(ChipKind.Cargo, ChipText(Loc.T("Cargo"), cargo, CountUpdates(Backend.Cargo)));
-        SetChipLabel(ChipKind.Mise, ChipText(Loc.T("Mise"), mise, CountUpdates(Backend.Mise)));
-        SetChipLabel(ChipKind.Rustup, ChipText(Loc.T("Rustup"), rustup, CountUpdates(Backend.Rustup)));
-        SetChipLabel(ChipKind.Fvm, ChipText(Loc.T("FVM"), fvm, CountUpdates(Backend.Fvm)));
 
-        // The updates/orphans filter chips describe the current backend scope.
-        var scopedUpdates = _selectedChip == ChipKind.All
-            ? (_isDevMode ? devUpdates : totalUpdates - devUpdates)
-            : CountUpdates((Backend)_selectedChip);
         _scopedUpdateCount = scopedUpdates;
 
-        UpdatesChipText = Loc.T("Updates (%1)", scopedUpdates);
+        UpdatesChipText = Loc.T("Updates (%1)",
+            _activeBackend is null ? scopedUpdates : coreUpdates);
         UpdateSelectedText = Loc.T("Update Selected (%1)", selected);
         RemoveSelectedText = Loc.T("Remove Selected (%1)", selected);
         InstallSelectedText = Loc.T("Install Selected (%1)", selectedInstall);
@@ -1582,16 +1638,25 @@ public partial class MainWindowViewModel : ObservableObject
         HasUninstallSelection = selectedRemove > 0;
         OrphansChipText = Loc.T("Orphans (%1)", orphans);
         HasUpdates = scopedUpdates > 0;
-        HasOrphans = scopedOrphans > 0;
+        HasOrphans = coreOrphans > 0;
 
         if (_sidebarItems.TryGetValue("updates", out var updatesNav))
-            updatesNav.Badge = scopedUpdates > 0
-                ? scopedUpdates.ToString(CultureInfo.InvariantCulture)
+            updatesNav.Badge = coreUpdates > 0
+                ? coreUpdates.ToString(CultureInfo.InvariantCulture)
                 : string.Empty;
         if (_sidebarItems.TryGetValue("orphans", out var orphansNav))
-            orphansNav.Badge = scopedOrphans > 0
-                ? scopedOrphans.ToString(CultureInfo.InvariantCulture)
+            orphansNav.Badge = coreOrphans > 0
+                ? coreOrphans.ToString(CultureInfo.InvariantCulture)
                 : string.Empty;
+        foreach (var nav in BackendNavItems)
+        {
+            if (nav.PackageBackend is not { } backend)
+                continue;
+            var updates = CountUpdates(backend);
+            nav.Badge = updates > 0
+                ? updates.ToString(CultureInfo.InvariantCulture)
+                : string.Empty;
+        }
         UpdateSidebarState();
 
         var anyUpdates = _all.Count(item =>
@@ -1954,9 +2019,14 @@ public partial class MainWindowViewModel : ObservableObject
     /// </summary>
     private void EnsurePackageVisible(PackageItemViewModel item)
     {
-        var isDev = BackendInfo.IsDev(item.Model.Backend);
-        if (isDev != _isDevMode)
-            SetDevMode(isDev);
+        var backend = item.Model.Backend;
+        if (_activeBackend != backend)
+        {
+            if (IsCoreBackend(backend))
+                SelectPackagesSection(item.Model.Installed ? "installed" : "not-installed");
+            else
+                SelectBackendSection(backend);
+        }
 
         if (!MatchesInstallState(item))
             SetInstallState(item.Model.Installed
@@ -1974,9 +2044,12 @@ public partial class MainWindowViewModel : ObservableObject
         if (GroupFilter.Length > 0)
             GroupFilter = string.Empty;
 
-        var chip = (ChipKind)item.Model.Backend;
-        if (_selectedChip != ChipKind.All && _selectedChip != chip)
-            SelectChip(chip);
+        if (_activeBackend is null)
+        {
+            var chip = (ChipKind)backend;
+            if (_selectedChip != ChipKind.All && _selectedChip != chip)
+                SelectChip(chip);
+        }
     }
 
     /// <summary>
@@ -2753,7 +2826,7 @@ public partial class MainWindowViewModel : ObservableObject
         LoadIgnoredPackages();
         ApplyBackendSettings();
         RefreshBackendHealth();
-        RefreshModeUi();
+        RefreshBackendUi();
         UpdateCounters();
         StatusMessage = _proxy.Url.Length == 0
             ? Loc.T("Proxy disabled")
@@ -3060,6 +3133,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         L.NotifyAll();
         OnPropertyChanged(nameof(GroupFilterText));
+        OnPropertyChanged(nameof(ActiveBackendName));
         RebuildOriginOptions();
         RefreshBackendHealth();
         foreach (var item in LogItems)

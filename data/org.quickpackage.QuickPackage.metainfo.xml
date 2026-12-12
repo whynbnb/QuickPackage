@@ -9,7 +9,7 @@
     <p>QuickPackage manages system packages and developer toolchains from one window.</p>
     <ul>
       <li>pacman, AUR (paru/yay), Flatpak and cargo backends</li>
-      <li>Optional mise, rustup and fvm toolchains, separated from system packages</li>
+      <li>pacman/AUR in the main view, with isolated Flatpak, cargo, mise, rustup and fvm views in the sidebar</li>
       <li>Update detection with available versions</li>
       <li>HTTP/SOCKS5 proxy support, light/dark themes and English/Chinese UI</li>
     </ul>

@@ -36,8 +36,7 @@ public sealed class LocStrings : ObservableObject
     public string SelectPackagesHint => Loc.T("Show checkboxes and batch install or uninstall the selected packages");
     public string Preferences => Loc.T("Preferences…");
 
-    public string SystemPackages => Loc.T("System packages");
-    public string DeveloperPackages => Loc.T("Developer packages");
+    public string OtherBackends => Loc.T("Other backends");
     public string SearchPackages => Loc.T("Search packages…");
     public string SearchAur => Loc.T("Search AUR");
     public string SearchAurHint => Loc.T("Search the AUR by name and description");

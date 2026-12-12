@@ -5,17 +5,19 @@ C# 14 and Avalonia.
 
 ## Features
 
-- **System packages**: pacman and AUR (via `paru`/`yay`) as separate
-  backends, plus Flatpak and cargo; the AUR helper is selectable in
-  Preferences and only installed helpers can be chosen
-- **Developer tools** (optional, disabled by default): mise, rustup, fvm
-- A prominent **System packages / Developer packages** switch keeps the two
-  worlds apart: each side has its own filter chips, counters and update flow
+- **Core packages**: pacman and AUR (via `paru`/`yay`) share the main
+  package scope; the AUR helper is selectable in Preferences and only
+  installed helpers can be chosen
+- **Isolated backends**: Flatpak and cargo, plus the optional mise, rustup
+  and fvm toolchains, each get their own sidebar entry. They never mix with
+  the pacman/AUR list or with one another, and every entry shows its own
+  update badge
 - **Left navigation sidebar** with installed packages and their update and
   orphan views as the home scope; the all and not-installed browsing scopes
-  sit below a divider. Tools (history, snapshots, cache, AppImages, news,
-  diagnostics) live there too; it collapses to an icon rail, remembers that
-  state, and keeps the filter row free for backend and origin filters
+  sit below a divider. The other package backends and the tools (history,
+  snapshots, cache, AppImages, news, diagnostics) live there too; it
+  collapses to an icon rail, remembers that state, and keeps the filter row
+  free for the pacman/AUR chips and origin filters
 - **On-demand online search** for AUR, Flatpak remotes and crates.io, so
   packages that are not installed yet can be found and installed without
   leaving the app; AUR results include votes, popularity, maintainer and
@@ -33,8 +35,8 @@ C# 14 and Avalonia.
   backed by the full pacman sync catalogue so uninstalled repository
   packages can be searched, inspected and installed directly
 - **Package origin filter** with every repository present in the current
-  backend and install-state scope, so e.g. selecting Pacman only offers the
-  pacman repositories rather than AUR, Flatpak or cargo origins
+  navigation scope: the main scope offers pacman/AUR repositories, while an
+  isolated backend only offers its own origins
 - **Multi-select mode** for batch install/uninstall: the checkboxes appear
   on list rows and the selected count, select-all, clear, install and
   uninstall actions sit beside the search field, so they never take a row
@@ -73,7 +75,8 @@ C# 14 and Avalonia.
   `.pacnew`/`.pacsave` remnants
 - Per-package install/uninstall/update in the detail pane, plus a bulk
   update action while the update filter is active and an **Update all**
-  entry that covers every enabled backend; both follow the selected chip
+  entry that covers every enabled backend; the bulk update follows the
+  selected Pacman/AUR chip
 - **Download only**, **reinstall**, **downgrade from the package cache** and
   **install a local package** (`pacman -U`) from the More menu and the list
   context menu

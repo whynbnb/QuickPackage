@@ -87,21 +87,21 @@ public sealed class Package
 
 public static class BackendInfo
 {
-    public static bool IsDev(Backend backend)
-        => backend is Backend.Mise or Backend.Rustup or Backend.Fvm;
-
-    /// <summary>Human-readable backend label.</summary>
-    public static string DisplayName(Backend backend) => backend switch
+    /// <summary>Localization key for the backend label.</summary>
+    public static string NameKey(Backend backend) => backend switch
     {
-        Backend.Pacman => Loc.T("Pacman"),
-        Backend.Aur => Loc.T("AUR"),
-        Backend.Flatpak => Loc.T("Flatpak"),
-        Backend.Cargo => Loc.T("Cargo"),
-        Backend.Mise => Loc.T("Mise"),
-        Backend.Rustup => Loc.T("Rustup"),
-        Backend.Fvm => Loc.T("FVM"),
+        Backend.Pacman => "Pacman",
+        Backend.Aur => "AUR",
+        Backend.Flatpak => "Flatpak",
+        Backend.Cargo => "Cargo",
+        Backend.Mise => "Mise",
+        Backend.Rustup => "Rustup",
+        Backend.Fvm => "FVM",
         _ => string.Empty,
     };
+
+    /// <summary>Human-readable backend label.</summary>
+    public static string DisplayName(Backend backend) => Loc.T(NameKey(backend));
 
     public static string StatusText(PackageStatus status) => status switch
     {

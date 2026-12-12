@@ -11,7 +11,8 @@ namespace QuickPackage.ViewModels;
 public sealed partial class SidebarItemViewModel : ObservableObject
 {
     public SidebarItemViewModel(string key, string glyph, string labelKey,
-        ICommand? command = null, bool separatorBefore = false)
+        ICommand? command = null, bool separatorBefore = false,
+        Backend? packageBackend = null)
     {
         Key = key;
         Glyph = glyph;
@@ -19,9 +20,13 @@ public sealed partial class SidebarItemViewModel : ObservableObject
         Label = Loc.T(labelKey);
         Command = command;
         SeparatorBefore = separatorBefore;
+        PackageBackend = packageBackend;
     }
 
     public string Key { get; }
+
+    /// <summary>Backend shown by this entry, when it is an isolated backend scope.</summary>
+    public Backend? PackageBackend { get; }
 
     /// <summary>Draws a divider above this entry to separate navigation groups.</summary>
     public bool SeparatorBefore { get; }

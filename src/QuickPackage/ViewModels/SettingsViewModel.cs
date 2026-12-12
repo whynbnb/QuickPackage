@@ -118,7 +118,7 @@ public partial class SettingsViewModel : ObservableObject
     public string EnableAurText => Loc.T("Enable AUR");
     public string EnableFlatpakText => Loc.T("Enable Flatpak");
     public string EnableCargoText => Loc.T("Enable Cargo");
-    public string DevGroup => Loc.T("Developer tools");
+    public string DevGroup => Loc.T("Toolchain backends");
     public string EnableMiseText => Loc.T("Enable mise");
     public string EnableRustupText => Loc.T("Enable rustup");
     public string EnableFvmText => Loc.T("Enable fvm");
