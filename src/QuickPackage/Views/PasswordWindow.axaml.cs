@@ -36,6 +36,14 @@ public partial class PasswordWindow : Window
         // Focus as soon as the field enters the visual tree so the first
         // keystroke is not swallowed while the window is being mapped.
         PasswordInput.AttachedToVisualTree += (_, _) => PasswordInput.Focus();
+        Closing += (_, args) =>
+        {
+            // Do not close while sudo is verifying the password; the async
+            // completion would otherwise call Close on an already closed
+            // window.
+            if (_busy)
+                args.Cancel = true;
+        };
         Opened += (_, _) =>
         {
             Activate();
@@ -57,7 +65,8 @@ public partial class PasswordWindow : Window
         else if (e.Key == Key.Escape)
         {
             e.Handled = true;
-            Close(null);
+            if (!_busy)
+                Close(null);
         }
     }
 
