@@ -22,6 +22,7 @@ public partial class CacheViewModel : ObservableObject
 {
     private readonly PackageManager _manager;
     private readonly List<CacheEntryViewModel> _systemAll = [];
+    private string _nativeArchitecture = string.Empty;
 
     public CacheViewModel(PackageManager manager)
     {
@@ -145,6 +146,17 @@ public partial class CacheViewModel : ObservableObject
             OnPropertyChanged(nameof(PaccacheHint));
 
             var installed = await _manager.GetInstalledVersionsAsync(CancellationToken.None);
+            if (IsAptSystem)
+            {
+                var arch = await CommandRunner.RunAsync(
+                    "dpkg", ["--print-architecture"], 30_000, null,
+                    CancellationToken.None).ConfigureAwait(false);
+                _nativeArchitecture = arch.Ok ? arch.Output.Trim() : string.Empty;
+            }
+            else
+            {
+                _nativeArchitecture = string.Empty;
+            }
             LoadSystemContents(installed);
             LoadAurContents();
         }
@@ -216,8 +228,9 @@ public partial class CacheViewModel : ObservableObject
                     continue;
                 }
 
-                var (name, version) = parsed.Value;
-                var (status, brush) = !installed.TryGetValue(name, out var installedVersion)
+                var (name, version, architecture) = parsed.Value;
+                var installedVersion = FindInstalledVersion(installed, name, architecture);
+                var (status, brush) = installedVersion is null
                     ? (Loc.T("Not installed"), AbsentBrush)
                     : installedVersion == version
                         ? (Loc.T("Installed"), CurrentBrush)
@@ -251,15 +264,33 @@ public partial class CacheViewModel : ObservableObject
         ApplySystemFilter();
     }
 
-    private static (string Name, string Version)? ParsePacmanCacheName(string fileName)
+    private string? FindInstalledVersion(
+        Dictionary<string, string> installed, string name, string architecture)
+    {
+        if (architecture.Length > 0
+            && installed.TryGetValue(name + ":" + architecture, out var exact))
+        {
+            return exact;
+        }
+        if (architecture.Length == 0
+            || _nativeArchitecture.Length == 0
+            || architecture.Equals(_nativeArchitecture, StringComparison.OrdinalIgnoreCase)
+            || architecture.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            return installed.TryGetValue(name, out var version) ? version : null;
+        }
+        return null;
+    }
+
+    private static (string Name, string Version, string Architecture)? ParsePacmanCacheName(string fileName)
     {
         var match = PacmanCacheFileRegex().Match(fileName);
         if (!match.Success)
             return null;
-        return (match.Groups["name"].Value, match.Groups["version"].Value);
+        return (match.Groups["name"].Value, match.Groups["version"].Value, string.Empty);
     }
 
-    private static (string Name, string Version)? ParseAptCacheName(string fileName)
+    private static (string Name, string Version, string Architecture)? ParseAptCacheName(string fileName)
     {
         if (!fileName.EndsWith(".deb", StringComparison.OrdinalIgnoreCase))
             return null;
@@ -269,7 +300,7 @@ public partial class CacheViewModel : ObservableObject
         // APT encodes an epoch separator from "1:2.3" as "%3a" in archive
         // names; the installed dpkg version keeps the colon.
         var version = parts[^2].Replace("%3a", ":", StringComparison.OrdinalIgnoreCase);
-        return (string.Join('_', parts[..^2]), version);
+        return (string.Join('_', parts[..^2]), version, parts[^1]);
     }
 
     private void LoadAurContents()
