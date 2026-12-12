@@ -131,12 +131,27 @@ public static class PackageCatalogMerger
     /// The stable catalogue identity. Flatpak needs the application id rather
     /// than the display name because snapshots historically stored the id in
     /// their Name field. Mise tools are tracked by tool name; AppImage entries
-    /// only have the display name in snapshots.
+    /// only have the display name in snapshots. APT identities are reduced to
+    /// the base name because dpkg may report "name:arch" while snapshots use
+    /// the unqualified name.
     /// </summary>
     public static string IdentityOf(Backend backend, string packageId, string name)
-        => backend is Backend.AppImage or Backend.Mise
-            ? name
-            : packageId.Length > 0 ? packageId : name;
+    {
+        if (backend is Backend.AppImage or Backend.Mise)
+            return name;
+        var identity = packageId.Length > 0 ? packageId : name;
+        if (backend == Backend.Apt)
+        {
+            // dpkg reports many packages as "name:arch" but snapshots and the
+            // package list display only the base name. Use the base name so a
+            // snapshot-seeded entry can merge with the live package instead of
+            // appearing as a second, falsely "uninstalled" history entry.
+            var colon = identity.IndexOf(':');
+            if (colon > 0)
+                return identity[..colon];
+        }
+        return identity;
+    }
 
     /// <summary>AUR packages live in pacman's database, so they share one
     /// catalogue identity with native pacman packages.</summary>

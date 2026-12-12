@@ -677,10 +677,16 @@ public sealed partial class PackageManager
         {
             if (package.Backend != backend || !package.Installed)
                 continue;
+            // Flatpak snapshots normally store the application id, not the
+            // display name. Keep that identity in the fallback path too so a
+            // later live query can match the snapshot entry.
+            var name = backend == Backend.Flatpak && package.PackageId.Length > 0
+                ? package.PackageId
+                : package.Name;
             entries.Add(new SnapshotEntry
             {
                 Backend = backend,
-                Name = package.Name,
+                Name = name,
                 Version = package.Version,
                 Origin = package.Origin,
                 Description = package.Description,
