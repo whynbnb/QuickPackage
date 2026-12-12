@@ -74,10 +74,8 @@ public sealed class OnlineService
                 Installed = false,
                 RemoteSearch = true,
                 Maintainer = GetString(entry, "Maintainer"),
-                Votes = entry.TryGetProperty("NumVotes", out var votes) ? votes.GetInt32() : 0,
-                Popularity = entry.TryGetProperty("Popularity", out var popularity)
-                    ? popularity.GetDouble()
-                    : 0,
+                Votes = GetInt(entry, "NumVotes"),
+                Popularity = GetDouble(entry, "Popularity"),
                 OutOfDate = outOfDate > 0,
             });
         }
@@ -154,9 +152,9 @@ public sealed class OnlineService
         string Url,
         string Country,
         string LastSync,
-        double Completion,
-        double Delay,
-        double Score);
+        double? Completion,
+        double? Delay,
+        double? Score);
 
     public async Task<List<MirrorInfo>> GetMirrorStatusAsync(CancellationToken cancellationToken)
     {
@@ -181,9 +179,9 @@ public sealed class OnlineService
                 url,
                 GetString(entry, "country"),
                 GetString(entry, "last_sync"),
-                entry.TryGetProperty("completion_pct", out var completion) ? completion.GetDouble() : 0,
-                entry.TryGetProperty("delay", out var delay) ? delay.GetDouble() : 0,
-                entry.TryGetProperty("score", out var score) ? score.GetDouble() : 0));
+                GetNullableDouble(entry, "completion_pct"),
+                GetNullableDouble(entry, "delay"),
+                GetNullableDouble(entry, "score")));
         }
         return mirrors;
     }
@@ -225,6 +223,30 @@ public sealed class OnlineService
             && value.ValueKind == JsonValueKind.String
             ? value.GetString() ?? string.Empty
             : string.Empty;
+
+    /// <summary>
+    /// Reads an optional numeric member. The mirror status feed reports
+    /// <c>null</c> for mirrors that have never completed a sync, so the
+    /// value must not be read with <see cref="JsonElement.GetDouble"/> directly.
+    /// </summary>
+    private static double? GetNullableDouble(JsonElement element, string name)
+        => element.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.Number
+            ? value.GetDouble()
+            : null;
+
+    private static double GetDouble(JsonElement element, string name)
+        => element.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.Number
+            ? value.GetDouble()
+            : 0;
+
+    private static int GetInt(JsonElement element, string name)
+        => element.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.Number
+            && value.TryGetInt32(out var number)
+            ? number
+            : 0;
 
     private static string StripHtml(string html)
     {

@@ -473,9 +473,27 @@
     <Setter Property="IsEnabled" Value="{Binding IsEnabled}"/>
   </Style>
   <Style Selector="TabItem">
+    <Setter Property="CornerRadius" Value="8"/>
     <Setter Property="FontSize" Value="13"/>
-    <Setter Property="Padding" Value="14,6"/>
-    <Setter Property="MinHeight" Value="34"/>
+    <Setter Property="Padding" Value="14,5"/>
+    <Setter Property="MinHeight" Value="32"/>
+    <Setter Property="Margin" Value="0,0,4,0"/>
+  </Style>
+  <!-- Filled selected tab: a thin underline was easy to miss and could be
+       confused with the focus indicator. -->
+  <Style Selector="TabItem:selected /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+  </Style>
+  <Style Selector="TabItem:selected">
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style Selector="TabItem:selected:pointerover /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+  </Style>
+  <Style Selector="TabItem:selected /template/ Border#PART_SelectedPipe">
+    <Setter Property="IsVisible" Value="False"/>
   </Style>
 
   <!-- Settings groups read as cards instead of floating labels. -->

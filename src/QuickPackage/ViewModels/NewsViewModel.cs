@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using QuickPackage.Core;
@@ -71,6 +72,30 @@ public partial class NewsViewModel : ObservableObject
     public string DelayHeader => Loc.T("Delay");
     public string ScoreHeader => Loc.T("Score");
 
+    /// <summary>The status feed reports delay in seconds.</summary>
+    private static string FormatDelay(double seconds)
+    {
+        if (seconds < 0)
+            return "—";
+        if (seconds < 60)
+            return Loc.T("%1 s", seconds.ToString("0", CultureInfo.InvariantCulture));
+        if (seconds < 3_600)
+            return Loc.T("%1 min", (seconds / 60).ToString("0", CultureInfo.InvariantCulture));
+        if (seconds < 86_400)
+            return Loc.T("%1 h", (seconds / 3_600).ToString("0.#", CultureInfo.InvariantCulture));
+        return Loc.T("%1 d", (seconds / 86_400).ToString("0.#", CultureInfo.InvariantCulture));
+    }
+
+    private static string FormatLastSync(string value)
+    {
+        if (value.Length == 0)
+            return "—";
+        return DateTimeOffset.TryParse(
+            value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
+            ? parsed.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+            : value;
+    }
+
     [RelayCommand]
     private async Task RefreshAsync()
     {
@@ -102,10 +127,12 @@ public partial class NewsViewModel : ObservableObject
                 {
                     Url = mirror.Url,
                     Country = mirror.Country,
-                    LastSync = mirror.LastSync.Length > 0 ? mirror.LastSync : "—",
-                    Completion = mirror.Completion > 0 ? $"{mirror.Completion:0.#}%" : "—",
-                    Delay = mirror.Delay > 0 ? $"{mirror.Delay:0} h" : "—",
-                    Score = mirror.Score > 0 ? mirror.Score.ToString("0.##") : "—",
+                    LastSync = FormatLastSync(mirror.LastSync),
+                    Completion = mirror.Completion is { } completion
+                        ? $"{completion * 100:0.#}%"
+                        : "—",
+                    Delay = mirror.Delay is { } delay ? FormatDelay(delay) : "—",
+                    Score = mirror.Score is { } score ? score.ToString("0.##") : "—",
                 });
             }
             HasMirrors = Mirrors.Count > 0;
@@ -113,7 +140,8 @@ public partial class NewsViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            StatusMessage = exception.Message;
+            StatusMessage = Loc.T(
+                "Failed to load news and mirror status: %1", exception.Message);
         }
         finally
         {
