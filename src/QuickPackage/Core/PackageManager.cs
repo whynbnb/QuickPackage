@@ -213,7 +213,7 @@ public sealed partial class PackageManager
         if (SystemBackend == Backend.Apt && _enabled[Backend.Apt])
         {
             Add(Backend.Apt, "apt-get", true, "Package manager");
-            Add(Backend.Apt, "apt", false, "Package listings and update checks");
+            Add(Backend.Apt, "apt", true, "Package listings and update checks");
             Add(Backend.Apt, "dpkg", true, "Package database");
             Add(Backend.Apt, "dpkg-query", true, "Installed package queries");
             Add(Backend.Apt, "apt-cache", true, "Package metadata");

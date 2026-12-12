@@ -12,7 +12,7 @@ QuickPackage 有一个**系统**包管理器和一组**独立**后端。系统�
 3. 真实的包管理器数据库，而不只是可执行文件名字。
 
 pacman 需要 `PATH` 中存在 `pacman`、`/etc/pacman.conf` 和 `/var/lib/pacman`。
-APT 需要 `apt-get` 或 `apt`、`dpkg`、`dpkg-query` 和 `/var/lib/dpkg/status`。
+APT 需要 `apt-get`、`apt`、`dpkg`、`dpkg-query` 和 `/var/lib/dpkg/status`。
 
 数据库检查很重要，因为 Debian/Ubuntu 仓库里有一个同名的 ncurses 游戏，它的
 二进制也叫 `pacman`。安装了该游戏的机器不能被识别成 pacman 系统。正常机器上

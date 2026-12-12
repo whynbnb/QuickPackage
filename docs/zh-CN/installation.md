@@ -9,7 +9,7 @@
 | 系统 | 必需 | 可选 |
 | --- | --- | --- |
 | Arch 及衍生版 | `pacman`、`sudo` | `checkupdates`（pacman-contrib）、`paccache`、AUR 使用的 `paru` 或 `yay` |
-| Debian、Ubuntu 及衍生版 | `apt-get`、`dpkg`、`dpkg-query`、`apt-cache`、`apt-mark`、`sudo` | `apt`（更完整的 CLI 列表） |
+| Debian、Ubuntu 及衍生版 | `apt-get`、`apt`、`dpkg`、`dpkg-query`、`apt-cache`、`apt-mark`、`sudo` | — |
 | Flatpak 作用域 | `flatpak` | — |
 | cargo 作用域 | `cargo`、`cargo-install-update` | — |
 | mise/rustup/fvm 作用域 | 对应工具 | — |

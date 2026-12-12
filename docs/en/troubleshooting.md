@@ -10,8 +10,8 @@ tool is missing.
 Common requirements:
 
 - Arch: `pacman`, `sudo`; `checkupdates` and `paccache` are optional.
-- Debian/Ubuntu: `apt-get`, `dpkg`, `dpkg-query`, `apt-cache`, `apt-mark`
-  and `sudo`; `apt` is optional.
+- Debian/Ubuntu: `apt-get`, `apt`, `dpkg`, `dpkg-query`, `apt-cache`, `apt-mark`
+  and `sudo`.
 - Flatpak: `flatpak`.
 - cargo: `cargo` and `cargo-install-update`.
 

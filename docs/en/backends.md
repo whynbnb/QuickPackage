@@ -13,7 +13,7 @@ The system backend is selected from:
 3. the real package-manager database, not just executable names.
 
 pacman requires `pacman` in `PATH`, `/etc/pacman.conf` and `/var/lib/pacman`.
-APT requires `apt-get` or `apt`, `dpkg`, `dpkg-query` and
+APT requires `apt-get`, `apt`, `dpkg`, `dpkg-query` and
 `/var/lib/dpkg/status`.
 
 The database checks matter because Debian and Ubuntu package an unrelated

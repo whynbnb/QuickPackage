@@ -10,7 +10,7 @@
 | System | Required | Optional |
 | --- | --- | --- |
 | Arch and derivatives | `pacman`, `sudo` | `checkupdates` (pacman-contrib), `paccache`, `paru` or `yay` for AUR |
-| Debian, Ubuntu and derivatives | `apt-get`, `dpkg`, `dpkg-query`, `apt-cache`, `apt-mark`, `sudo` | `apt` (better CLI listings) |
+| Debian, Ubuntu and derivatives | `apt-get`, `apt`, `dpkg`, `dpkg-query`, `apt-cache`, `apt-mark`, `sudo` | — |
 | Flatpak scope | `flatpak` | — |
 | cargo scope | `cargo`, `cargo-install-update` | — |
 | mise/rustup/fvm scopes | the matching tool | — |

@@ -8,8 +8,8 @@
 常见要求：
 
 - Arch：`pacman`、`sudo`；`checkupdates` 和 `paccache` 可选。
-- Debian/Ubuntu：`apt-get`、`dpkg`、`dpkg-query`、`apt-cache`、`apt-mark`、
-  `sudo`；`apt` 为可选项。
+- Debian/Ubuntu：`apt-get`、`apt`、`dpkg`、`dpkg-query`、`apt-cache`、`apt-mark`、
+  `sudo`。
 - Flatpak：`flatpak`。
 - cargo：`cargo` 和 `cargo-install-update`。
 
