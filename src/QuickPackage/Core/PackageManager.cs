@@ -105,16 +105,28 @@ public sealed partial class PackageManager
     private Backend DetectSystemBackend()
     {
         var pacman = _enabled.GetValueOrDefault(Backend.Pacman)
-            && CommandRunner.HasExecutable("pacman");
+            && SystemInfo.HasPacmanManager;
+        // APT here means the dpkg stack. apt-rpm distributions are not
+        // supported by the APT backend and must not be selected by an
+        // executable that merely happens to be called apt-get.
         var apt = _enabled.GetValueOrDefault(Backend.Apt)
-            && (CommandRunner.HasExecutable("apt-get")
-                || CommandRunner.HasExecutable("apt"));
+            && SystemInfo.HasAptManager;
+
+        // Resolve ambiguity by distribution family first. Debian/Ubuntu
+        // images can contain an unrelated executable named pacman (the
+        // ncurses game), and an Arch installation can carry dpkg for
+        // cross-building; the family says which manager owns the system.
+        if (SystemInfo.IsDebianFamily && apt)
+            return Backend.Apt;
+        if (SystemInfo.IsArchFamily && pacman)
+            return Backend.Pacman;
         if (pacman)
             return Backend.Pacman;
         if (apt)
             return Backend.Apt;
-        // Fall back to whichever backend the user enabled so the UI can
-        // still show the disabled/missing-tools state consistently.
+
+        // No usable manager: keep the enabled choice so diagnostics can show
+        // exactly which tools are missing.
         return _enabled.GetValueOrDefault(Backend.Pacman)
             ? Backend.Pacman
             : Backend.Apt;
@@ -174,13 +186,16 @@ public sealed partial class PackageManager
         if (SystemBackend == Backend.Pacman
             && (_enabled[Backend.Pacman] || _enabled[Backend.Aur]))
         {
-            Add(Backend.Pacman, "pacman", true, "Package manager");
+            Add(Backend.Pacman, "pacman", true, "Package manager",
+                SystemInfo.HasPacmanManager);
             Add(Backend.Pacman, "sudo", true, "Administrator privileges");
         }
 
         if (SystemBackend == Backend.Pacman && _enabled[Backend.Pacman])
         {
-            Add(Backend.Pacman, "checkupdates", true, "Package update checks");
+            // checkupdates is part of pacman-contrib and is missing on some
+            // derivatives; update checks fall back to "pacman -Qu".
+            Add(Backend.Pacman, "checkupdates", false, "Package update checks");
             Add(Backend.Pacman, "paccache", false, "Cache cleanup");
         }
 
@@ -288,8 +303,9 @@ public sealed partial class PackageManager
         {
             var action = mode == CacheCleanMode.All ? "clean" : "autoclean";
             Report(Loc.T("Cleaning APT cache…"));
+            var aptArguments = AptSudo("apt-get", action, "-y");
             var aptRun = await CommandRunner.RunAsync(
-                "sudo", ["apt-get", action, "-y"], _downloadTimeoutMilliseconds,
+                aptArguments[0], aptArguments.Skip(1), _downloadTimeoutMilliseconds,
                 AptEnvironment(), cancellationToken, operation: true).ConfigureAwait(false);
             Report(aptRun.Ok ? Loc.T("Cache cleaned") : Loc.T("Failed: %1", "APT cache"));
             return aptRun;
@@ -393,8 +409,9 @@ public sealed partial class PackageManager
                 return new CommandRunner.Result(false, Loc.T("Authentication failed"));
 
             Report(Loc.T("Syncing package databases…"));
+            var arguments = AptSudo("apt-get", "update", "-y");
             var run = await RunNetworkAsync(
-                "sudo", ["apt-get", "update", "-y"], _downloadTimeoutMilliseconds,
+                arguments[0], arguments.Skip(1), _downloadTimeoutMilliseconds,
                 AptEnvironment(), cancellationToken, operation: true).ConfigureAwait(false);
             if (!run.Ok)
                 return run;
@@ -1344,11 +1361,28 @@ public sealed partial class PackageManager
 
     private async Task<Dictionary<string, string>> QueryPacmanUpdatesAsync(CancellationToken cancellationToken)
     {
-        var run = await RunNetworkAsync("checkupdates", [], _downloadTimeoutMilliseconds, ProxyEnvironment(Backend.Pacman), cancellationToken,
-            expectedExits: [new CommandRunner.ExpectedExit(2, "No updates", RequireEmptyOutput: true)])
+        if (CommandRunner.HasExecutable("checkupdates"))
+        {
+            var run = await RunNetworkAsync("checkupdates", [], _downloadTimeoutMilliseconds, ProxyEnvironment(Backend.Pacman), cancellationToken,
+                expectedExits: [new CommandRunner.ExpectedExit(2, "No updates", RequireEmptyOutput: true)])
+                .ConfigureAwait(false);
+            if (run.Ok || (run.ExitCode == 2 && run.Output.Length == 0))
+                return ParseUpdateLines(run.Output);
+            // checkupdates can also fail on a temporary sync problem; the
+            // local database is still good enough for the fallback below.
+        }
+
+        // checkupdates ships in pacman-contrib and is not installed by every
+        // derivative (Manjaro, CachyOS and minimal Arch images differ here).
+        // "pacman -Qu" reads the local sync database without modifying it,
+        // which is the safe fallback.
+        var fallback = await RunNetworkAsync(
+            "pacman", ["-Qu"], _downloadTimeoutMilliseconds,
+            ProxyEnvironment(Backend.Pacman), cancellationToken,
+            expectedExits: [new CommandRunner.ExpectedExit(1, "No updates", RequireEmptyOutput: true)])
             .ConfigureAwait(false);
-        return run.Ok || (run.ExitCode == 2 && run.Output.Length == 0)
-            ? ParseUpdateLines(run.Output)
+        return fallback.Ok || (fallback.ExitCode == 1 && fallback.Output.Length == 0)
+            ? ParseUpdateLines(fallback.Output)
             : [];
     }
 
@@ -2214,13 +2248,13 @@ public sealed partial class PackageManager
                 if (ids.Count > 0)
                 {
                     Report(Loc.T("Upgrading APT packages…"));
-                    var arguments = new List<string>
-                        { "apt-get", "install", "--only-upgrade", "-y",
-                          "-o", "Dpkg::Options::=--force-confdef",
-                          "-o", "Dpkg::Options::=--force-confold" };
+                    var arguments = AptSudo(
+                        "apt-get", "install", "--only-upgrade", "-y",
+                        "-o", "Dpkg::Options::=--force-confdef",
+                        "-o", "Dpkg::Options::=--force-confold");
                     arguments.AddRange(ids);
                     var run = await RunNetworkAsync(
-                        "sudo", arguments, _downloadTimeoutMilliseconds,
+                        arguments[0], arguments.Skip(1), _downloadTimeoutMilliseconds,
                         AptEnvironment(), cancellationToken, operation: true)
                         .ConfigureAwait(false);
                     if (!run.Ok)
@@ -2490,12 +2524,13 @@ public sealed partial class PackageManager
             return new CommandRunner.Result(false, Loc.T("Authentication failed"));
 
         Report(Loc.T("Downgrading %1…", package.Name));
+        var aptArguments = AptSudo(
+            "apt-get", "install", "-y", "--allow-downgrades",
+            "-o", "Dpkg::Options::=--force-confdef",
+            "-o", "Dpkg::Options::=--force-confold", archivePath);
         var run = package.Backend == Backend.Apt
             ? await RunNetworkAsync(
-                "sudo",
-                ["apt-get", "install", "-y", "--allow-downgrades",
-                 "-o", "Dpkg::Options::=--force-confdef",
-                 "-o", "Dpkg::Options::=--force-confold", archivePath],
+                aptArguments[0], aptArguments.Skip(1),
                 _downloadTimeoutMilliseconds, AptEnvironment(),
                 cancellationToken, operation: true).ConfigureAwait(false)
             : await RunNetworkAsync(
@@ -2515,12 +2550,13 @@ public sealed partial class PackageManager
 
         Report(Loc.T("Installing local package…"));
         var apt = archivePath.EndsWith(".deb", StringComparison.OrdinalIgnoreCase);
+        var aptArguments = AptSudo(
+            "apt-get", "install", "-y", "--allow-downgrades",
+            "-o", "Dpkg::Options::=--force-confdef",
+            "-o", "Dpkg::Options::=--force-confold", Path.GetFullPath(archivePath));
         var run = apt
             ? await RunNetworkAsync(
-                "sudo",
-                ["apt-get", "install", "-y", "--allow-downgrades",
-                 "-o", "Dpkg::Options::=--force-confdef",
-                 "-o", "Dpkg::Options::=--force-confold", Path.GetFullPath(archivePath)],
+                aptArguments[0], aptArguments.Skip(1),
                 _downloadTimeoutMilliseconds, AptEnvironment(),
                 cancellationToken, operation: true).ConfigureAwait(false)
             : await RunNetworkAsync(
@@ -2545,9 +2581,10 @@ public sealed partial class PackageManager
             return new CommandRunner.Result(false, Loc.T("Authentication failed"));
 
         Report(Loc.T("Marking %1 as explicitly installed…", package.Name));
+        var aptArguments = AptSudo("apt-mark", "manual", package.EffectiveId);
         var run = package.Backend == Backend.Apt
             ? await CommandRunner.RunAsync(
-                "sudo", ["apt-mark", "manual", package.EffectiveId], 300_000,
+                aptArguments[0], aptArguments.Skip(1), 300_000,
                 AptEnvironment(), cancellationToken, operation: true).ConfigureAwait(false)
             : await CommandRunner.RunAsync(
                 "sudo", ["pacman", "-D", "--asexplicit", package.EffectiveId], 300_000,
@@ -2613,35 +2650,30 @@ public sealed partial class PackageManager
                 return operation switch
                 {
                     PackageOperation.Remove =>
-                    [
-                        "sudo", "apt-get", "remove", "-y",
-                        "-o", "Dpkg::Options::=--force-confdef",
-                        "-o", "Dpkg::Options::=--force-confold", id,
-                    ],
+                        AptSudo(
+                            "apt-get", "remove", "-y",
+                            "-o", "Dpkg::Options::=--force-confdef",
+                            "-o", "Dpkg::Options::=--force-confold", id),
                     PackageOperation.Download =>
-                    [
-                        "sudo", "apt-get", "install", "--download-only", "-y",
-                        "-o", "Dpkg::Options::=--force-confdef",
-                        "-o", "Dpkg::Options::=--force-confold", id,
-                    ],
+                        AptSudo(
+                            "apt-get", "install", "--download-only", "-y",
+                            "-o", "Dpkg::Options::=--force-confdef",
+                            "-o", "Dpkg::Options::=--force-confold", id),
                     PackageOperation.Reinstall =>
-                    [
-                        "sudo", "apt-get", "install", "--reinstall", "-y",
-                        "-o", "Dpkg::Options::=--force-confdef",
-                        "-o", "Dpkg::Options::=--force-confold", id,
-                    ],
+                        AptSudo(
+                            "apt-get", "install", "--reinstall", "-y",
+                            "-o", "Dpkg::Options::=--force-confdef",
+                            "-o", "Dpkg::Options::=--force-confold", id),
                     PackageOperation.Update =>
-                    [
-                        "sudo", "apt-get", "install", "--only-upgrade", "-y",
-                        "-o", "Dpkg::Options::=--force-confdef",
-                        "-o", "Dpkg::Options::=--force-confold", id,
-                    ],
+                        AptSudo(
+                            "apt-get", "install", "--only-upgrade", "-y",
+                            "-o", "Dpkg::Options::=--force-confdef",
+                            "-o", "Dpkg::Options::=--force-confold", id),
                     _ =>
-                    [
-                        "sudo", "apt-get", "install", "-y",
-                        "-o", "Dpkg::Options::=--force-confdef",
-                        "-o", "Dpkg::Options::=--force-confold", id,
-                    ],
+                        AptSudo(
+                            "apt-get", "install", "-y",
+                            "-o", "Dpkg::Options::=--force-confdef",
+                            "-o", "Dpkg::Options::=--force-confold", id),
                 };
 
             case Backend.Flatpak:

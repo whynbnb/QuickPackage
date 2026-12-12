@@ -157,9 +157,9 @@
             </MenuItem>
             <MenuItem Header="{Binding L.Help}">
               <MenuItem Header="{Binding L.News}" Command="{Binding NewsCommand}"
-                        IsVisible="{Binding ShowArchTools}"/>
+                        IsVisible="{Binding ShowArchNews}"/>
               <MenuItem Header="{Binding L.MirrorStatus}" Command="{Binding MirrorStatusCommand}"
-                        IsVisible="{Binding ShowArchTools}"/>
+                        IsVisible="{Binding ShowMirrorStatus}"/>
               <MenuItem Header="{Binding L.Diagnostics}" Command="{Binding DiagnosticsCommand}"/>
               <MenuItem Header="{Binding L.About}" Command="{Binding AboutCommand}"/>
             </MenuItem>

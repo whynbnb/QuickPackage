@@ -76,10 +76,14 @@ public partial class SettingsViewModel : ObservableObject
             config.GetInt("General", "DownloadTimeout", 3600), 60, 86_400);
         NetworkRetries = Math.Clamp(config.GetInt("General", "NetworkRetries", 2), 0, 10);
 
-        var pacmanDefault = CommandRunner.HasExecutable("pacman");
-        var aptDefault = !pacmanDefault
-            && (CommandRunner.HasExecutable("apt-get")
-                || CommandRunner.HasExecutable("apt"));
+        // Use the same family-aware detection as the package manager. In
+        // particular, Debian/Ubuntu package an unrelated game named pacman,
+        // which must not enable the pacman backend by default.
+        var pacmanDefault = SystemInfo.HasPacmanManager;
+        // Enable APT when its tools exist even on an apt-rpm system: the
+        // diagnostics then explain that dpkg is missing instead of leaving
+        // every backend silently disabled.
+        var aptDefault = !pacmanDefault && SystemInfo.HasAptTools;
         EnablePacman = _initialPacman = config.GetBool(
             "General", "EnablePacman", pacmanDefault);
         EnableAur = _initialAur = config.GetBool(
@@ -146,7 +150,7 @@ public partial class SettingsViewModel : ObservableObject
     public string AurHelperLabel => Loc.T("AUR helper:");
     public string AurHelperHint => Loc.T("No AUR helper (paru or yay) found");
     public bool HasAurHelper => AurHelpers.Any(item => item.IsEnabled);
-    public bool ShowAurHelper => CommandRunner.HasExecutable("pacman");
+    public bool ShowAurHelper => SystemInfo.HasPacmanManager;
     public bool ShowMissingAurHelper => ShowAurHelper && !HasAurHelper;
 
     public string ProxyGroup => Loc.T("Proxy");

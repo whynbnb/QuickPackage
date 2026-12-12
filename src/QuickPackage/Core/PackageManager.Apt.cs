@@ -48,6 +48,27 @@ public sealed partial class PackageManager
             ("APT_LISTCHANGES_FRONTEND", "none"),
             ("NEEDRESTART_MODE", "a"));
 
+    /// <summary>
+    /// Command line for a privileged APT call. sudo's default env_reset drops
+    /// DEBIAN_FRONTEND and the proxy variables, so they are re-applied through
+    /// env(1) inside the privileged command. Unlike "sudo VAR=value" this does
+    /// not require SETENV privileges in sudoers.
+    /// </summary>
+    private List<string> AptSudo(params string[] command)
+    {
+        var arguments = new List<string> { "sudo", "env" };
+        if (AptEnvironment() is { } environment)
+        {
+            foreach (var (key, value) in environment)
+            {
+                if (value is not null)
+                    arguments.Add($"{key}={value}");
+            }
+        }
+        arguments.AddRange(command);
+        return arguments;
+    }
+
     private async Task<QueryResult> QueryAptAsync(CancellationToken cancellationToken)
     {
         var environment = AptEnvironment();
@@ -152,6 +173,16 @@ public sealed partial class PackageManager
         return new QueryResult(result, true);
     }
 
+    /// <summary>
+    /// dpkg status abbreviation is "desired action, current state, error".
+    /// The current state, not the desired action, decides whether the package
+    /// exists: "ii" is installed, "hi" is a held installed package (which must
+    /// not disappear), "iU"/"iF" are unpacked/half-configured, while "rc"
+    /// (removed with conffiles left) and "in" (not installed) do not count.
+    /// </summary>
+    private static bool AptStatusInstalled(string status)
+        => status.Length >= 2 && status[1] is 'i' or 'H' or 'U' or 'F' or 'W' or 't';
+
     private static List<Package> ParseAptInstalled(string output)
     {
         var result = new List<Package>();
@@ -166,8 +197,7 @@ public sealed partial class PackageManager
                 continue;
             var id = fields[0].Trim();
             var status = fields[3].Trim();
-            // "ii" is installed; "rc" is removed but still has conffiles.
-            if (id.Length == 0 || !status.StartsWith('i'))
+            if (id.Length == 0 || !AptStatusInstalled(status))
                 continue;
 
             var installedSize = long.TryParse(fields[4].Trim(), out var kib) ? kib * 1024 : 0;
@@ -527,6 +557,16 @@ public sealed partial class PackageManager
             if (tokens.Length >= 2)
                 updates[name] = tokens[1];
         }
+
+        // "apt list --upgradable" still reports packages pinned by
+        // "apt-mark hold" to their installed version. Respect the system hold
+        // so the UI does not offer an upgrade that apt-get will refuse.
+        var held = await ReadAptMarkAsync("showhold", cancellationToken).ConfigureAwait(false);
+        foreach (var name in held)
+        {
+            updates.Remove(name);
+            updates.Remove(AptBaseName(name));
+        }
         return updates;
     }
 
@@ -547,7 +587,7 @@ public sealed partial class PackageManager
         {
             var line = rawLine.TrimEnd('\r');
             var columns = line.Split('\t');
-            if (columns.Length < 3 || !columns[0].Trim().StartsWith('i'))
+            if (columns.Length < 3 || !AptStatusInstalled(columns[0].Trim()))
                 continue;
             AddSnapshotEntry(
                 entries, Backend.Apt, AptBaseName(columns[1]), columns[2].Trim(), lookup);
@@ -566,7 +606,7 @@ public sealed partial class PackageManager
         {
             var line = rawLine.TrimEnd('\r');
             var columns = line.Split('\t');
-            if (columns.Length < 3 || !columns[0].Trim().StartsWith('i'))
+            if (columns.Length < 3 || !AptStatusInstalled(columns[0].Trim()))
                 continue;
             var id = columns[1];
             var version = columns[2].Trim();
@@ -757,8 +797,9 @@ public sealed partial class PackageManager
             "-o", "Dpkg::Options::=--force-confold",
         ]);
         commandArguments.AddRange(ids);
+        var command = AptSudo(commandArguments.ToArray());
         return (items, string.Empty,
-            CommandRunner.FormatCommand("sudo", commandArguments));
+            CommandRunner.FormatCommand(command[0], command.Skip(1).ToList()));
     }
 
     private static List<CachedPackage> GetAptCachedVersions(Package package)
@@ -780,7 +821,10 @@ public sealed partial class PackageManager
                 var packageName = string.Join('_', parts[..^2]);
                 if (!string.Equals(packageName, name, StringComparison.Ordinal))
                     continue;
-                var version = parts[^2];
+                // APT encodes the epoch separator from "1:2.3" as "%3a" in
+                // the archive file name; the dpkg version keeps the colon.
+                var version = parts[^2].Replace(
+                    "%3a", ":", StringComparison.OrdinalIgnoreCase);
                 var size = new FileInfo(file).Length;
                 result.Add(new CachedPackage(file, version, HumanSize.Format(size)));
             }

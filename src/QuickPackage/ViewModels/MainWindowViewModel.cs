@@ -138,9 +138,21 @@ public partial class MainWindowViewModel : ObservableObject
 
     public bool IsAptSystem => SystemBackend == Backend.Apt;
 
-    /// <summary>Arch-only tools (news and mirror status).</summary>
-    public bool ShowArchTools => SystemBackend == Backend.Pacman
-        && CommandRunner.HasExecutable("pacman");
+    /// <summary>
+    /// Arch news applies to Arch Linux and its derivatives. The real pacman
+    /// database check keeps an unrelated executable named pacman (the game
+    /// packaged by Debian) from exposing Arch-only tools.
+    /// </summary>
+    public bool ShowArchNews => SystemBackend == Backend.Pacman
+        && SystemInfo.HasPacmanManager;
+
+    /// <summary>
+    /// The mirror status feed only describes Arch Linux mirrors. Derivatives
+    /// such as Manjaro and CachyOS use their own mirror sets, so the entry is
+    /// hidden unless the configured mirrorlist points at Arch mirrors.
+    /// </summary>
+    public bool ShowMirrorStatus => ShowArchNews
+        && (SystemInfo.IsArch || SystemInfo.UsesArchMirrors);
 
     /// <summary>File picker patterns for the active system package manager.</summary>
     public bool UsesDebPackages => IsAptSystem;
@@ -1218,7 +1230,8 @@ public partial class MainWindowViewModel : ObservableObject
 
         OnPropertyChanged(nameof(SystemBackend));
         OnPropertyChanged(nameof(IsAptSystem));
-        OnPropertyChanged(nameof(ShowArchTools));
+        OnPropertyChanged(nameof(ShowArchNews));
+        OnPropertyChanged(nameof(ShowMirrorStatus));
         OnPropertyChanged(nameof(UsesDebPackages));
         OnPropertyChanged(nameof(ShowBackendHint));
         OnPropertyChanged(nameof(ShowEmpty));
@@ -1230,7 +1243,7 @@ public partial class MainWindowViewModel : ObservableObject
         foreach (var key in new[] { "news", "mirrors" })
         {
             if (_sidebarItems.TryGetValue(key, out var item))
-                item.IsVisible = ShowArchTools;
+                item.IsVisible = key == "news" ? ShowArchNews : ShowMirrorStatus;
         }
     }
 
@@ -3516,10 +3529,10 @@ public partial class MainWindowViewModel : ObservableObject
         // pacman and APT are alternative system managers. On a fresh install
         // enable the one that is actually present, so a Debian machine does
         // not try to run pacman and an Arch machine does not try APT.
-        var pacmanDefault = CommandRunner.HasExecutable("pacman");
-        var aptDefault = !pacmanDefault
-            && (CommandRunner.HasExecutable("apt-get")
-                || CommandRunner.HasExecutable("apt"));
+        var pacmanDefault = SystemInfo.HasPacmanManager;
+        // Keep APT enabled on an apt-rpm system so diagnostics can report the
+        // missing dpkg tools instead of showing a misleading "all disabled".
+        var aptDefault = !pacmanDefault && SystemInfo.HasAptTools;
         _pacmanEnabled = ReadBackendSetting("EnablePacman", pacmanDefault);
         _aurEnabled = ReadBackendSetting("EnableAur", pacmanDefault);
         _aptEnabled = ReadBackendSetting("EnableApt", aptDefault);

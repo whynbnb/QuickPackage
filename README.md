@@ -6,17 +6,26 @@ toolchains, built with C# 14 and Avalonia.
 ## Features
 
 - **Core packages**: pacman and AUR (via `paru`/`yay`) share the main
-  package scope on Arch, while APT/dpkg takes that role on Debian/Ubuntu.
-  The two system managers are alternatives and a normal system uses one of
-  them; QuickPackage detects the available one. The AUR helper is selectable
-  in Preferences and only installed helpers can be chosen
+  package scope on Arch and its derivatives (Manjaro, CachyOS, EndeavourOS,
+  Artix and similar pacman systems), while APT/dpkg takes that role on
+  Debian, Ubuntu, Linux Mint, Pop!_OS, Kali and their derivatives. The two
+  system managers are alternatives and a normal system uses one of them;
+  QuickPackage detects the distribution family and the real package-manager
+  database, so an unrelated executable named `pacman` (the ncurses game
+  packaged by Debian and Ubuntu) cannot select the wrong backend. The AUR
+  helper is selectable in Preferences and only installed helpers can be
+  chosen
 - **APT support**: installed packages and install reasons come from
   `dpkg-query`/`apt-mark`, available packages and descriptions from
   `apt-cache dumpavail`, update checks from `apt list --upgradable`, and
   operations use `apt-get` (install, remove, reinstall, download-only,
-  per-package upgrade and cached-version downgrade). Package sections are
-  exposed like groups, APT history is read from `/var/log/apt/history.log`,
-  and `.deb` files can be installed from the file menu
+  per-package upgrade and cached-version downgrade). Held packages
+  (`apt-mark hold`) stay visible in the installed list and are not offered
+  as upgrades. Privileged APT calls re-apply the noninteractive environment
+  and proxy variables through `sudo env`, because sudo's default
+  `env_reset` would otherwise drop them. Package sections are exposed like
+  groups, APT history is read from `/var/log/apt/history.log`, and `.deb`
+  files can be installed from the file menu
 - **Isolated backends**: Flatpak and cargo, plus the optional mise, rustup
   and fvm toolchains, each get their own sidebar entry. They never mix with
   the system-package list or with one another, and every entry shows its own
@@ -44,7 +53,9 @@ toolchains, built with C# 14 and Avalonia.
 - **Backend diagnostics** that reports every missing tool (`pacman`, `sudo`,
   `checkupdates`, `paccache`, `paru`/`yay`, `apt-get`, `apt`, `dpkg`,
   `apt-cache`, `apt-mark`, `flatpak`, `cargo-install-update`,
-  mise/rustup/fvm) and warns in the toolbar
+  mise/rustup/fvm) and warns in the toolbar. `checkupdates` is optional:
+  update checks fall back to `pacman -Qu` when `pacman-contrib` is not
+  installed, as on some Arch derivatives
 - Update detection per backend with available versions
 - **Installed / not installed / all** list filters (installed by default),
   backed by the full pacman sync catalogue or the APT archive catalogue so
@@ -183,7 +194,10 @@ toolchains, built with C# 14 and Avalonia.
   News and mirror status are hidden on APT systems, where they do not apply
 - **Mirror status** for the mirrors configured in pacman's mirrorlist,
   fetched through the configured proxy and matched against the official
-  mirror status JSON, with country, last sync, completion, delay and score
+  mirror status JSON, with country, last sync, completion, delay and score.
+  The entry is shown on Arch Linux and on derivatives whose mirrorlist uses
+  Arch mirrors; Manjaro and CachyOS maintain their own mirror sets, so the
+  Arch status feed does not apply there
 - Proxy support (HTTP or SOCKS5) with per-backend enable switches; online
   search, Arch news and mirror-status lookups honour the same proxy
 - Light / dark / system theme and English / Simplified Chinese UI
@@ -194,7 +208,10 @@ toolchains, built with C# 14 and Avalonia.
 
 - .NET SDK 10 (C# 14)
 - Linux desktop with Wayland or X11; the system package backend is pacman
-  (Arch Linux) or APT/dpkg (Debian/Ubuntu)
+  (Arch Linux and its derivatives, such as Manjaro, CachyOS and EndeavourOS)
+  or APT/dpkg (Debian, Ubuntu, Linux Mint and their derivatives). The APT
+  backend requires dpkg; apt-rpm systems that ship `apt-get` without dpkg
+  are not supported
 
 ## Project layout
 
