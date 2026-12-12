@@ -65,10 +65,19 @@ C# 14 and Avalonia.
 - **Package snapshots** using each backend's native export where available
   (pacman/AUR installed lists, Flatpak refs, cargo's install list) with a
   fallback to the normal listing; every entry keeps its backend, repository,
-  orphan state and — for pacman/AUR — the explicit/dependency reason, and any
-  two or more snapshots can be compared — or filtered by backend and type —
-  with added / removed / version-changed packages highlighted; snapshots can
-  be exported/imported as JSON and the newest one can restore missing packages
+  description, size, install date, architecture, orphan state and — for
+  pacman/AUR — the explicit/dependency reason. Selecting a snapshot opens a
+  detailed package view with icon, search and backend/reason filters; the
+  comparison view pairs it with another snapshot (the previous one by
+  default) and reports added / removed / updated / unchanged packages with
+  status chips and a change filter. Managed AppImages are recorded in the
+  same snapshot as metadata (name, version, source file name, description,
+  size, install date and architecture) and can be viewed and compared by the
+  AppImage backend; their files are never copied into a snapshot. Package and
+  AppImage icons can optionally be copied into the snapshot store so they
+  remain visible after the application is removed. Snapshots can be
+  exported/imported as JSON (icons stay local) and the selected snapshot can
+  restore missing packages
 - **Package history** parsed from `/var/log/pacman.log` with
   installed/upgraded/removed/reinstalled/downgraded filters
 - **Package files** view (`pacman -Ql`) with modified backup files and
@@ -180,7 +189,35 @@ Settings live in `$XDG_CONFIG_HOME/quickpackagerc` (default
 - `[Proxy]` — mode, host, port and one `Enable*` key per backend
 
 Snapshots are stored next to it in
-`$XDG_CONFIG_HOME/quickpackage-snapshots.json`.
+`$XDG_CONFIG_HOME/quickpackage-snapshots.json`. The snapshot window remembers
+whether it should copy icons in
+`$XDG_CONFIG_HOME/quickpackage-snapshot-prefs.json`; captured package and
+AppImage icons live in
+`$XDG_DATA_HOME/quickpackage/snapshot-icons/<snapshot-id>` and are not part of
+JSON exports. Snapshots only store AppImage metadata; the AppImage files
+remain in the AppImage store and are never copied into a snapshot, so
+restore-missing installs package-manager packages only.
+
+### Snapshot verification
+
+1. Open **Snapshots** and create one with **Save icons with the snapshot**
+   enabled; confirm the list shows an icon count and that
+   `$XDG_DATA_HOME/quickpackage/snapshot-icons/<id>` contains PNG/JPEG files.
+2. Select the new snapshot and open **Details**; filter by backend, install
+   reason and package name, then select a package to inspect its origin,
+   version, size, install date, architecture and description.
+3. Open **Compare**; the new snapshot is paired with the previous one and the
+   summary shows added, removed and updated counts. Switch the status chips
+   and confirm the list only shows the selected category.
+4. Create a second snapshot after installing or upgrading a package and
+   confirm it opens directly on the comparison with the previous snapshot.
+5. Install or read an AppImage from the AppImage manager, create a snapshot,
+   and confirm it appears under the **AppImage** backend in the detail view
+   and can be filtered like any other backend. Reinstall a newer AppImage
+   version and confirm the comparison reports it as updated; the snapshot
+   stores only its metadata and optional icon, never the AppImage file.
+6. Export a snapshot to JSON and import it again; imported snapshots keep
+   their package and AppImage data but not the local icon files.
 
 Installed AppImages live in `$XDG_DATA_HOME/quickpackage/appimages` together
 with their manifest and icons. Their generated desktop entries are written to

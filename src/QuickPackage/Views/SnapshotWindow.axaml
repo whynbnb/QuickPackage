@@ -3,7 +3,8 @@
         xmlns:vm="using:QuickPackage.ViewModels"
         x:Class="QuickPackage.Views.SnapshotWindow"
         x:DataType="vm:SnapshotsViewModel"
-        Width="1100" Height="700"
+        Width="1320" Height="820"
+        MinWidth="1100" MinHeight="640"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
   <Grid RowDefinitions="Auto,*,Auto" Margin="20" RowSpacing="12">
@@ -13,12 +14,18 @@
         <TextBlock Text="{Binding Title}" Classes="h1"/>
         <TextBlock Text="{Binding Subtitle}" Classes="subtle" FontSize="12"/>
       </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <Button Content="{Binding CreateText}"
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                  VerticalAlignment="Center">
+        <CheckBox Content="{Binding SaveIconsText}"
+                  ToolTip.Tip="{Binding SaveIconsHint}"
+                  IsChecked="{Binding SaveIcons, Mode=TwoWay}"
+                  IsEnabled="{Binding !IsBusy}"
+                  VerticalAlignment="Center"/>
+        <Button Classes="primary" Content="{Binding CreateText}"
                 Command="{Binding CreateSnapshotCommand}"
                 IsEnabled="{Binding !IsBusy}"/>
         <Button Content="{Binding ExportText}" Click="OnExport"
-                IsEnabled="{Binding CanDelete}"/>
+                IsEnabled="{Binding CanExport}"/>
         <Button Content="{Binding ImportText}" Click="OnImport"
                 IsEnabled="{Binding !IsBusy}"/>
         <Button Content="{Binding RestoreText}" Click="OnRestore"
@@ -29,132 +36,331 @@
       </StackPanel>
     </Grid>
 
-    <Grid Grid.Row="1" ColumnDefinitions="300,*" ColumnSpacing="12">
+    <Grid Grid.Row="1" ColumnDefinitions="285,*" ColumnSpacing="12">
 
       <Border Classes="pane" ClipToBounds="True">
-        <Grid Margin="8">
-          <ListBox ItemsSource="{Binding Items}" BorderThickness="0" Background="Transparent"
+        <Grid>
+          <ListBox ItemsSource="{Binding Items}"
+                   SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                   BorderThickness="0" Background="Transparent"
                    ScrollViewer.VerticalScrollBarVisibility="Auto"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:SnapshotListItemViewModel">
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,3">
-                  <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                            VerticalAlignment="Center"/>
-                  <StackPanel Grid.Column="1" Spacing="2">
-                    <TextBlock Text="{Binding TimeText}" FontWeight="SemiBold" FontSize="13"/>
-                    <TextBlock Text="{Binding CountText}" Classes="subtle" FontSize="11"
-                               TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding BackendText}" Classes="subtle" FontSize="11"
-                               TextWrapping="Wrap"/>
-                  </StackPanel>
-                </Grid>
+                <StackPanel Spacing="2" Margin="2,5">
+                  <TextBlock Text="{Binding TimeText}" FontWeight="SemiBold" FontSize="13"/>
+                  <TextBlock Text="{Binding CountText}" Classes="subtle" FontSize="11"
+                             TextWrapping="Wrap"/>
+                  <TextBlock Text="{Binding BackendText}" Classes="subtle" FontSize="11"
+                             TextWrapping="Wrap"/>
+                  <Border Classes="pill tag" HorizontalAlignment="Left"
+                          IsVisible="{Binding HasIcons}">
+                    <TextBlock Text="{Binding IconText}" FontSize="10" Classes="subtle"/>
+                  </Border>
+                </StackPanel>
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
-          <TextBlock Text="{Binding HintText}" Classes="subtle" IsVisible="{Binding ShowEmptyList}"
-                     HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
-                     TextWrapping="Wrap" MaxWidth="220"/>
+          <TextBlock Text="{Binding NoSnapshotsText}" Classes="subtle"
+                     IsVisible="{Binding ShowEmptyList}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                     TextAlignment="Center" TextWrapping="Wrap" MaxWidth="230"/>
         </Grid>
       </Border>
 
       <Border Grid.Column="1" Classes="pane" ClipToBounds="True">
-        <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8" Margin="10">
+        <Grid>
+          <TextBlock Text="{Binding SelectSnapshotText}" Classes="subtle"
+                     IsVisible="{Binding !HasSelection}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                     TextAlignment="Center" TextWrapping="Wrap" MaxWidth="380"/>
 
-          <StackPanel Grid.Row="0" Spacing="2">
-            <TextBlock Text="{Binding SummaryText}" FontWeight="SemiBold"/>
-            <TextBlock Text="{Binding StatsText}" Classes="subtle" FontSize="11"/>
-          </StackPanel>
+          <Grid IsVisible="{Binding HasSelection}" RowDefinitions="Auto,*" RowSpacing="10"
+                Margin="12">
 
-          <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-            <TextBox Text="{Binding SearchText, Mode=TwoWay}"
-                     PlaceholderText="{Binding SearchPlaceholder}"/>
-            <ComboBox Grid.Column="1" Width="150"
-                      ItemsSource="{Binding BackendFilters}"
-                      SelectedItem="{Binding SelectedBackendFilter, Mode=TwoWay}"/>
-            <ComboBox Grid.Column="2" Width="150"
-                      ItemsSource="{Binding ReasonFilters}"
-                      SelectedItem="{Binding SelectedReasonFilter, Mode=TwoWay}"/>
-          </Grid>
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel Spacing="2">
+                <TextBlock Text="{Binding SelectedTimeText}" FontSize="16" FontWeight="SemiBold"/>
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Text="{Binding SelectedCountText}" Classes="subtle" FontSize="11"/>
+                  <TextBlock Text="{Binding SelectedBackendText}" Classes="subtle" FontSize="11"/>
+                  <TextBlock Text="{Binding SelectedIconText}" Classes="subtle" FontSize="11"
+                             IsVisible="{Binding SelectedHasIcons}"/>
+                </StackPanel>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                          VerticalAlignment="Center">
+                <ToggleButton Classes="chip" Content="{Binding DetailText}"
+                              IsChecked="{Binding IsDetailMode, Mode=OneWay}"
+                              Command="{Binding ShowDetailCommand}"/>
+                <ToggleButton Classes="chip" Content="{Binding CompareText}"
+                              IsChecked="{Binding IsCompareMode, Mode=OneWay}"
+                              Command="{Binding ShowCompareCommand}"
+                              IsEnabled="{Binding CanCompare}"/>
+              </StackPanel>
+            </Grid>
 
-          <Grid Grid.Row="2" ColumnDefinitions="170,110,80,*" IsVisible="{Binding ShowComparison}">
-            <TextBlock Text="{Binding PackageHeader}" Classes="subtle" FontSize="11"/>
-            <TextBlock Grid.Column="1" Text="{Binding BackendHeader}" Classes="subtle" FontSize="11"/>
-            <TextBlock Grid.Column="2" Text="{Binding ReasonHeader}" Classes="subtle" FontSize="11"/>
-            <ItemsControl Grid.Column="3" ItemsSource="{Binding Columns}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <StackPanel Orientation="Horizontal"/>
-                </ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:SnapshotColumnViewModel">
-                  <Border Width="105">
-                    <TextBlock Text="{Binding Label}" Classes="subtle" FontSize="11"
-                               TextTrimming="CharacterEllipsis"/>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </Grid>
+            <!-- Single-snapshot detail view. -->
+            <Grid Grid.Row="1" IsVisible="{Binding IsDetailMode}"
+                  RowDefinitions="Auto,Auto,*" RowSpacing="8">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding DetailStats}" FontWeight="SemiBold" FontSize="12"/>
+                <TextBlock Grid.Column="1" Text="{Binding DetailBackendText}"
+                           Classes="subtle" FontSize="11"/>
+              </Grid>
 
-          <Grid Grid.Row="3">
-            <ListBox ItemsSource="{Binding Rows}" BorderThickness="0" Background="Transparent"
-                     ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                     IsVisible="{Binding ShowComparison}">
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:SnapshotRowViewModel">
-                  <Grid ColumnDefinitions="170,110,80,*">
-                    <TextBlock Text="{Binding Name}" Foreground="{Binding NameForeground}"
-                               FontSize="13" TextTrimming="CharacterEllipsis" MaxWidth="156"
-                               VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="1" Text="{Binding BackendText}" Classes="subtle"
-                               FontSize="11" TextTrimming="CharacterEllipsis" MaxWidth="105"
-                               VerticalAlignment="Center"/>
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4"
-                                VerticalAlignment="Center">
-                      <TextBlock Text="{Binding ReasonText}" Foreground="{Binding ReasonForeground}"
-                                 FontSize="12" IsVisible="{Binding ShowReason}"/>
-                      <Border Background="{DynamicResource DangerBackgroundBrush}"
-                              BorderBrush="{DynamicResource DangerBorderBrush}" BorderThickness="1"
-                              CornerRadius="6" Padding="5,0" IsVisible="{Binding ShowOrphan}"
-                              VerticalAlignment="Center">
-                        <TextBlock Text="{Binding OrphanText}" Foreground="{DynamicResource DangerBrush}"
-                                   FontSize="10"/>
-                      </Border>
-                    </StackPanel>
-                    <ItemsControl Grid.Column="3" ItemsSource="{Binding Cells}">
-                      <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                          <StackPanel Orientation="Horizontal"/>
-                        </ItemsPanelTemplate>
-                      </ItemsControl.ItemsPanel>
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:SnapshotCellViewModel">
-                          <Border Width="105">
-                            <TextBlock Text="{Binding Text}" Foreground="{Binding Foreground}"
-                                       FontWeight="{Binding FontWeight}" FontSize="12"
-                                       TextTrimming="CharacterEllipsis"/>
+              <Grid Grid.Row="1" ColumnDefinitions="*,150,150" ColumnSpacing="8">
+                <TextBox Text="{Binding DetailSearchText, Mode=TwoWay}"
+                         PlaceholderText="{Binding SearchPackagesPlaceholder}"/>
+                <ComboBox Grid.Column="1"
+                          ItemsSource="{Binding DetailBackendFilters}"
+                          SelectedItem="{Binding SelectedDetailBackendFilter, Mode=TwoWay}"/>
+                <ComboBox Grid.Column="2"
+                          ItemsSource="{Binding DetailReasonFilters}"
+                          SelectedItem="{Binding SelectedDetailReasonFilter, Mode=TwoWay}"/>
+              </Grid>
+
+              <Grid Grid.Row="2" ColumnDefinitions="*,330" ColumnSpacing="10">
+                <Grid>
+                  <ListBox ItemsSource="{Binding DetailRows}"
+                           SelectedItem="{Binding SelectedPackage, Mode=TwoWay}"
+                           BorderThickness="0" Background="Transparent"
+                           ScrollViewer.VerticalScrollBarVisibility="Auto"
+                           ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:SnapshotPackageViewModel">
+                        <Grid ColumnDefinitions="38,*" ColumnSpacing="10" Margin="4,4">
+                          <Panel Width="34" Height="34" VerticalAlignment="Center">
+                            <Border Width="34" Height="34" CornerRadius="7"
+                                    Background="{DynamicResource CardHoverBrush}"
+                                    IsVisible="{Binding ShowPlaceholder}">
+                              <TextBlock Text="{Binding Initial}" FontSize="14"
+                                         FontWeight="SemiBold"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center"/>
+                            </Border>
+                            <Image Source="{Binding Icon}" Stretch="Uniform"
+                                   Width="34" Height="34" IsVisible="{Binding HasIcon}"/>
+                          </Panel>
+                          <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold"
+                                       FontSize="13" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding MetadataText}" Classes="subtle"
+                                       FontSize="11" TextTrimming="CharacterEllipsis"/>
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                              <TextBlock Text="{Binding ReasonText}"
+                                         Foreground="{Binding ReasonForeground}"
+                                         FontSize="10" IsVisible="{Binding ShowReason}"/>
+                              <Border Classes="pill" Background="{DynamicResource DangerBackgroundBrush}"
+                                      BorderBrush="{DynamicResource DangerBorderBrush}"
+                                      BorderThickness="1" IsVisible="{Binding ShowOrphan}">
+                                <TextBlock Text="{Binding OrphanText}"
+                                           Foreground="{DynamicResource DangerBrush}"
+                                           FontSize="10"/>
+                              </Border>
+                            </StackPanel>
+                          </StackPanel>
+                        </Grid>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <TextBlock Text="{Binding DetailNoMatchesText}" Classes="subtle"
+                             IsVisible="{Binding !DetailHasRows}"
+                             HorizontalAlignment="Center" VerticalAlignment="Center"
+                             TextAlignment="Center" TextWrapping="Wrap" MaxWidth="360"/>
+                </Grid>
+
+                <Border Grid.Column="1" Classes="card" ClipToBounds="True"
+                        IsVisible="{Binding HasPackageSelection}">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="8" Margin="4">
+                      <Grid ColumnDefinitions="68,*" ColumnSpacing="12">
+                        <Panel Width="64" Height="64" VerticalAlignment="Top">
+                          <Border Width="64" Height="64" CornerRadius="10"
+                                  Background="{DynamicResource CardHoverBrush}"
+                                  IsVisible="{Binding SelectedPackage.ShowPlaceholder}">
+                            <TextBlock Text="{Binding SelectedPackage.Initial}"
+                                       FontSize="24" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"/>
                           </Border>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                  </Grid>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
+                          <Image Source="{Binding SelectedPackage.Icon}" Stretch="Uniform"
+                                 Width="64" Height="64"
+                                 IsVisible="{Binding SelectedPackage.HasIcon}"/>
+                        </Panel>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                          <TextBlock Text="{Binding SelectedPackage.Name}"
+                                     FontSize="16" FontWeight="SemiBold"
+                                     TextWrapping="Wrap"/>
+                          <TextBlock Text="{Binding SelectedPackage.MetadataText}"
+                                     Classes="subtle" FontSize="11" TextWrapping="Wrap"/>
+                        </StackPanel>
+                      </Grid>
 
-            <TextBlock Text="{Binding HintText}" Classes="subtle"
-                       IsVisible="{Binding !ShowComparison}"
-                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                       TextAlignment="Center" TextWrapping="Wrap" MaxWidth="420"/>
+                      <TextBlock Text="{Binding SelectedPackage.DescriptionText}"
+                                 FontSize="12" TextWrapping="Wrap"/>
+
+                      <ItemsControl ItemsSource="{Binding SelectedPackage.Fields}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:DetailFieldViewModel">
+                            <Grid ColumnDefinitions="110,*" Margin="0,2">
+                              <TextBlock Text="{Binding Label}" Classes="subtle" FontSize="11"/>
+                              <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="12"
+                                         TextWrapping="Wrap"/>
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </ScrollViewer>
+                </Border>
+
+                <TextBlock Grid.Column="1" Text="{Binding SelectPackageText}" Classes="subtle"
+                           IsVisible="{Binding !HasPackageSelection}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           TextAlignment="Center" TextWrapping="Wrap" MaxWidth="260"/>
+              </Grid>
+            </Grid>
+
+            <!-- Pairwise comparison, newest against the previous snapshot by
+                 default. -->
+            <Grid Grid.Row="1" IsVisible="{Binding IsCompareMode}"
+                  RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="8">
+              <Grid Grid.Row="0" ColumnDefinitions="Auto,230,*,Auto" ColumnSpacing="8">
+                <TextBlock Text="{Binding CompareBaseLabel}" Classes="subtle"
+                           VerticalAlignment="Center"/>
+                <ComboBox Grid.Column="1"
+                          ItemsSource="{Binding CompareCandidates}"
+                          SelectedItem="{Binding CompareBase, Mode=TwoWay}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SnapshotListItemViewModel">
+                      <TextBlock Text="{Binding TimeText}" FontSize="12"/>
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Grid.Column="2" Text="{Binding CompareDirection}"
+                           Classes="subtle" FontSize="11" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="3" Text="{Binding CompareStats}"
+                           Classes="subtle" FontSize="11" VerticalAlignment="Center"/>
+              </Grid>
+
+              <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <ToggleButton Classes="chip" Content="{Binding AllStatusText}"
+                                IsChecked="{Binding IsStatusAll, Mode=OneWay}"
+                                Command="{Binding SetStatusFilterCommand}"
+                                CommandParameter="all"/>
+                  <ToggleButton Classes="chip" Content="{Binding ChangedStatusText}"
+                                IsChecked="{Binding IsStatusChanged, Mode=OneWay}"
+                                Command="{Binding SetStatusFilterCommand}"
+                                CommandParameter="changed"/>
+                  <ToggleButton Classes="chip" Content="{Binding AddedStatusText}"
+                                IsChecked="{Binding IsStatusAdded, Mode=OneWay}"
+                                Command="{Binding SetStatusFilterCommand}"
+                                CommandParameter="added"/>
+                  <ToggleButton Classes="chip" Content="{Binding RemovedStatusText}"
+                                IsChecked="{Binding IsStatusRemoved, Mode=OneWay}"
+                                Command="{Binding SetStatusFilterCommand}"
+                                CommandParameter="removed"/>
+                  <ToggleButton Classes="chip" Content="{Binding UpdatedStatusText}"
+                                IsChecked="{Binding IsStatusUpdated, Mode=OneWay}"
+                                Command="{Binding SetStatusFilterCommand}"
+                                CommandParameter="updated"/>
+                  <ToggleButton Classes="chip" Content="{Binding UnchangedStatusText}"
+                                IsChecked="{Binding IsStatusUnchanged, Mode=OneWay}"
+                                Command="{Binding SetStatusFilterCommand}"
+                                CommandParameter="unchanged"/>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="{Binding CompareSummary}"
+                           FontWeight="SemiBold" FontSize="12"
+                           VerticalAlignment="Center"/>
+              </Grid>
+
+              <Grid Grid.Row="2" ColumnDefinitions="*,160,220" ColumnSpacing="8">
+                <ComboBox Grid.Column="1"
+                          ItemsSource="{Binding CompareBackendFilters}"
+                          SelectedItem="{Binding SelectedCompareBackendFilter, Mode=TwoWay}"/>
+                <TextBox Grid.Column="2" Text="{Binding CompareSearchText, Mode=TwoWay}"
+                         PlaceholderText="{Binding SearchChangesPlaceholder}"/>
+              </Grid>
+
+              <Grid Grid.Row="3" ColumnDefinitions="32,92,*,170,150,150" ColumnSpacing="6">
+                <TextBlock Grid.Column="1" Text="{Binding StatusHeader}" Classes="subtle"
+                           FontSize="11"/>
+                <TextBlock Grid.Column="2" Text="{Binding PackageHeader}" Classes="subtle"
+                           FontSize="11"/>
+                <TextBlock Grid.Column="3" Text="{Binding BackendHeader}" Classes="subtle"
+                           FontSize="11"/>
+                <TextBlock Grid.Column="4" Text="{Binding BaseVersionHeader}" Classes="subtle"
+                           FontSize="11"/>
+                <TextBlock Grid.Column="5" Text="{Binding TargetVersionHeader}" Classes="subtle"
+                           FontSize="11"/>
+              </Grid>
+
+              <Grid Grid.Row="4">
+                <ListBox ItemsSource="{Binding CompareRows}"
+                         BorderThickness="0" Background="Transparent"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SnapshotCompareRowViewModel">
+                      <Grid ColumnDefinitions="32,92,*,170,150,150" ColumnSpacing="6"
+                            Margin="2,3" ToolTip.Tip="{Binding DescriptionText}">
+                        <Panel Width="26" Height="26" VerticalAlignment="Center">
+                          <Border Width="26" Height="26" CornerRadius="6"
+                                  Background="{DynamicResource CardHoverBrush}"
+                                  IsVisible="{Binding ShowPlaceholder}">
+                            <TextBlock Text="{Binding Initial}" FontSize="11"
+                                       FontWeight="SemiBold"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"/>
+                          </Border>
+                          <Image Source="{Binding Icon}" Stretch="Uniform"
+                                 Width="26" Height="26" IsVisible="{Binding HasIcon}"/>
+                        </Panel>
+                        <Border Grid.Column="1" BorderBrush="{Binding StatusBrush}"
+                                BorderThickness="1" CornerRadius="8" Padding="6,1"
+                                HorizontalAlignment="Left" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding StatusText}"
+                                     Foreground="{Binding StatusBrush}" FontSize="11"/>
+                        </Border>
+                        <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Name}" FontSize="13"
+                                     TextTrimming="CharacterEllipsis"/>
+                          <TextBlock Text="{Binding DescriptionText}" Classes="subtle"
+                                     FontSize="10" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <TextBlock Grid.Column="3" Text="{Binding BackendText}" Classes="subtle"
+                                   FontSize="11" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="4" Text="{Binding BaseVersionText}"
+                                   FontSize="12" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="5" Text="{Binding TargetVersionText}"
+                                   FontSize="12" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center"/>
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+
+                <TextBlock Text="{Binding CompareNoMatchesText}" Classes="subtle"
+                           IsVisible="{Binding !CompareHasRows}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           TextAlignment="Center" TextWrapping="Wrap" MaxWidth="380"/>
+              </Grid>
+            </Grid>
           </Grid>
         </Grid>
       </Border>
     </Grid>
 
-    <TextBlock Grid.Row="2" Classes="subtle" FontSize="11" TextWrapping="Wrap"
-               Text="{Binding LegendText}"/>
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <TextBlock Text="{Binding StatusText}" FontSize="11" TextWrapping="Wrap"/>
+      <TextBlock Grid.Column="1" Text="{Binding LegendText}" Classes="subtle"
+                 FontSize="11"/>
+    </Grid>
   </Grid>
 </Window>

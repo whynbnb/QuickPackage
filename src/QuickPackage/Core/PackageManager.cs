@@ -86,7 +86,11 @@ public sealed partial class PackageManager
     {
         var environments = new Dictionary<Backend, IReadOnlyDictionary<string, string?>>();
         foreach (var backend in Enum.GetValues<Backend>())
+        {
+            if (backend == Backend.AppImage)
+                continue;
             environments[backend] = proxy.BuildEnvironment(backend);
+        }
         _proxyEnvironments = environments;
     }
 
@@ -359,7 +363,8 @@ public sealed partial class PackageManager
     /// backend has no usable export command. Entries are enriched with the
     /// install reason and origin from the normal query.
     /// </summary>
-    public async Task<PackageSnapshot> CaptureSnapshotAsync(CancellationToken cancellationToken)
+    public async Task<PackageSnapshot> CaptureSnapshotAsync(
+        CancellationToken cancellationToken, bool saveIcons = false)
     {
         var loaded = await LoadPackagesAsync(cancellationToken).ConfigureAwait(false);
         var lookup = BuildSnapshotLookup(loaded);
@@ -382,6 +387,11 @@ public sealed partial class PackageManager
                 AddSnapshotFallback(entries, loaded, backend);
         }
 
+        // AppImages are managed separately from the package backends, so they
+        // are always included as metadata. The AppImage files themselves are
+        // never copied; only an optional icon is stored with the snapshot.
+        AddAppImageSnapshotEntries(entries);
+
         var packages = entries
             .GroupBy(entry => (entry.Backend, entry.Name))
             .Select(group => group.First())
@@ -389,7 +399,14 @@ public sealed partial class PackageManager
             .ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        return new PackageSnapshot { Packages = packages };
+        var snapshot = new PackageSnapshot { Packages = packages };
+        if (saveIcons)
+        {
+            await SnapshotIconStore
+                .CaptureAsync(snapshot, packages, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        return snapshot;
     }
 
     private static Dictionary<(Backend, string), Package> BuildSnapshotLookup(List<Package> loaded)
@@ -417,6 +434,10 @@ public sealed partial class PackageManager
             Name = name,
             Version = version,
             Origin = package?.Origin ?? string.Empty,
+            Description = package?.Description ?? string.Empty,
+            Size = package?.Size ?? string.Empty,
+            InstallDate = package?.InstallDate ?? string.Empty,
+            Architecture = package?.Architecture ?? string.Empty,
             Explicit = backend is Backend.Pacman or Backend.Aur
                 ? package?.Explicit ?? false
                 : null,
@@ -506,6 +527,31 @@ public sealed partial class PackageManager
         }
     }
 
+    private static void AddAppImageSnapshotEntries(List<SnapshotEntry> entries)
+    {
+        foreach (var appImage in new AppImageManager().LoadInstalled())
+        {
+            var name = appImage.Name.Length > 0 ? appImage.Name : appImage.Id;
+            if (name.Length == 0)
+                continue;
+            entries.Add(new SnapshotEntry
+            {
+                Backend = Backend.AppImage,
+                Name = name,
+                Version = appImage.Version,
+                Origin = appImage.OriginalFileName,
+                Description = appImage.Description,
+                Size = HumanSize.Format(appImage.Size),
+                InstallDate = appImage.InstalledAt.LocalDateTime
+                    .ToString("yyyy-MM-dd HH:mm:ss"),
+                Architecture = appImage.Architecture,
+                IconSourcePath = appImage.IconPath,
+                Explicit = null,
+                Orphan = false,
+            });
+        }
+    }
+
     private static void AddSnapshotFallback(
         List<SnapshotEntry> entries, List<Package> loaded, Backend backend)
     {
@@ -519,6 +565,10 @@ public sealed partial class PackageManager
                 Name = package.Name,
                 Version = package.Version,
                 Origin = package.Origin,
+                Description = package.Description,
+                Size = package.Size,
+                InstallDate = package.InstallDate,
+                Architecture = package.Architecture,
                 Explicit = backend is Backend.Pacman or Backend.Aur ? package.Explicit : null,
                 Orphan = package.Orphan,
             });
@@ -1980,6 +2030,13 @@ public sealed partial class PackageManager
     {
         switch (package.Backend)
         {
+            case Backend.AppImage:
+                // AppImages appear in snapshots but are not installed or
+                // removed by the package backends.
+                state.Ok = false;
+                state.LastError = Loc.T("AppImages are managed from the AppImage window.");
+                return null;
+
             case Backend.Aur:
                 if (operation == PackageOperation.Remove)
                     return ["sudo", "pacman", "-Rns", "--noconfirm", id];

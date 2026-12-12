@@ -21,16 +21,22 @@ public partial class SnapshotWindow : Window
             Title = viewModel.Title;
     }
 
+    protected override void OnClosed(EventArgs e)
+    {
+        if (DataContext is SnapshotsViewModel viewModel)
+            viewModel.Dispose();
+        base.OnClosed(e);
+    }
+
     private async void OnDelete(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SnapshotsViewModel viewModel)
             return;
-        var count = viewModel.Items.Count(item => item.IsSelected);
-        if (count == 0)
+        if (viewModel.SelectedItem is null)
             return;
         var dialog = new MessageWindow(
-            Loc.T("Delete snapshots"),
-            Loc.Tn("Delete the selected snapshot?", "Delete the selected %1 snapshots?", count, count),
+            Loc.T("Delete snapshot"),
+            Loc.T("Delete the selected snapshot?"),
             Loc.T("OK"),
             Loc.T("Cancel"));
         if (await dialog.ShowDialog<bool>(this))
@@ -96,7 +102,7 @@ public partial class SnapshotWindow : Window
             return;
         var confirm = new MessageWindow(
             Loc.T("Restore missing packages"),
-            Loc.T("Install packages from the newest selected snapshot that are missing now?"),
+            Loc.T("Install packages from this snapshot that are missing now?"),
             Loc.T("OK"),
             Loc.T("Cancel"));
         if (!await confirm.ShowDialog<bool>(this))

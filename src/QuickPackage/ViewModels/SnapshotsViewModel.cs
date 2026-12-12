@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using Avalonia;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -9,7 +9,8 @@ using QuickPackage.Core;
 
 namespace QuickPackage.ViewModels;
 
-public partial class SnapshotListItemViewModel : ObservableObject
+/// <summary>One saved snapshot in the list on the left.</summary>
+public sealed class SnapshotListItemViewModel
 {
     public SnapshotListItemViewModel(PackageSnapshot snapshot)
     {
@@ -26,6 +27,8 @@ public partial class SnapshotListItemViewModel : ObservableObject
             .GroupBy(entry => entry.Backend)
             .OrderBy(group => group.Key)
             .Select(group => $"{BackendInfo.DisplayName(group.Key)} {group.Count()}"));
+        var iconCount = snapshot.Packages.Count(entry => entry.IconFile.Length > 0);
+        IconText = iconCount > 0 ? Loc.T("%1 icons", iconCount) : string.Empty;
     }
 
     public PackageSnapshot Snapshot { get; }
@@ -36,154 +39,548 @@ public partial class SnapshotListItemViewModel : ObservableObject
 
     public string BackendText { get; }
 
-    [ObservableProperty]
-    private bool _isSelected;
+    public string IconText { get; }
+
+    public bool HasIcons => IconText.Length > 0;
 }
 
-public sealed class SnapshotColumnViewModel
+/// <summary>A package row in the single-snapshot detail view.</summary>
+public sealed class SnapshotPackageViewModel : IDisposable
 {
-    public required string Label { get; init; }
-}
+    private readonly PackageSnapshot _snapshot;
+    private readonly SnapshotEntry _entry;
+    private readonly IReadOnlyList<DetailFieldViewModel> _fields;
+    private Bitmap? _icon;
+    private bool _iconLoaded;
 
-public sealed class SnapshotCellViewModel
-{
-    public required string Text { get; init; }
-    public IBrush? Foreground { get; init; }
-    public FontWeight FontWeight { get; init; } = FontWeight.Normal;
-}
+    public SnapshotPackageViewModel(PackageSnapshot snapshot, SnapshotEntry entry)
+    {
+        _snapshot = snapshot;
+        _entry = entry;
+        var fields = new List<DetailFieldViewModel>();
+        if (entry.Origin.Length > 0)
+            fields.Add(DetailFieldViewModel.Plain(Loc.T("Origin"), entry.Origin));
+        if (entry.Explicit.HasValue)
+        {
+            fields.Add(DetailFieldViewModel.Plain(
+                Loc.T("Install reason"),
+                entry.Explicit.Value ? Loc.T("Explicit") : Loc.T("Dependency")));
+        }
+        if (entry.Size.Length > 0)
+            fields.Add(DetailFieldViewModel.Plain(Loc.T("Size"), entry.Size));
+        if (entry.InstallDate.Length > 0)
+            fields.Add(DetailFieldViewModel.Plain(Loc.T("Install date"), entry.InstallDate));
+        if (entry.Architecture.Length > 0)
+            fields.Add(DetailFieldViewModel.Plain(Loc.T("Architecture"), entry.Architecture));
+        if (entry.Orphan)
+            fields.Add(DetailFieldViewModel.Plain(Loc.T("Status"), Loc.T("Orphan")));
+        _fields = fields;
+    }
 
-public sealed class SnapshotRowViewModel
-{
-    public required string Name { get; init; }
-    public required string BackendText { get; init; }
-    public required string ReasonText { get; init; }
-    public required IReadOnlyList<SnapshotCellViewModel> Cells { get; init; }
-    public IBrush? NameForeground { get; init; }
-    public IBrush? ReasonForeground { get; init; }
-    public bool ShowReason { get; init; }
-    public bool ShowOrphan { get; init; }
+    public string Name => _entry.Name;
+
+    public string VersionText => _entry.Version.Length > 0
+        ? _entry.Version
+        : Loc.T("Unknown version");
+
+    public string BackendText => BackendInfo.DisplayName(_entry.Backend);
+
+    public string MetadataText
+    {
+        get
+        {
+            var text = BackendText;
+            if (_entry.Origin.Length > 0)
+                text += " · " + _entry.Origin;
+            if (_entry.Version.Length > 0)
+                text += " · " + _entry.Version;
+            return text;
+        }
+    }
+
+    public string ReasonText => _entry.Explicit switch
+    {
+        true => Loc.T("Explicit"),
+        false => Loc.T("Dependency"),
+        null => string.Empty,
+    };
+
+    public bool ShowReason => _entry.Explicit.HasValue;
+
+    public IBrush? ReasonForeground => _entry.Explicit switch
+    {
+        true => AddedBrush,
+        false => UpdatedBrush,
+        null => null,
+    };
+
+    public bool ShowOrphan => _entry.Orphan;
+
     public string OrphanText => Loc.T("Orphan");
+
+    public string DescriptionText => _entry.Description.Length > 0
+        ? _entry.Description
+        : Loc.T("No description");
+
+    public string Initial => Name.Length > 0
+        ? Name[..1].ToUpperInvariant()
+        : "?";
+
+    public Bitmap? Icon
+    {
+        get
+        {
+            if (!_iconLoaded)
+            {
+                _iconLoaded = true;
+                _icon = LoadIcon();
+            }
+            return _icon;
+        }
+    }
+
+    public bool HasIcon => Icon is not null;
+
+    public bool ShowPlaceholder => Icon is null;
+
+    public IReadOnlyList<DetailFieldViewModel> Fields => _fields;
+
+    public void Dispose()
+    {
+        _icon?.Dispose();
+        _icon = null;
+    }
+
+    private Bitmap? LoadIcon()
+    {
+        var path = SnapshotStore.GetIconPath(_snapshot, _entry);
+        if (path.Length == 0)
+            return null;
+        try
+        {
+            return new Bitmap(path);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static IBrush AddedBrush => Brush("#57C99A", "#2E9E6B");
+    private static IBrush UpdatedBrush => Brush("#F0A44A", "#D97706");
+
+    private static readonly Dictionary<string, SolidColorBrush> Brushes = [];
+
+    private static IBrush Brush(string dark, string light)
+    {
+        var value = IsDark ? dark : light;
+        if (!Brushes.TryGetValue(value, out var brush))
+        {
+            brush = new SolidColorBrush(Color.Parse(value));
+            Brushes[value] = brush;
+        }
+        return brush;
+    }
+
+    private static bool IsDark => Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
 }
 
-/// <summary>Lists saved snapshots and compares any selected subset.</summary>
-public partial class SnapshotsViewModel : ObservableObject
+/// <summary>One difference row in the comparison view.</summary>
+public sealed class SnapshotCompareRowViewModel : IDisposable
 {
+    private readonly PackageSnapshot _iconSnapshot;
+    private readonly SnapshotEntry? _iconEntry;
+    private Bitmap? _icon;
+    private bool _iconLoaded;
+
+    public SnapshotCompareRowViewModel(
+        string statusKey, string statusText, IBrush statusBrush,
+        string name, string backendText, string? baseVersion, string? targetVersion,
+        string description, PackageSnapshot iconSnapshot, SnapshotEntry? iconEntry)
+    {
+        StatusKey = statusKey;
+        StatusText = statusText;
+        StatusBrush = statusBrush;
+        Name = name;
+        BackendText = backendText;
+        BaseVersionText = baseVersion is null
+            ? "—"
+            : baseVersion.Length > 0 ? baseVersion : Loc.T("Unknown version");
+        TargetVersionText = targetVersion is null
+            ? "—"
+            : targetVersion.Length > 0 ? targetVersion : Loc.T("Unknown version");
+        DescriptionText = description.Length > 0 ? description : Loc.T("No description");
+        _iconSnapshot = iconSnapshot;
+        _iconEntry = iconEntry;
+    }
+
+    public string StatusKey { get; }
+
+    public string StatusText { get; }
+
+    public IBrush StatusBrush { get; }
+
+    public string Name { get; }
+
+    public string BackendText { get; }
+
+    public string BaseVersionText { get; }
+
+    public string TargetVersionText { get; }
+
+    public string DescriptionText { get; }
+
+    public string Initial => Name.Length > 0 ? Name[..1].ToUpperInvariant() : "?";
+
+    public Bitmap? Icon
+    {
+        get
+        {
+            if (!_iconLoaded)
+            {
+                _iconLoaded = true;
+                _icon = LoadIcon();
+            }
+            return _icon;
+        }
+    }
+
+    public bool HasIcon => Icon is not null;
+
+    public bool ShowPlaceholder => Icon is null;
+
+    public void Dispose()
+    {
+        _icon?.Dispose();
+        _icon = null;
+    }
+
+    private Bitmap? LoadIcon()
+    {
+        if (_iconEntry is null)
+            return null;
+        var path = SnapshotStore.GetIconPath(_iconSnapshot, _iconEntry);
+        if (path.Length == 0)
+            return null;
+        try
+        {
+            return new Bitmap(path);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+}
+
+/// <summary>
+/// Lists saved snapshots, inspects one in detail and compares two of them.
+/// The newest snapshot is compared with the previous one by default.
+/// </summary>
+public sealed partial class SnapshotsViewModel : ObservableObject, IDisposable
+{
+    private const string StatusAll = "all";
+    private const string StatusChanged = "changed";
+    private const string StatusAdded = "added";
+    private const string StatusRemoved = "removed";
+    private const string StatusUpdated = "updated";
+    private const string StatusUnchanged = "unchanged";
+
     private readonly PackageManager _manager;
+    private bool _suppressCompareRebuild;
+    private int _addedCount;
+    private int _removedCount;
+    private int _updatedCount;
+    private int _unchangedCount;
 
     public SnapshotsViewModel(PackageManager manager)
     {
         _manager = manager;
 
-        BackendFilters.Add(new OptionItem { Value = "all", Label = Loc.T("All backends") });
+        DetailBackendFilters.Add(new OptionItem { Value = "all", Label = Loc.T("All backends") });
+        CompareBackendFilters.Add(new OptionItem { Value = "all", Label = Loc.T("All backends") });
         foreach (var backend in new[]
                  {
                      Backend.Pacman, Backend.Aur, Backend.Flatpak, Backend.Cargo,
-                     Backend.Mise, Backend.Rustup, Backend.Fvm,
+                     Backend.Mise, Backend.Rustup, Backend.Fvm, Backend.AppImage,
                  })
         {
-            BackendFilters.Add(new OptionItem
+            var option = new OptionItem
+            {
+                Value = backend.ToString(),
+                Label = BackendInfo.DisplayName(backend),
+            };
+            DetailBackendFilters.Add(option);
+            CompareBackendFilters.Add(new OptionItem
             {
                 Value = backend.ToString(),
                 Label = BackendInfo.DisplayName(backend),
             });
         }
 
-        ReasonFilters.Add(new OptionItem { Value = "all", Label = Loc.T("All reasons") });
-        ReasonFilters.Add(new OptionItem { Value = "explicit", Label = Loc.T("Explicit") });
-        ReasonFilters.Add(new OptionItem { Value = "dependency", Label = Loc.T("Dependency") });
-        ReasonFilters.Add(new OptionItem { Value = "orphan", Label = Loc.T("Orphan") });
+        DetailReasonFilters.Add(new OptionItem { Value = "all", Label = Loc.T("All reasons") });
+        DetailReasonFilters.Add(new OptionItem { Value = "explicit", Label = Loc.T("Explicit") });
+        DetailReasonFilters.Add(new OptionItem { Value = "dependency", Label = Loc.T("Dependency") });
+        DetailReasonFilters.Add(new OptionItem { Value = "orphan", Label = Loc.T("Orphan") });
 
-        _selectedBackendFilter = BackendFilters[0];
-        _selectedReasonFilter = ReasonFilters[0];
+        _selectedDetailBackendFilter = DetailBackendFilters[0];
+        _selectedCompareBackendFilter = CompareBackendFilters[0];
+        _selectedDetailReasonFilter = DetailReasonFilters[0];
+        _saveIcons = SnapshotStore.LoadSaveIcons();
 
-        foreach (var snapshot in SnapshotStore.Load().OrderByDescending(item => item.CreatedAt))
-            AddItem(snapshot);
-        Rebuild();
-        // Show the newest snapshot, and the one before it when available, so
-        // the window opens on something useful.
-        if (Items.Count >= 1)
-            Items[0].IsSelected = true;
-        if (Items.Count >= 2)
-            Items[1].IsSelected = true;
+        var snapshots = SnapshotStore.Load()
+            .OrderByDescending(snapshot => snapshot.CreatedAt)
+            .ToList();
+        foreach (var snapshot in snapshots)
+            Items.Add(new SnapshotListItemViewModel(snapshot));
+        // Do not prune when an existing snapshot file failed to parse, since
+        // that would discard icons for snapshots that are still on disk.
+        if (snapshots.Count > 0 || !File.Exists(SnapshotStore.FilePath))
+            SnapshotStore.PruneIcons(snapshots.Select(snapshot => snapshot.Id));
+
+        ShowEmptyList = Items.Count == 0;
+        // Opening the window on the newest snapshot and its predecessor makes
+        // the added / removed / updated view immediately useful.
+        IsCompareMode = Items.Count >= 2;
+        IsDetailMode = !IsCompareMode;
+        if (Items.Count > 0)
+            SelectedItem = Items[0];
     }
 
     public ObservableCollection<SnapshotListItemViewModel> Items { get; } = [];
 
-    public ObservableCollection<SnapshotColumnViewModel> Columns { get; } = [];
+    public ObservableCollection<SnapshotPackageViewModel> DetailRows { get; } = [];
 
-    public ObservableCollection<SnapshotRowViewModel> Rows { get; } = [];
+    public ObservableCollection<SnapshotCompareRowViewModel> CompareRows { get; } = [];
 
-    public ObservableCollection<OptionItem> BackendFilters { get; } = [];
+    public ObservableCollection<SnapshotListItemViewModel> CompareCandidates { get; } = [];
 
-    public ObservableCollection<OptionItem> ReasonFilters { get; } = [];
+    public ObservableCollection<OptionItem> DetailBackendFilters { get; } = [];
 
-    [ObservableProperty]
-    private OptionItem? _selectedBackendFilter;
+    public ObservableCollection<OptionItem> DetailReasonFilters { get; } = [];
 
-    [ObservableProperty]
-    private OptionItem? _selectedReasonFilter;
+    public ObservableCollection<OptionItem> CompareBackendFilters { get; } = [];
 
     [ObservableProperty]
-    private string _searchText = string.Empty;
+    private SnapshotListItemViewModel? _selectedItem;
+
+    [ObservableProperty]
+    private SnapshotListItemViewModel? _compareBase;
+
+    [ObservableProperty]
+    private SnapshotPackageViewModel? _selectedPackage;
+
+    [ObservableProperty]
+    private bool _isDetailMode;
+
+    [ObservableProperty]
+    private bool _isCompareMode;
 
     [ObservableProperty]
     private bool _isBusy;
 
     [ObservableProperty]
-    private string _summaryText = string.Empty;
-
-    [ObservableProperty]
-    private string _statsText = string.Empty;
-
-    [ObservableProperty]
-    private string _hintText = string.Empty;
-
-    [ObservableProperty]
-    private bool _showComparison;
+    private bool _saveIcons;
 
     [ObservableProperty]
     private bool _showEmptyList;
 
     [ObservableProperty]
-    private bool _canDelete;
+    private string _statusText = string.Empty;
 
     [ObservableProperty]
-    private bool _canRestore;
+    private string _detailSearchText = string.Empty;
+
+    [ObservableProperty]
+    private OptionItem? _selectedDetailBackendFilter;
+
+    [ObservableProperty]
+    private OptionItem? _selectedDetailReasonFilter;
+
+    [ObservableProperty]
+    private string _compareSearchText = string.Empty;
+
+    [ObservableProperty]
+    private OptionItem? _selectedCompareBackendFilter;
+
+    [ObservableProperty]
+    private string _statusFilter = StatusChanged;
+
+    [ObservableProperty]
+    private string _detailStats = string.Empty;
+
+    [ObservableProperty]
+    private string _detailBackendText = string.Empty;
+
+    [ObservableProperty]
+    private bool _detailHasRows;
+
+    [ObservableProperty]
+    private string _compareSummary = string.Empty;
+
+    [ObservableProperty]
+    private string _compareStats = string.Empty;
+
+    [ObservableProperty]
+    private string _compareDirection = string.Empty;
+
+    [ObservableProperty]
+    private bool _compareHasRows;
 
     public string Title => Loc.T("Package snapshots");
-    public string Subtitle => Loc.T("Compare package sets captured at different times");
+    public string Subtitle => Loc.T("Inspect a snapshot and compare it with an earlier one");
     public string CreateText => Loc.T("Create snapshot");
-    public string DeleteText => Loc.T("Delete selected");
+    public string DeleteText => Loc.T("Delete snapshot");
     public string ExportText => Loc.T("Export");
     public string ImportText => Loc.T("Import");
     public string RestoreText => Loc.T("Restore missing");
+    public string DetailText => Loc.T("Details");
+    public string CompareText => Loc.T("Compare");
+    public string CompareBaseLabel => Loc.T("Compare with");
+    public string SearchPackagesPlaceholder => Loc.T("Filter packages…");
+    public string SearchChangesPlaceholder => Loc.T("Filter changes…");
     public string PackageHeader => Loc.T("Package");
-    public string BackendHeader => Loc.T("Backend / origin");
-    public string ReasonHeader => Loc.T("Install reason");
-    public string SearchPlaceholder => Loc.T("Filter snapshots…");
-    public string LegendText => Loc.T("Green = added · orange = version changed · red = removed");
+    public string BackendHeader => Loc.T("Backend");
+    public string StatusHeader => Loc.T("Change");
+    public string BaseVersionHeader => Loc.T("Before");
+    public string TargetVersionHeader => Loc.T("After");
+    public string SaveIconsText => Loc.T("Save icons with the snapshot");
+    public string SaveIconsHint => Loc.T("Icons are stored locally and are not part of exported JSON.");
+    public string LegendText => Loc.T("Added = green · Updated = orange · Removed = red");
+    public string NoSnapshotsText => Loc.T("No snapshots yet. Create one to start viewing or comparing.");
+    public string SelectSnapshotText => Loc.T("Select a snapshot on the left to inspect it.");
+    public string DetailNoMatchesText => Loc.T("No packages match the current filters.");
+    public string CompareNoMatchesText => Loc.T("No changes match the current filters.");
+    public string SelectPackageText => Loc.T("Select a package to see its details.");
 
-    partial void OnSelectedBackendFilterChanged(OptionItem? value) => Rebuild();
+    public string AllStatusText => Loc.T("All %1", _addedCount + _removedCount + _updatedCount + _unchangedCount);
+    public string ChangedStatusText => Loc.T("Changes %1", _addedCount + _removedCount + _updatedCount);
+    public string AddedStatusText => Loc.T("Added %1", _addedCount);
+    public string RemovedStatusText => Loc.T("Removed %1", _removedCount);
+    public string UpdatedStatusText => Loc.T("Updated %1", _updatedCount);
+    public string UnchangedStatusText => Loc.T("Unchanged %1", _unchangedCount);
 
-    partial void OnSelectedReasonFilterChanged(OptionItem? value) => Rebuild();
+    public bool IsStatusAll => StatusFilter == StatusAll;
+    public bool IsStatusChanged => StatusFilter == StatusChanged;
+    public bool IsStatusAdded => StatusFilter == StatusAdded;
+    public bool IsStatusRemoved => StatusFilter == StatusRemoved;
+    public bool IsStatusUpdated => StatusFilter == StatusUpdated;
+    public bool IsStatusUnchanged => StatusFilter == StatusUnchanged;
 
-    partial void OnSearchTextChanged(string value) => Rebuild();
+    public bool HasSelection => SelectedItem is not null;
+    public bool HasItems => Items.Count > 0;
+    public bool CanDelete => SelectedItem is not null && !IsBusy;
+    public bool CanExport => SelectedItem is not null;
+    public bool CanRestore => SelectedItem is not null && !IsBusy;
+    public bool CanCompare => SelectedItem is not null && CompareCandidates.Count > 0;
+    public bool HasPackageSelection => SelectedPackage is not null;
+    public bool HasCompareBase => CompareBase is not null;
 
-    partial void OnIsBusyChanged(bool value)
-        => CanRestore = Items.Any(item => item.IsSelected) && !value;
+    public string SelectedTimeText => SelectedItem?.TimeText ?? string.Empty;
+    public string SelectedCountText => SelectedItem?.CountText ?? string.Empty;
+    public string SelectedBackendText => SelectedItem?.BackendText ?? string.Empty;
+    public string SelectedIconText => SelectedItem?.IconText ?? string.Empty;
+    public bool SelectedHasIcons => SelectedItem?.HasIcons == true;
 
-    private SnapshotListItemViewModel AddItem(PackageSnapshot snapshot)
+    partial void OnSelectedItemChanged(SnapshotListItemViewModel? value)
     {
-        var item = new SnapshotListItemViewModel(snapshot);
-        item.PropertyChanged += OnItemPropertyChanged;
-        Items.Add(item);
-        return item;
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(CanDelete));
+        OnPropertyChanged(nameof(CanExport));
+        OnPropertyChanged(nameof(CanRestore));
+        OnPropertyChanged(nameof(SelectedTimeText));
+        OnPropertyChanged(nameof(SelectedCountText));
+        OnPropertyChanged(nameof(SelectedBackendText));
+        OnPropertyChanged(nameof(SelectedIconText));
+        OnPropertyChanged(nameof(SelectedHasIcons));
+        RebuildCompareCandidates(value);
+        RebuildDetail();
+        RebuildCompare();
     }
 
-    private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    partial void OnCompareBaseChanged(SnapshotListItemViewModel? value)
     {
-        if (e.PropertyName == nameof(SnapshotListItemViewModel.IsSelected))
-            Rebuild();
+        OnPropertyChanged(nameof(HasCompareBase));
+        if (!_suppressCompareRebuild)
+            RebuildCompare();
+    }
+
+    partial void OnSelectedPackageChanged(SnapshotPackageViewModel? value)
+        => OnPropertyChanged(nameof(HasPackageSelection));
+
+    partial void OnDetailSearchTextChanged(string value) => RebuildDetail();
+
+    partial void OnSelectedDetailBackendFilterChanged(OptionItem? value) => RebuildDetail();
+
+    partial void OnSelectedDetailReasonFilterChanged(OptionItem? value) => RebuildDetail();
+
+    partial void OnCompareSearchTextChanged(string value) => RebuildCompare();
+
+    partial void OnSelectedCompareBackendFilterChanged(OptionItem? value) => RebuildCompare();
+
+    partial void OnStatusFilterChanged(string value)
+    {
+        NotifyStatusFilters();
+        RebuildCompare();
+    }
+
+    partial void OnIsBusyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanDelete));
+        OnPropertyChanged(nameof(CanRestore));
+    }
+
+    partial void OnSaveIconsChanged(bool value) => SnapshotStore.SaveSaveIcons(value);
+
+    [RelayCommand]
+    private void ShowDetail()
+    {
+        IsDetailMode = true;
+        IsCompareMode = false;
+        NotifyModes();
+    }
+
+    [RelayCommand]
+    private void ShowCompare()
+    {
+        if (!CanCompare)
+            return;
+        IsCompareMode = true;
+        IsDetailMode = false;
+        NotifyModes();
+        RebuildCompare();
+    }
+
+    [RelayCommand]
+    private void SetStatusFilter(string? value)
+    {
+        StatusFilter = value is StatusChanged or StatusAdded or StatusRemoved
+            or StatusUpdated or StatusUnchanged
+            ? value
+            : StatusAll;
+        NotifyStatusFilters();
+    }
+
+    private void NotifyModes()
+    {
+        OnPropertyChanged(nameof(IsDetailMode));
+        OnPropertyChanged(nameof(IsCompareMode));
+    }
+
+    private void NotifyStatusFilters()
+    {
+        OnPropertyChanged(nameof(IsStatusAll));
+        OnPropertyChanged(nameof(IsStatusChanged));
+        OnPropertyChanged(nameof(IsStatusAdded));
+        OnPropertyChanged(nameof(IsStatusRemoved));
+        OnPropertyChanged(nameof(IsStatusUpdated));
+        OnPropertyChanged(nameof(IsStatusUnchanged));
+        OnPropertyChanged(nameof(AllStatusText));
+        OnPropertyChanged(nameof(ChangedStatusText));
+        OnPropertyChanged(nameof(AddedStatusText));
+        OnPropertyChanged(nameof(RemovedStatusText));
+        OnPropertyChanged(nameof(UpdatedStatusText));
+        OnPropertyChanged(nameof(UnchangedStatusText));
     }
 
     [RelayCommand]
@@ -192,22 +589,40 @@ public partial class SnapshotsViewModel : ObservableObject
         if (IsBusy)
             return;
         IsBusy = true;
-        HintText = Loc.T("Capturing packages from every enabled backend…");
+        StatusText = SaveIcons
+            ? Loc.T("Capturing packages and icons…")
+            : Loc.T("Capturing packages from every enabled backend…");
         try
         {
-            var snapshot = await _manager.CaptureSnapshotAsync(CancellationToken.None);
-            var item = AddItem(snapshot);
-            Items.Move(Items.IndexOf(item), 0);
-            var hadSelection = Items.Any(other => other.IsSelected && other != item);
-            item.IsSelected = true;
-            if (!hadSelection && Items.Count > 1)
-                Items[1].IsSelected = true;
+            var snapshot = await _manager.CaptureSnapshotAsync(
+                CancellationToken.None, SaveIcons);
+            var item = new SnapshotListItemViewModel(snapshot);
+            Items.Insert(0, item);
+            ShowEmptyList = false;
             Persist();
-            Rebuild();
+
+            SelectedItem = item;
+            if (Items.Count > 1)
+            {
+                IsCompareMode = true;
+                IsDetailMode = false;
+                CompareBase = Items[1];
+                NotifyModes();
+                RebuildCompare();
+            }
+            else
+            {
+                IsDetailMode = true;
+                IsCompareMode = false;
+                NotifyModes();
+            }
+            StatusText = snapshot.IconsSaved
+                ? Loc.T("Snapshot created with %1 packages and icons", snapshot.Packages.Count)
+                : Loc.T("Snapshot created with %1 packages", snapshot.Packages.Count);
         }
         catch (Exception exception)
         {
-            HintText = exception.Message;
+            StatusText = exception.Message;
         }
         finally
         {
@@ -215,14 +630,15 @@ public partial class SnapshotsViewModel : ObservableObject
         }
     }
 
-    /// <summary>Writes the selected snapshots to a portable JSON file.</summary>
+    /// <summary>Writes the selected snapshot to a portable JSON file.</summary>
     public async Task ExportSelectedAsync(string path)
     {
-        var selected = Items.Where(item => item.IsSelected).Select(item => item.Snapshot).ToList();
-        if (selected.Count == 0)
+        var selected = SelectedItem;
+        if (selected is null)
             return;
-        await File.WriteAllTextAsync(path, SnapshotStore.Serialize(selected));
-        HintText = Loc.T("Exported %1 snapshots", selected.Count);
+        await File.WriteAllTextAsync(path,
+            SnapshotStore.Serialize([SnapshotStore.ForExport(selected.Snapshot)]));
+        StatusText = Loc.T("Snapshot exported");
     }
 
     /// <summary>Imports snapshots from a JSON file and keeps the current set intact.</summary>
@@ -231,30 +647,43 @@ public partial class SnapshotsViewModel : ObservableObject
         var imported = SnapshotStore.Deserialize(await File.ReadAllTextAsync(path));
         var existing = Items.Select(item => item.Snapshot).ToList();
         var added = 0;
+        SnapshotListItemViewModel? first = null;
         foreach (var snapshot in imported)
         {
             if (existing.Any(other => other.Id == snapshot.Id))
                 snapshot.Id = Guid.NewGuid().ToString("N");
-            var item = AddItem(snapshot);
-            item.IsSelected = true;
+            // Icons live next to the local snapshot store, so imported JSON
+            // never carries usable icon files.
+            snapshot.IconsSaved = false;
+            foreach (var entry in snapshot.Packages)
+                entry.IconFile = string.Empty;
+            var item = new SnapshotListItemViewModel(snapshot);
+            Items.Add(item);
+            first ??= item;
             ++added;
         }
+
+        ShowEmptyList = Items.Count == 0;
         Persist();
-        Rebuild();
-        HintText = Loc.T("Imported %1 snapshots", added);
+        SortItems();
+        if (first is not null)
+        {
+            SelectedItem = first;
+            IsDetailMode = true;
+            IsCompareMode = false;
+            NotifyModes();
+        }
+        StatusText = Loc.T("Imported %1 snapshots", added);
     }
 
     /// <summary>
-    /// Installs packages present in the newest selected snapshot but missing
-    /// now. Versions are not pinned; the backends install their current
-    /// candidate for each name.
+    /// Installs packages present in the selected snapshot but missing now.
+    /// Versions are not pinned; the backends install their current candidate
+    /// for each name.
     /// </summary>
     public async Task<int> RestoreMissingAsync()
     {
-        var snapshot = Items
-            .Where(item => item.IsSelected)
-            .OrderByDescending(item => item.Snapshot.CreatedAt)
-            .FirstOrDefault()?.Snapshot;
+        var snapshot = SelectedItem?.Snapshot;
         if (snapshot is null || IsBusy)
             return 0;
 
@@ -262,7 +691,7 @@ public partial class SnapshotsViewModel : ObservableObject
         var count = 0;
         try
         {
-            HintText = Loc.T("Loading the installed package set…");
+            StatusText = Loc.T("Loading the installed package set…");
             var installed = await _manager.LoadPackagesAsync(CancellationToken.None);
             var present = installed
                 .Where(package => package.Installed)
@@ -287,19 +716,20 @@ public partial class SnapshotsViewModel : ObservableObject
 
             if (missing.Count == 0)
             {
-                HintText = Loc.T("Everything in this snapshot is already installed.");
+                StatusText = Loc.T("Everything in this snapshot is already installed.");
                 return 0;
             }
 
             count = missing.Count;
-            HintText = Loc.T("Installing %1 missing packages…", count);
-            await _manager.RunOperationAsync(PackageOperation.Install, missing, CancellationToken.None);
-            HintText = Loc.T("Restore requested for %1 packages", count);
+            StatusText = Loc.T("Installing %1 missing packages…", count);
+            await _manager.RunOperationAsync(
+                PackageOperation.Install, missing, CancellationToken.None);
+            StatusText = Loc.T("Restore requested for %1 packages", count);
             return count;
         }
         catch (Exception exception)
         {
-            HintText = exception.Message;
+            StatusText = exception.Message;
             return 0;
         }
         finally
@@ -308,198 +738,276 @@ public partial class SnapshotsViewModel : ObservableObject
         }
     }
 
-    /// <summary>Removes every checked snapshot after the window confirms it.</summary>
+    /// <summary>Removes the selected snapshot after the window confirms it.</summary>
     public void DeleteSelected()
     {
-        var selected = Items.Where(item => item.IsSelected).ToList();
-        if (selected.Count == 0)
+        var item = SelectedItem;
+        if (item is null)
             return;
-        foreach (var item in selected)
-        {
-            item.PropertyChanged -= OnItemPropertyChanged;
-            Items.Remove(item);
-        }
-        Persist();
-        Rebuild();
-    }
-
-    private void Persist()
-        => SnapshotStore.Save(Items
-            .Select(item => item.Snapshot)
-            .OrderByDescending(snapshot => snapshot.CreatedAt));
-
-    private void Rebuild()
-    {
-        var selected = Items
-            .Where(item => item.IsSelected)
-            .Select(item => item.Snapshot)
-            .OrderBy(snapshot => snapshot.CreatedAt)
-            .ToList();
-
+        var index = Items.IndexOf(item);
+        Items.Remove(item);
+        SnapshotStore.DeleteIcons(item.Snapshot.Id);
         ShowEmptyList = Items.Count == 0;
-        CanDelete = selected.Count > 0;
-        CanRestore = selected.Count > 0 && !IsBusy;
-        ShowComparison = selected.Count >= 1;
+        Persist();
+        SnapshotStore.PruneIcons(Items.Select(other => other.Snapshot.Id));
 
-        Columns.Clear();
-        Rows.Clear();
-        SummaryText = string.Empty;
-        StatsText = string.Empty;
-
-        if (!ShowComparison)
+        if (Items.Count == 0)
         {
-            HintText = Items.Count == 0
-                ? Loc.T("No snapshots yet. Create one to start viewing or comparing.")
-                : Loc.T("Select one or more snapshots to view or compare.");
-            return;
-        }
-
-        HintText = string.Empty;
-        foreach (var snapshot in selected)
-        {
-            Columns.Add(new SnapshotColumnViewModel
-            {
-                Label = snapshot.CreatedAt.LocalDateTime.ToString("MM-dd HH:mm:ss"),
-            });
-        }
-
-        var maps = selected.Select(MapOf).ToList();
-        var keys = maps
-            .SelectMany(map => map.Keys)
-            .Distinct()
-            .ToList();
-
-        var latest = selected[^1];
-        var explicitCount = latest.Packages.Count(entry => entry.Explicit == true);
-        StatsText = Loc.T("%1 explicit · %2 dependency · %3 orphans",
-            explicitCount,
-            latest.Packages.Count(entry => entry.Explicit == false),
-            latest.Packages.Count(entry => entry.Orphan));
-
-        if (selected.Count == 1)
-        {
-            SummaryText = Loc.T("%1 snapshots · %2 packages",
-                selected.Count, latest.Packages.Count);
+            SelectedItem = null;
+            IsCompareMode = false;
+            IsDetailMode = true;
+            NotifyModes();
         }
         else
         {
-            var first = maps[0];
-            var last = maps[^1];
-            int added = 0, removed = 0, changed = 0;
-            foreach (var key in keys)
+            SelectedItem = Items[Math.Min(index, Items.Count - 1)];
+            if (Items.Count < 2)
             {
-                var inFirst = first.ContainsKey(key);
-                var inLast = last.ContainsKey(key);
-                if (!inFirst && inLast)
-                    ++added;
-                else if (inFirst && !inLast)
-                    ++removed;
-                else if (inFirst && inLast && first[key].Version != last[key].Version)
-                    ++changed;
+                IsCompareMode = false;
+                IsDetailMode = true;
+                NotifyModes();
+            }
+        }
+        StatusText = Loc.T("Snapshot deleted");
+    }
+
+    private void RebuildCompareCandidates(SnapshotListItemViewModel? target)
+    {
+        _suppressCompareRebuild = true;
+        try
+        {
+            CompareCandidates.Clear();
+            if (target is null)
+            {
+                CompareBase = null;
+                return;
             }
 
-            SummaryText = Loc.T("%1 snapshots · %2 added · %3 removed · %4 changed",
-                selected.Count, added, removed, changed);
+            // Only older snapshots are offered, so "Before" and "After"
+            // always follow the timeline. The list itself is newest-first, so
+            // the entries after the target are the earlier snapshots.
+            var index = Items.IndexOf(target);
+            for (var i = Math.Max(index + 1, 0); i < Items.Count; ++i)
+                CompareCandidates.Add(Items[i]);
+
+            if (CompareCandidates.Count == 0)
+            {
+                CompareBase = null;
+                if (IsCompareMode)
+                {
+                    IsCompareMode = false;
+                    IsDetailMode = true;
+                    NotifyModes();
+                }
+                return;
+            }
+
+            CompareBase = CompareBase is not null && CompareCandidates.Contains(CompareBase)
+                ? CompareBase
+                : CompareCandidates[0];
+        }
+        finally
+        {
+            _suppressCompareRebuild = false;
+            OnPropertyChanged(nameof(CanCompare));
+            OnPropertyChanged(nameof(HasCompareBase));
+        }
+    }
+
+    private void RebuildDetail()
+    {
+        var previousName = SelectedPackage?.Name;
+        SelectedPackage = null;
+        foreach (var row in DetailRows)
+            row.Dispose();
+        DetailRows.Clear();
+
+        var snapshot = SelectedItem?.Snapshot;
+        if (snapshot is null)
+        {
+            DetailStats = string.Empty;
+            DetailBackendText = string.Empty;
+            DetailHasRows = false;
+            return;
         }
 
-        var backendFilter = SelectedBackendFilter?.Value ?? "all";
-        var reasonFilter = SelectedReasonFilter?.Value ?? "all";
-        var search = SearchText.Trim();
-
-        var rows = new List<(SnapshotRowViewModel Row, bool Changed)>(keys.Count);
-        foreach (var key in keys)
+        var backendFilter = SelectedDetailBackendFilter?.Value ?? "all";
+        var reasonFilter = SelectedDetailReasonFilter?.Value ?? "all";
+        var search = DetailSearchText.Trim();
+        var rows = new List<SnapshotPackageViewModel>(snapshot.Packages.Count);
+        var visibleIconCount = 0;
+        foreach (var entry in snapshot.Packages)
         {
-            SnapshotEntry? representative = null;
-            for (var i = maps.Count - 1; i >= 0 && representative is null; --i)
-                maps[i].TryGetValue(key, out representative);
-
-            if (representative is null)
-                continue;
-            if (backendFilter != "all" && representative.Backend.ToString() != backendFilter)
+            if (backendFilter != "all" && entry.Backend.ToString() != backendFilter)
                 continue;
             if (reasonFilter switch
                 {
-                    "explicit" => representative.Explicit != true,
-                    "dependency" => representative.Explicit != false,
-                    "orphan" => !representative.Orphan,
+                    "explicit" => entry.Explicit != true,
+                    "dependency" => entry.Explicit != false,
+                    "orphan" => !entry.Orphan,
                     _ => false,
                 })
             {
                 continue;
             }
             if (search.Length > 0
-                && !representative.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
+                && !entry.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+                && !entry.Description.Contains(search, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
+            rows.Add(new SnapshotPackageViewModel(snapshot, entry));
+            if (entry.IconFile.Length > 0)
+                ++visibleIconCount;
+        }
 
-            var versions = maps
-                .Select(map => map.TryGetValue(key, out var entry) ? entry.Version : null)
-                .ToList();
-            var isChanged = versions.Distinct().Count() > 1;
+        rows.Sort((left, right) =>
+        {
+            var backend = string.Compare(left.BackendText, right.BackendText,
+                StringComparison.CurrentCultureIgnoreCase);
+            return backend != 0
+                ? backend
+                : string.Compare(left.Name, right.Name, StringComparison.OrdinalIgnoreCase);
+        });
+        foreach (var row in rows)
+            DetailRows.Add(row);
 
-            var cells = new List<SnapshotCellViewModel>(versions.Count);
-            for (var i = 0; i < versions.Count; ++i)
+        DetailStats = Loc.T("%1 packages · %2 with icons", rows.Count, visibleIconCount);
+        DetailBackendText = string.Join(" · ", snapshot.Packages
+            .GroupBy(entry => entry.Backend)
+            .OrderBy(group => group.Key)
+            .Select(group => $"{BackendInfo.DisplayName(group.Key)} {group.Count()}"));
+        DetailHasRows = rows.Count > 0;
+        SelectedPackage = rows.FirstOrDefault(row => row.Name == previousName)
+            ?? rows.FirstOrDefault();
+    }
+
+    private void RebuildCompare()
+    {
+        _addedCount = 0;
+        _removedCount = 0;
+        _updatedCount = 0;
+        _unchangedCount = 0;
+        foreach (var row in CompareRows)
+            row.Dispose();
+        CompareRows.Clear();
+
+        var targetItem = SelectedItem;
+        var baseItem = CompareBase;
+        if (targetItem is null || baseItem is null)
+        {
+            CompareSummary = string.Empty;
+            CompareStats = string.Empty;
+            CompareDirection = string.Empty;
+            CompareHasRows = false;
+            NotifyStatusFilters();
+            return;
+        }
+
+        var baseMap = MapOf(baseItem.Snapshot);
+        var targetMap = MapOf(targetItem.Snapshot);
+        var keys = baseMap.Keys.Concat(targetMap.Keys).Distinct().ToList();
+        var backendFilter = SelectedCompareBackendFilter?.Value ?? "all";
+        var search = CompareSearchText.Trim();
+        var rows = new List<SnapshotCompareRowViewModel>();
+
+        foreach (var key in keys)
+        {
+            baseMap.TryGetValue(key, out var baseEntry);
+            targetMap.TryGetValue(key, out var targetEntry);
+            var representative = targetEntry ?? baseEntry;
+            if (representative is null)
+                continue;
+
+            string statusKey;
+            string statusText;
+            IBrush statusBrush;
+            if (baseEntry is null)
             {
-                var present = versions[i] is not null;
-                var previousPresent = i > 0 && versions[i - 1] is not null;
-                if (!present)
-                {
-                    cells.Add(new SnapshotCellViewModel
-                    {
-                        Text = "—",
-                        Foreground = previousPresent ? RemovedBrush : AbsentBrush,
-                    });
-                    continue;
-                }
+                ++_addedCount;
+                statusKey = StatusAdded;
+                statusText = Loc.T("Added");
+                statusBrush = AddedBrush;
+            }
+            else if (targetEntry is null)
+            {
+                ++_removedCount;
+                statusKey = StatusRemoved;
+                statusText = Loc.T("Removed");
+                statusBrush = RemovedBrush;
+            }
+            else if (!string.Equals(
+                         baseEntry.Version, targetEntry.Version, StringComparison.Ordinal))
+            {
+                ++_updatedCount;
+                statusKey = StatusUpdated;
+                statusText = Loc.T("Updated");
+                statusBrush = UpdatedBrush;
+            }
+            else
+            {
+                ++_unchangedCount;
+                statusKey = StatusUnchanged;
+                statusText = Loc.T("Unchanged");
+                statusBrush = AbsentBrush;
+            }
 
-                var cellChanged = i > 0 && previousPresent && versions[i] != versions[i - 1];
-                cells.Add(new SnapshotCellViewModel
-                {
-                    Text = versions[i]!,
-                    Foreground = i > 0 && !previousPresent
-                        ? AddedBrush
-                        : cellChanged ? ChangedBrush : NormalBrush,
-                    FontWeight = cellChanged
-                        ? FontWeight.SemiBold
-                        : FontWeight.Normal,
-                });
+            if (StatusFilter == StatusChanged)
+            {
+                if (statusKey == StatusUnchanged)
+                    continue;
+            }
+            else if (StatusFilter != StatusAll && StatusFilter != statusKey)
+            {
+                continue;
+            }
+            if (backendFilter != "all" && representative.Backend.ToString() != backendFilter)
+                continue;
+            if (search.Length > 0
+                && !representative.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+                && !representative.Description.Contains(search, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
             }
 
             var backendText = BackendInfo.DisplayName(representative.Backend);
             if (representative.Origin.Length > 0)
                 backendText += " · " + representative.Origin;
-
-            rows.Add((new SnapshotRowViewModel
-            {
-                Name = representative.Name,
-                BackendText = backendText,
-                ReasonText = representative.Explicit switch
-                {
-                    true => Loc.T("Explicit"),
-                    false => Loc.T("Dependency"),
-                    null => string.Empty,
-                },
-                ReasonForeground = representative.Explicit switch
-                {
-                    true => AddedBrush,
-                    false => ChangedBrush,
-                    null => null,
-                },
-                ShowReason = representative.Explicit.HasValue,
-                ShowOrphan = representative.Orphan,
-                Cells = cells,
-                NameForeground = isChanged ? ChangedBrush : NormalBrush,
-            }, isChanged));
+            var description = targetEntry?.Description ?? baseEntry?.Description ?? string.Empty;
+            var iconSnapshot = targetEntry is not null
+                ? targetItem.Snapshot
+                : baseItem.Snapshot;
+            rows.Add(new SnapshotCompareRowViewModel(
+                statusKey, statusText, statusBrush,
+                representative.Name, backendText,
+                baseEntry?.Version,
+                targetEntry?.Version,
+                description, iconSnapshot, targetEntry ?? baseEntry));
         }
 
-        foreach (var (row, _) in rows
-            .OrderByDescending(item => item.Changed)
-            .ThenBy(item => item.Row.Name, StringComparer.OrdinalIgnoreCase))
+        foreach (var row in rows
+            .OrderBy(item => StatusOrder(item.StatusKey))
+            .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase))
         {
-            Rows.Add(row);
+            CompareRows.Add(row);
         }
+
+        CompareSummary = Loc.T("%1 added · %2 removed · %3 updated",
+            _addedCount, _removedCount, _updatedCount);
+        CompareStats = Loc.T("Before: %1 packages · After: %2 packages",
+            baseItem.Snapshot.Packages.Count, targetItem.Snapshot.Packages.Count);
+        CompareDirection = baseItem.TimeText + "  →  " + targetItem.TimeText;
+        CompareHasRows = rows.Count > 0;
+        NotifyStatusFilters();
     }
+
+    private static int StatusOrder(string status) => status switch
+    {
+        StatusAdded => 0,
+        StatusRemoved => 1,
+        StatusUpdated => 2,
+        _ => 3,
+    };
 
     private static Dictionary<(Backend, string), SnapshotEntry> MapOf(PackageSnapshot snapshot)
     {
@@ -509,13 +1017,35 @@ public partial class SnapshotsViewModel : ObservableObject
         return map;
     }
 
+    private void SortItems()
+    {
+        var ordered = Items.OrderByDescending(item => item.Snapshot.CreatedAt).ToList();
+        Items.Clear();
+        foreach (var item in ordered)
+            Items.Add(item);
+    }
+
+    private void Persist()
+        => SnapshotStore.Save(Items
+            .Select(item => item.Snapshot)
+            .OrderByDescending(snapshot => snapshot.CreatedAt));
+
+    public void Dispose()
+    {
+        foreach (var row in DetailRows)
+            row.Dispose();
+        foreach (var row in CompareRows)
+            row.Dispose();
+        DetailRows.Clear();
+        CompareRows.Clear();
+    }
+
     private static bool IsDark => Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
 
-    private static IBrush NormalBrush => Brush("#E7E9EC", "#1F2328");
     private static IBrush AbsentBrush => Brush("#6B7280", "#8A9099");
     private static IBrush AddedBrush => Brush("#57C99A", "#2E9E6B");
     private static IBrush RemovedBrush => Brush("#FF6B6B", "#C63B3B");
-    private static IBrush ChangedBrush => Brush("#F0A44A", "#D97706");
+    private static IBrush UpdatedBrush => Brush("#F0A44A", "#D97706");
 
     private static readonly Dictionary<string, SolidColorBrush> Brushes = [];
 

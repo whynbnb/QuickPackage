@@ -48,6 +48,9 @@ public sealed class ProxySettings
         EnabledBackends.Clear();
         foreach (var backend in Enum.GetValues<Backend>())
         {
+            // AppImages only appear in snapshots; they have no proxy setting.
+            if (backend == Backend.AppImage)
+                continue;
             if (config.GetBool("Proxy", "Enable" + backend, true))
                 EnabledBackends.Add(backend);
         }
@@ -59,7 +62,11 @@ public sealed class ProxySettings
         config.Set("Proxy", "Host", Host);
         config.Set("Proxy", "Port", Port);
         foreach (var backend in Enum.GetValues<Backend>())
+        {
+            if (backend == Backend.AppImage)
+                continue;
             config.Set("Proxy", "Enable" + backend, IsEnabledFor(backend));
+        }
         config.Save();
     }
 

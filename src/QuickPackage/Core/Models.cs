@@ -10,6 +10,11 @@ public enum Backend
     Rustup = 4,
     Fvm = 5,
     Aur = 6,
+    /// <summary>
+    /// Managed AppImages appear in snapshots as metadata only. They are not a
+    /// package-manager backend and never take part in package operations.
+    /// </summary>
+    AppImage = 7,
 }
 
 public enum PackageStatus
@@ -97,6 +102,7 @@ public static class BackendInfo
         Backend.Mise => "Mise",
         Backend.Rustup => "Rustup",
         Backend.Fvm => "FVM",
+        Backend.AppImage => "AppImage",
         _ => string.Empty,
     };
 
