@@ -1551,6 +1551,14 @@ public partial class MainWindowViewModel : ObservableObject
         {
             // A newer query replaced this one.
         }
+        finally
+        {
+            // RunRemoteSearchAsync disposes the source when it is started; a
+            // debounce that was cancelled before that still owns it.
+            if (ReferenceEquals(_remoteSearchCts, cts))
+                _remoteSearchCts = null;
+            cts.Dispose();
+        }
     }
 
     private async Task RunRemoteSearchAsync(
