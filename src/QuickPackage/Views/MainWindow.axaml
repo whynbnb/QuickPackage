@@ -512,6 +512,11 @@
                         CommandParameter="{Binding SelectedPackage}"
                         IsVisible="{Binding CanUninstallSelectedPackage}"
                         IsEnabled="{Binding CanUninstallSelectedPackage}"/>
+                <Button Classes="detail" Content="{Binding L.FlatpakPermissions}"
+                        Command="{Binding ShowFlatpakPermissionsCommand}"
+                        CommandParameter="{Binding SelectedPackage}"
+                        IsVisible="{Binding CanShowFlatpakPermissions}"
+                        IsEnabled="{Binding CanShowFlatpakPermissions}"/>
                 <!-- Promotion to explicit is rare, so it lives in a small menu. -->
                 <Button Classes="detail" Content="{Binding L.More}"
                         IsVisible="{Binding CanMoreActions}">
@@ -519,7 +524,12 @@
                     <MenuFlyout>
                       <MenuItem Header="{Binding L.Files}"
                                 Command="{Binding ShowPackageFilesCommand}"
-                                CommandParameter="{Binding SelectedPackage}"/>
+                                CommandParameter="{Binding SelectedPackage}"
+                                IsVisible="{Binding CanShowPackageFiles}"/>
+                      <MenuItem Header="{Binding L.FlatpakPermissions}"
+                                Command="{Binding ShowFlatpakPermissionsCommand}"
+                                CommandParameter="{Binding SelectedPackage}"
+                                IsVisible="{Binding CanShowFlatpakPermissions}"/>
                       <MenuItem Header="{Binding IgnoreMenuText}"
                                 Command="{Binding ToggleIgnoreCommand}"
                                 CommandParameter="{Binding SelectedPackage}"/>

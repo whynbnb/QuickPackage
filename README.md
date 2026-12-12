@@ -60,6 +60,14 @@ C# 14 and Avalonia.
   system/user installation, runtime and SDK, license, commit date, and the
   sandbox permissions (shared resources, sockets, devices and filesystem
   access) reported by `flatpak info`
+- **Flatpak permission management** for installed applications: a dedicated
+  window edits the user override layer for shared resources, sockets,
+  devices, features, filesystem access, persistent paths, environment
+  variables, session/system D-Bus names and USB device rules. It shows
+  whether each value comes from the app, a system or global override, or the
+  user, and can reset everything back to the application defaults. Dynamic
+  portal permissions (background, notifications, microphone, speakers,
+  camera) are edited through the Flatpak permission store
 - A **resizable master/detail split** that starts at a 2:1 ratio and keeps
   the dragged position between launches, alongside the remembered activity
   log height
@@ -220,6 +228,14 @@ AppImage icons live in
 JSON exports. Snapshots only store AppImage metadata; the AppImage files
 remain in the AppImage store and are never copied into a snapshot, so
 restore-missing installs package-manager packages only.
+
+Flatpak permission edits are written to the standard user override file
+(`$FLATPAK_USER_DIR/overrides/<app-id>`, usually
+`$XDG_DATA_HOME/flatpak/overrides/<app-id>`) while preserving unknown groups
+and keys. System-wide overrides are read through `flatpak override --system
+--show`, and global user overrides are read from the adjacent `global` file.
+Dynamic portal permissions use the Flatpak permission store through
+`flatpak permission-set` / `flatpak permission-remove`.
 
 The software history centre persists remembered package information in
 `$XDG_DATA_HOME/quickpackage/package-catalog.json`. Repository rows that have

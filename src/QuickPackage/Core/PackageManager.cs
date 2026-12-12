@@ -884,9 +884,16 @@ public sealed partial class PackageManager
     {
         if (package.Backend != Backend.Flatpak)
             return null;
-        var details = package.Flatpak ?? new FlatpakDetails();
-        if (details.Loaded)
-            return details;
+        var existing = package.Flatpak;
+        if (existing?.Loaded == true)
+            return existing;
+        var details = new FlatpakDetails
+        {
+            Branch = existing?.Branch ?? string.Empty,
+            Runtime = existing?.Runtime ?? string.Empty,
+            Installation = existing?.Installation ?? string.Empty,
+        };
+        package.Flatpak = details;
 
         var environment = EnvironmentWith(
             Backend.Flatpak, ("LANG", "C"), ("LC_ALL", "C"));
@@ -988,6 +995,13 @@ public sealed partial class PackageManager
                         details.SessionBus = details.SessionBus.Length == 0
                             ? entry
                             : details.SessionBus + ", " + entry;
+                    }
+                    else if (section == "System Bus Policy")
+                    {
+                        var entry = key + "=" + value;
+                        details.SystemBus = details.SystemBus.Length == 0
+                            ? entry
+                            : details.SystemBus + ", " + entry;
                     }
                     break;
             }

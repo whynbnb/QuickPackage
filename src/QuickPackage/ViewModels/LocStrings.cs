@@ -61,6 +61,7 @@ public sealed class LocStrings : ObservableObject
     public string MakeExplicit => Loc.T("Make Explicit");
     public string More => Loc.T("More");
     public string Files => Loc.T("Files");
+    public string FlatpakPermissions => Loc.T("Permissions…");
     public string DownloadOnly => Loc.T("Download only");
     public string Reinstall => Loc.T("Reinstall");
     public string Downgrade => Loc.T("Downgrade…");

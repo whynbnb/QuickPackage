@@ -16,6 +16,8 @@ public interface IDialogService
 
     Task ShowAppImagesAsync(AppImagesViewModel viewModel);
 
+    Task ShowFlatpakPermissionsAsync(FlatpakPermissionsViewModel viewModel);
+
     Task ShowCacheCleanupAsync(CacheViewModel viewModel);
 
     Task ShowDiagnosticsAsync(DiagnosticsViewModel viewModel);

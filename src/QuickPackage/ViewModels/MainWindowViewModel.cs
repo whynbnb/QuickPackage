@@ -303,6 +303,9 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _canShowPackageFiles;
 
     [ObservableProperty]
+    private bool _canShowFlatpakPermissions;
+
+    [ObservableProperty]
     private bool _canToggleIgnore;
 
     [ObservableProperty]
@@ -322,12 +325,16 @@ public partial class MainWindowViewModel : ObservableObject
 
     public bool CanMoreActions =>
         CanMakeExplicit || CanShowPackageFiles || CanToggleIgnore
-        || CanDownload || CanReinstall || CanDowngrade || CanShowDependencyTree;
+        || CanDownload || CanReinstall || CanDowngrade || CanShowDependencyTree
+        || CanShowFlatpakPermissions;
 
     partial void OnCanMakeExplicitChanged(bool value)
         => OnPropertyChanged(nameof(CanMoreActions));
 
     partial void OnCanShowPackageFilesChanged(bool value)
+        => OnPropertyChanged(nameof(CanMoreActions));
+
+    partial void OnCanShowFlatpakPermissionsChanged(bool value)
         => OnPropertyChanged(nameof(CanMoreActions));
 
     partial void OnCanToggleIgnoreChanged(bool value)
@@ -2567,6 +2574,30 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task ShowFlatpakPermissionsAsync(PackageItemViewModel? item)
+    {
+        if (item?.Model is not { Backend: Backend.Flatpak, Installed: true } model)
+            return;
+        if (IsBusy)
+            return;
+
+        var viewModel = new FlatpakPermissionsViewModel(
+            new FlatpakPermissionManager(), model);
+        await viewModel.LoadAsync();
+        await _dialogs.ShowFlatpakPermissionsAsync(viewModel);
+
+        if (viewModel.Applied && model.Flatpak is not null)
+        {
+            var key = model.EffectiveId + "\n" + model.Flatpak.Installation;
+            _flatpakDetailsCache.Remove(key);
+            model.Flatpak.Loaded = false;
+            await LoadFlatpakDetailsAsync(model);
+            if (SelectedPackage?.Model == model)
+                RebuildDetail(SelectedPackage);
+        }
+    }
+
+    [RelayCommand]
     private async Task ShowPackageFilesAsync(PackageItemViewModel? item)
     {
         if (item is null || IsBusy)
@@ -3119,6 +3150,7 @@ public partial class MainWindowViewModel : ObservableObject
             IsInstalledSelectedPackage = false;
             CanMakeExplicit = false;
             CanShowPackageFiles = false;
+            CanShowFlatpakPermissions = false;
             CanToggleIgnore = false;
             CanDownload = false;
             CanReinstall = false;
@@ -3196,6 +3228,7 @@ public partial class MainWindowViewModel : ObservableObject
             Add(Loc.T("Features:"), permissions.Features);
             Add(Loc.T("Persistent:"), permissions.Persistent);
             Add(Loc.T("Session bus:"), permissions.SessionBus);
+            Add(Loc.T("System bus:"), permissions.SystemBus);
         }
         UpdateDependencies(model);
 
@@ -3214,6 +3247,8 @@ public partial class MainWindowViewModel : ObservableObject
             && !model.Explicit;
         CanShowPackageFiles = model.Installed
             && model.Backend is Backend.Pacman or Backend.Aur;
+        CanShowFlatpakPermissions = model.Installed
+            && model.Backend == Backend.Flatpak;
         CanToggleIgnore = model.Installed;
         CanDownload = model.Backend is Backend.Pacman or Backend.Aur;
         CanReinstall = model.Installed;

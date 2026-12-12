@@ -1,0 +1,303 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:QuickPackage.ViewModels"
+        x:Class="QuickPackage.Views.FlatpakPermissionsWindow"
+        x:DataType="vm:FlatpakPermissionsViewModel"
+        Width="1000" Height="820"
+        MinWidth="820" MinHeight="600"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+  <Window.Resources>
+    <DataTemplate x:Key="ToggleTemplate" x:DataType="vm:FlatpakPermissionToggleViewModel">
+      <Border Width="420" Padding="0,3">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <CheckBox Content="{Binding Label}"
+                    IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                    VerticalAlignment="Center"/>
+          <Border IsVisible="{Binding IsOverridden}"
+                  BorderThickness="1" CornerRadius="8" Padding="6,0"
+                  VerticalAlignment="Center"
+                  BorderBrush="{DynamicResource CardBorderBrush}">
+            <TextBlock Text="{Binding SourceText}" FontSize="10" Opacity="0.75"/>
+          </Border>
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </Window.Resources>
+
+  <Grid RowDefinitions="Auto,*,Auto" Margin="20" RowSpacing="12">
+
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel Spacing="2">
+        <TextBlock Text="{Binding Title}" Classes="h1"/>
+        <TextBlock Text="{Binding Subtitle}" Classes="subtle" FontSize="12"
+                   TextWrapping="Wrap"/>
+        <TextBlock Text="{Binding AppId}" Classes="mono" FontSize="11" Opacity="0.7"/>
+        <TextBlock Text="{Binding InstallationText}" IsVisible="{Binding HasInstallationText}"
+                   Classes="subtle" FontSize="11"/>
+        <TextBlock Text="{Binding RestartHint}" Classes="subtle" FontSize="11"
+                   TextWrapping="Wrap"/>
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                  VerticalAlignment="Center">
+        <Button Content="{Binding ResetText}" Click="OnReset"
+                IsEnabled="{Binding CanReset}"/>
+        <Button Content="{Binding CloseText}" Click="OnClose"
+                IsEnabled="{Binding !IsBusy}"/>
+      </StackPanel>
+    </Grid>
+
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="12">
+
+        <Border Classes="pane" Padding="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding SharedTitle}" FontWeight="SemiBold"/>
+            <ItemsControl ItemsSource="{Binding SharedPermissions}"
+                          ItemTemplate="{StaticResource ToggleTemplate}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal"/>
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="pane" Padding="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding SocketsTitle}" FontWeight="SemiBold"/>
+            <ItemsControl ItemsSource="{Binding SocketPermissions}"
+                          ItemTemplate="{StaticResource ToggleTemplate}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal"/>
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="pane" Padding="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding DevicesTitle}" FontWeight="SemiBold"/>
+            <ItemsControl ItemsSource="{Binding DevicePermissions}"
+                          ItemTemplate="{StaticResource ToggleTemplate}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal"/>
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="pane" Padding="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding FeaturesTitle}" FontWeight="SemiBold"/>
+            <ItemsControl ItemsSource="{Binding FeaturePermissions}"
+                          ItemTemplate="{StaticResource ToggleTemplate}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal"/>
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="pane" Padding="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding FilesystemsTitle}" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding FilesystemsHint}" Classes="subtle" FontSize="11"
+                       TextWrapping="Wrap"/>
+            <TextBox Text="{Binding FilesystemsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     AcceptsReturn="True" TextWrapping="NoWrap" Height="110"
+                     FontFamily="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace"
+                     FontSize="12"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="pane" Padding="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding PersistentTitle}" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding PersistentInheritedLabel}"
+                       Classes="subtle" FontSize="11"
+                       IsVisible="{Binding HasPersistentInherited}"/>
+            <TextBox Text="{Binding PersistentInheritedText}" IsReadOnly="True"
+                     IsVisible="{Binding HasPersistentInherited}"
+                     AcceptsReturn="True" TextWrapping="NoWrap" Height="72"
+                     FontFamily="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace"
+                     FontSize="12" Opacity="0.75"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+            <TextBlock Text="{Binding PersistentHint}" Classes="subtle" FontSize="11"
+                       TextWrapping="Wrap"/>
+            <TextBox Text="{Binding PersistentText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     AcceptsReturn="True" TextWrapping="NoWrap" Height="72"
+                     FontFamily="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace"
+                     FontSize="12"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="pane" Padding="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding EnvironmentTitle}" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding EnvironmentHint}" Classes="subtle" FontSize="11"
+                       TextWrapping="Wrap"/>
+            <TextBox Text="{Binding EnvironmentText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     AcceptsReturn="True" TextWrapping="NoWrap" Height="110"
+                     FontFamily="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace"
+                     FontSize="12"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="pane" Padding="14">
+          <StackPanel Spacing="8">
+            <TextBlock Text="{Binding SessionBusTitle}" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding BusHint}" Classes="subtle" FontSize="11"
+                       TextWrapping="Wrap"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding TalkLabel}" FontSize="12"/>
+                <TextBox Text="{Binding SessionTalkText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         AcceptsReturn="True" TextWrapping="NoWrap" Height="110"
+                         FontFamily="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace"
+                         FontSize="12"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock Text="{Binding OwnLabel}" FontSize="12"/>
+                <TextBox Text="{Binding SessionOwnText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         AcceptsReturn="True" TextWrapping="NoWrap" Height="110"
+                         FontFamily="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace"
+                         FontSize="12"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="pane" Padding="14">
+          <StackPanel Spacing="8">
+            <TextBlock Text="{Binding SystemBusTitle}" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding BusHint}" Classes="subtle" FontSize="11"
+                       TextWrapping="Wrap"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding TalkLabel}" FontSize="12"/>
+                <TextBox Text="{Binding SystemTalkText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         AcceptsReturn="True" TextWrapping="NoWrap" Height="110"
+                         FontFamily="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace"
+                         FontSize="12"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock Text="{Binding OwnLabel}" FontSize="12"/>
+                <TextBox Text="{Binding SystemOwnText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         AcceptsReturn="True" TextWrapping="NoWrap" Height="110"
+                         FontFamily="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace"
+                         FontSize="12"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="pane" Padding="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding UsbTitle}" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding UsbHint}" Classes="subtle" FontSize="11"
+                       TextWrapping="Wrap"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding UsbAllowedLabel}" FontSize="12"/>
+                <TextBlock Text="{Binding UsbInheritedLabel}" Classes="subtle" FontSize="11"
+                           IsVisible="{Binding HasUsbAllowedInherited}"/>
+                <TextBox Text="{Binding UsbAllowedInheritedText}" IsReadOnly="True"
+                         IsVisible="{Binding HasUsbAllowedInherited}"
+                         AcceptsReturn="True" TextWrapping="NoWrap" Height="56"
+                         FontFamily="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace"
+                         FontSize="12" Opacity="0.75"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+                <TextBox Text="{Binding UsbAllowedText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         AcceptsReturn="True" TextWrapping="NoWrap" Height="72"
+                         FontFamily="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace"
+                         FontSize="12"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock Text="{Binding UsbBlockedLabel}" FontSize="12"/>
+                <TextBlock Text="{Binding UsbInheritedLabel}" Classes="subtle" FontSize="11"
+                           IsVisible="{Binding HasUsbBlockedInherited}"/>
+                <TextBox Text="{Binding UsbBlockedInheritedText}" IsReadOnly="True"
+                         IsVisible="{Binding HasUsbBlockedInherited}"
+                         AcceptsReturn="True" TextWrapping="NoWrap" Height="56"
+                         FontFamily="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace"
+                         FontSize="12" Opacity="0.75"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+                <TextBox Text="{Binding UsbBlockedText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         AcceptsReturn="True" TextWrapping="NoWrap" Height="72"
+                         FontFamily="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace"
+                         FontSize="12"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="pane" Padding="14">
+          <StackPanel Spacing="8">
+            <TextBlock Text="{Binding PortalsTitle}" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding PortalsHint}" Classes="subtle" FontSize="11"
+                       TextWrapping="Wrap"/>
+            <ItemsControl ItemsSource="{Binding PortalPermissions}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:FlatpakPortalViewModel">
+                  <Grid ColumnDefinitions="*,180" ColumnSpacing="12" Margin="0,3">
+                    <StackPanel Spacing="1">
+                      <TextBlock Text="{Binding Label}" FontSize="12"/>
+                      <TextBlock Text="{Binding Description}" Classes="subtle"
+                                 FontSize="11" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding States}"
+                              SelectedItem="{Binding SelectedState, Mode=TwoWay}"
+                              HorizontalAlignment="Stretch"/>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+      </StackPanel>
+    </ScrollViewer>
+
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel Spacing="2" VerticalAlignment="Center">
+        <TextBlock Text="{Binding StatusMessage}" Classes="subtle" FontSize="11"
+                   TextWrapping="Wrap"/>
+        <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding ShowError}"
+                   Foreground="#FF6B6B" FontSize="11" TextWrapping="Wrap"/>
+      </StackPanel>
+      <Button Grid.Column="1" Content="{Binding ApplyText}" Click="OnApply"
+              IsEnabled="{Binding CanApply}" MinWidth="100"/>
+    </Grid>
+
+  </Grid>
+</Window>

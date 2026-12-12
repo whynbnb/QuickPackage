@@ -112,6 +112,7 @@ public sealed class FlatpakDetails
     public string Features { get; set; } = string.Empty;
     public string Persistent { get; set; } = string.Empty;
     public string SessionBus { get; set; } = string.Empty;
+    public string SystemBus { get; set; } = string.Empty;
 
     /// <summary>True once "flatpak info" has filled the extra fields.</summary>
     public bool Loaded { get; set; }
