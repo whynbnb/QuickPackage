@@ -1458,24 +1458,48 @@ public partial class MainWindowViewModel : ObservableObject
             if (Accepts(item))
                 filtered.Add(item);
         }
-        filtered.Sort(ComparePackages);
+
+        // Sorting performs O(n log n) comparisons, and searching re-runs this on
+        // every keystroke. Parse each size or date once up front instead of
+        // re-parsing the same strings for every comparison.
+        var key = SelectedSortOption?.Value ?? "name";
+        var numericKeys = key switch
+        {
+            "size" => filtered.ToDictionary(
+                item => item, item => HumanSize.Parse(item.Model.Size)),
+            "download" => filtered.ToDictionary(
+                item => item, item => HumanSize.Parse(item.Model.DownloadSize)),
+            _ => null,
+        };
+        var dateKeys = key switch
+        {
+            "installdate" => filtered.ToDictionary(
+                item => item, item => ParseDate(item.Model.InstallDate)),
+            "builddate" => filtered.ToDictionary(
+                item => item, item => ParseDate(item.Model.BuildDate)),
+            _ => null,
+        };
+
+        filtered.Sort((left, right) => ComparePackages(key, numericKeys, dateKeys, left, right));
         Packages.Clear();
         foreach (var item in filtered)
             Packages.Add(item);
         OnPropertyChanged(nameof(ShowEmpty));
     }
 
-    private int ComparePackages(PackageItemViewModel left, PackageItemViewModel right)
+    private int ComparePackages(
+        string key,
+        Dictionary<PackageItemViewModel, long>? numericKeys,
+        Dictionary<PackageItemViewModel, DateTime>? dateKeys,
+        PackageItemViewModel left,
+        PackageItemViewModel right)
     {
         var a = left.Model;
         var b = right.Model;
-        var key = SelectedSortOption?.Value ?? "name";
         var result = key switch
         {
-            "size" => HumanSize.Parse(a.Size).CompareTo(HumanSize.Parse(b.Size)),
-            "download" => HumanSize.Parse(a.DownloadSize).CompareTo(HumanSize.Parse(b.DownloadSize)),
-            "installdate" => ParseDate(a.InstallDate).CompareTo(ParseDate(b.InstallDate)),
-            "builddate" => ParseDate(a.BuildDate).CompareTo(ParseDate(b.BuildDate)),
+            "size" or "download" => numericKeys![left].CompareTo(numericKeys[right]),
+            "installdate" or "builddate" => dateKeys![left].CompareTo(dateKeys[right]),
             "origin" => string.Compare(a.Origin, b.Origin, StringComparison.OrdinalIgnoreCase),
             "updates" => (a.Status == PackageStatus.NeedsUpdate ? 1 : 0)
                 .CompareTo(b.Status == PackageStatus.NeedsUpdate ? 1 : 0),
