@@ -856,11 +856,27 @@ public partial class MainWindowViewModel : ObservableObject
 
     private void BuildReasonOptions()
     {
+        AddReasonOptions();
+        _suppressReasonChange = true;
+        SelectedReasonOption = ReasonOptions[0];
+        _suppressReasonChange = false;
+    }
+
+    private void AddReasonOptions()
+    {
         ReasonOptions.Add(new OptionItem { Value = "any", Label = Loc.T("Any reason") });
         ReasonOptions.Add(new OptionItem { Value = "explicit", Label = Loc.T("Explicit") });
         ReasonOptions.Add(new OptionItem { Value = "dependency", Label = Loc.T("Dependency") });
+    }
+
+    private void RefreshReasonOptionLabels()
+    {
+        var selected = ReasonFilterValue;
         _suppressReasonChange = true;
-        SelectedReasonOption = ReasonOptions[0];
+        ReasonOptions.Clear();
+        AddReasonOptions();
+        SelectedReasonOption = ReasonOptions.FirstOrDefault(
+            option => option.Value == selected) ?? ReasonOptions[0];
         _suppressReasonChange = false;
     }
 
@@ -929,6 +945,17 @@ public partial class MainWindowViewModel : ObservableObject
 
     private void BuildSortOptions()
     {
+        AddSortOptions();
+
+        var saved = _config.GetString("General", "SortKey", "name");
+        _suppressSortChange = true;
+        SelectedSortOption = SortOptions.FirstOrDefault(option => option.Value == saved) ?? SortOptions[0];
+        SortDescending = _config.GetBool("General", "SortDescending", false);
+        _suppressSortChange = false;
+    }
+
+    private void AddSortOptions()
+    {
         SortOptions.Add(new OptionItem { Value = "name", Label = Loc.T("Name") });
         SortOptions.Add(new OptionItem { Value = "size", Label = Loc.T("Installed size") });
         SortOptions.Add(new OptionItem { Value = "download", Label = Loc.T("Download size") });
@@ -936,11 +963,18 @@ public partial class MainWindowViewModel : ObservableObject
         SortOptions.Add(new OptionItem { Value = "builddate", Label = Loc.T("Build date") });
         SortOptions.Add(new OptionItem { Value = "origin", Label = Loc.T("Origin") });
         SortOptions.Add(new OptionItem { Value = "updates", Label = Loc.T("Update status") });
+    }
 
-        var saved = _config.GetString("General", "SortKey", "name");
+    private void RefreshSortOptionLabels()
+    {
+        var selected = SelectedSortOption?.Value ?? "name";
+        var descending = SortDescending;
         _suppressSortChange = true;
-        SelectedSortOption = SortOptions.FirstOrDefault(option => option.Value == saved) ?? SortOptions[0];
-        SortDescending = _config.GetBool("General", "SortDescending", false);
+        SortOptions.Clear();
+        AddSortOptions();
+        SelectedSortOption = SortOptions.FirstOrDefault(
+            option => option.Value == selected) ?? SortOptions[0];
+        SortDescending = descending;
         _suppressSortChange = false;
     }
 
@@ -3521,15 +3555,36 @@ public partial class MainWindowViewModel : ObservableObject
     /// <summary>Switches the UI language immediately, without a restart.</summary>
     private void ApplyLanguage(string setting)
     {
+        // Origin values are stored as already-translated text on the package
+        // models. Capture the old labels before switching so they can be
+        // retranslated in place instead of waiting for the next full refresh.
+        var originKeys = new[] { "AUR / local", "local", "local path", "global" };
+        var previousOrigins = originKeys.ToDictionary(key => key, key => Loc.T(key));
+
         Loc.SetLanguage(setting is "system" or "" ? Loc.DetectSystemLanguage() : setting);
         var culture = CultureInfo.GetCultureInfo(Loc.IsChinese ? "zh-CN" : "en-US");
         CultureInfo.DefaultThreadCurrentCulture = culture;
         CultureInfo.DefaultThreadCurrentUICulture = culture;
+        CultureInfo.CurrentCulture = culture;
+        CultureInfo.CurrentUICulture = culture;
 
         L.NotifyAll();
         OnPropertyChanged(nameof(GroupFilterText));
         OnPropertyChanged(nameof(ActiveBackendName));
+        RefreshSortOptionLabels();
+        RefreshReasonOptionLabels();
+        foreach (var item in _all)
+        {
+            foreach (var key in originKeys)
+            {
+                if (string.Equals(item.Model.Origin, previousOrigins[key], StringComparison.Ordinal))
+                    item.Model.Origin = Loc.T(key);
+            }
+            item.Refresh();
+        }
         RebuildOriginOptions();
+        ApplyFilter();
+        SyncFilterSelection();
         RefreshBackendHealth();
         foreach (var item in LogItems)
             item.RefreshLocalization();

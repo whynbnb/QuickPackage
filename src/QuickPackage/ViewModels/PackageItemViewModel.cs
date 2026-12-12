@@ -392,6 +392,18 @@ public partial class PackageItemViewModel : ObservableObject
         OnPropertyChanged(nameof(BadgeBackground));
         OnPropertyChanged(nameof(BadgeForeground));
         OnPropertyChanged(nameof(IgnoreText));
+        OnPropertyChanged(nameof(InstallText));
+        OnPropertyChanged(nameof(UninstallText));
+        OnPropertyChanged(nameof(UpdateText));
+        OnPropertyChanged(nameof(FilesText));
+        OnPropertyChanged(nameof(MakeExplicitText));
+        OnPropertyChanged(nameof(CopyNameText));
+        OnPropertyChanged(nameof(OpenAurText));
+        OnPropertyChanged(nameof(DownloadText));
+        OnPropertyChanged(nameof(ReinstallText));
+        OnPropertyChanged(nameof(DowngradeText));
+        OnPropertyChanged(nameof(InstallReasonText));
+        OnPropertyChanged(nameof(OrphanText));
         OnPropertyChanged(nameof(ShowInstallAction));
         OnPropertyChanged(nameof(ShowInstalledActions));
         OnPropertyChanged(nameof(ShowUpdateAction));
