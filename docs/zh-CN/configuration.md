@@ -1,0 +1,112 @@
+# 配置参考
+
+## 文件与目录
+
+| 路径 | 内容 |
+| --- | --- |
+| `$XDG_CONFIG_HOME/quickpackagerc`（默认 `~/.config/quickpackagerc`） | 主 INI 配置 |
+| `$XDG_CONFIG_HOME/quickpackage-snapshots.json` | 已保存的软件包快照 |
+| `$XDG_CONFIG_HOME/quickpackage-snapshot-prefs.json` | 快照窗口偏好（是否复制图标） |
+| `$XDG_DATA_HOME/quickpackage/package-catalog.json` | 软件历史目录 |
+| `$XDG_DATA_HOME/quickpackage/snapshot-icons/<snapshot-id>` | 可选快照图标 |
+| `$XDG_DATA_HOME/quickpackage/appimages` | 已管理的 AppImage 及其清单 |
+| `$XDG_DATA_HOME/applications` | 生成的 AppImage 桌面入口 |
+| `$XDG_DATA_HOME/flatpak/overrides`（或 `$FLATPAK_USER_DIR/overrides`） | Flatpak 每应用用户覆盖层 |
+
+`$XDG_CONFIG_HOME` 默认是 `~/.config`；`$XDG_DATA_HOME` 默认是 `~/.local/share`。
+
+## `[General]`
+
+| 键 | 默认值 | 含义 |
+| --- | --- | --- |
+| `Language` | `system` | `system`、`en` 或 `zh_CN` |
+| `Theme` | `system` | `system`、`light` 或 `dark` |
+| `CheckUpdatesOnStart` | `true` | 首次刷新后检查更新 |
+| `ParallelUninstall` | `true` | 按后端并行执行卸载队列 |
+| `CommandTimeout` | `30` | 本地查询和元数据超时（秒） |
+| `DownloadTimeout` | `3600` | 下载、构建、安装和卸载超时（秒） |
+| `NetworkRetries` | `2` | 更新检查和失败网络操作的重试次数 |
+| `EnablePacman` | 自动检测 | 启用 pacman 系统后端 |
+| `EnableAur` | 自动检测 | 启用系统后端中的 AUR 部分 |
+| `EnableApt` | 自动检测 | 启用 APT 系统后端 |
+| `EnableFlatpak` | `true` | 启用 Flatpak 后端 |
+| `EnableCargo` | `true` | 启用 cargo 后端 |
+| `EnableMise` | `false` | 启用 mise 后端 |
+| `EnableRustup` | `false` | 启用 rustup 后端 |
+| `EnableFvm` | `false` | 启用 fvm 后端 |
+| `AurHelper` | 第一个已安装 | `paru` 或 `yay` |
+| `IgnoredPackages` | 空 | 逗号分隔的 `Backend:name` |
+| `SearchHistory` | 空 | 最近搜索记录 |
+| `SortKey` / `SortDescending` | `name` / `false` | 列表排序字段和方向 |
+| `NewsSource` | 跟随界面语言 | Arch news 使用 `official` 或 `zh` |
+| `SplitRatioPercent` | `67` | 主从分栏比例，限制在 30–70 |
+| `SidebarCollapsed` | `false` | 侧边栏折叠状态 |
+| `LogPanelExpanded` / `LogDetails` / `LogPanelHeight` | — | 活动日志状态 |
+
+如果缺少 `EnablePacman` 或 `EnableApt`，QuickPackage 会启用当前系统实际存在的
+包管理器。pacman 与 APT 是互斥替代关系，普通机器只启用其中一个。
+
+忽略列表按后端保存，例如：
+
+```ini
+IgnoredPackages=Pacman:linux,Apt:linux-image-amd64,Flatpak:org.example.App
+```
+
+pacman 与 AUR 共用一个身份，因此 `Pacman:name` 也覆盖 AUR 结果。旧版裸名称会
+自动迁移到 pacman/AUR 键。
+
+## `[Proxy]`
+
+| 键 | 含义 |
+| --- | --- |
+| `Mode` | `0` 无代理，`1` HTTP，`2` SOCKS5 |
+| `Host` | 代理主机 |
+| `Port` | 代理端口 |
+| `EnablePacman`、`EnableAur`、`EnableApt`、`EnableFlatpak`、`EnableCargo`、`EnableMise`、`EnableRustup`、`EnableFvm` | 逐后端代理开关 |
+
+代理环境变量会传给包管理工具。特权 APT 调用会通过 `sudo env` 重新应用环境，
+避免 sudo 的 `env_reset` 丢弃代理或非交互前端设置。
+
+## 快照
+
+快照以 JSON 保存在配置文件旁边。每个条目记录后端、名称、版本、来源、描述、
+大小、安装日期、架构、孤包状态；pacman/AUR/APT 还会记录安装原因。AppImage
+条目只有元数据，绝不复制 AppImage 文件。
+
+图标是可选的，仅保存在本地：
+`$XDG_DATA_HOME/quickpackage/snapshot-icons/<snapshot-id>`，不会进入 JSON
+导出/导入。
+
+快照窗口偏好文件只有一行 `saveIcons=true|false`。
+
+## 软件历史
+
+历史目录保存在 `$XDG_DATA_HOME/quickpackage/package-catalog.json`，在后端成功
+刷新后更新。查询失败不会把软件包标记为已移除。软件身份规则：
+
+- Flatpak 使用应用 ID；
+- pacman/AUR 共用一个家族；
+- APT 使用 dpkg 包名；
+- mise 使用工具名；
+- AppImage 使用显示名称。
+
+从未安装过的仓库包不会被加入。
+
+## Flatpak 覆盖层
+
+权限编辑器只写入每应用的用户覆盖文件，并保留未知组和键。系统覆盖通过
+`flatpak override --system --show` 读取；全局用户覆盖来自相邻的 `global` 文件。
+动态门户权限通过 `flatpak permission-set` / `flatpak permission-remove` 修改。
+
+## AppImage
+
+已管理文件位于 `$XDG_DATA_HOME/quickpackage/appimages`，包含 `index.json` 清单
+和提取的图标。生成的桌面入口位于 `$XDG_DATA_HOME/applications`。入口名称优先
+使用内嵌 desktop 文件名；冲突时回退到 `quickpackage-<id>.desktop`，绝不覆盖
+外来桌面文件。
+
+## 重置
+
+删除 `quickpackagerc` 可重置设置；删除快照 JSON 和
+`$XDG_DATA_HOME/quickpackage/snapshot-icons` 可重置快照；删除
+`package-catalog.json` 可重置软件历史。操作前请先备份需要保留的数据。
