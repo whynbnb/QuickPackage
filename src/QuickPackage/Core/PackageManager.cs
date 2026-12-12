@@ -263,7 +263,7 @@ public sealed partial class PackageManager
     {
         if (SystemBackend == Backend.Apt)
         {
-            const string aptCache = "/var/cache/apt/archives";
+            var aptCache = await AptCacheDirectoryAsync(cancellationToken).ConfigureAwait(false);
             var size = await DirectorySizeAsync(aptCache, cancellationToken).ConfigureAwait(false);
             return new CacheUsage(
                 Backend.Apt, aptCache, size, string.Empty, string.Empty, string.Empty, false);
@@ -2596,16 +2596,17 @@ public sealed partial class PackageManager
     public sealed record CachedPackage(string Path, string Version, string Size);
 
     /// <summary>Lists cached pacman archives for one package, newest first.</summary>
-    public Task<List<CachedPackage>> GetCachedVersionsAsync(
+    public async Task<List<CachedPackage>> GetCachedVersionsAsync(
         Package package, CancellationToken cancellationToken)
     {
         if (package.Backend == Backend.Apt)
-            return Task.FromResult(GetAptCachedVersions(package));
+            return await GetAptCachedVersionsAsync(package, cancellationToken)
+                .ConfigureAwait(false);
 
         var result = new List<CachedPackage>();
         var cache = PacmanCacheDirectory();
         if (!Directory.Exists(cache))
-            return Task.FromResult(result);
+            return result;
 
         try
         {
@@ -2653,7 +2654,7 @@ public sealed partial class PackageManager
         }
 
         result.Sort((left, right) => VersionOrder.Compare(right.Version, left.Version));
-        return Task.FromResult(result);
+        return result;
     }
 
     /// <summary>Installs a cached archive with pacman -U or apt-get.</summary>

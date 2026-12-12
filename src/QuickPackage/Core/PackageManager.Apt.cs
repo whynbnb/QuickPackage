@@ -803,10 +803,40 @@ public sealed partial class PackageManager
             CommandRunner.FormatCommand(command[0], command.Skip(1).ToList()));
     }
 
-    private static List<CachedPackage> GetAptCachedVersions(Package package)
+    private async Task<List<CachedPackage>> GetAptCachedVersionsAsync(
+        Package package, CancellationToken cancellationToken)
+    {
+        var cache = await AptCacheDirectoryAsync(cancellationToken).ConfigureAwait(false);
+        return GetAptCachedVersions(package, cache);
+    }
+
+    private async Task<string> AptCacheDirectoryAsync(CancellationToken cancellationToken)
+    {
+        const string fallback = "/var/cache/apt/archives";
+        var run = await CommandRunner.RunAsync(
+            "apt-config", ["dump"], _queryTimeoutMilliseconds, AptEnvironment(),
+            cancellationToken, logOutput: false).ConfigureAwait(false);
+        if (!run.Ok)
+            return fallback;
+        foreach (var rawLine in run.Output.Split('\n'))
+        {
+            var line = rawLine.Trim();
+            if (!line.StartsWith("Dir::Cache::archives", StringComparison.Ordinal))
+                continue;
+            var value = line["Dir::Cache::archives".Length..]
+                .Trim()
+                .TrimEnd(';')
+                .Trim()
+                .Trim('"');
+            if (value.Length > 0)
+                return value;
+        }
+        return fallback;
+    }
+
+    private static List<CachedPackage> GetAptCachedVersions(Package package, string cache)
     {
         var result = new List<CachedPackage>();
-        const string cache = "/var/cache/apt/archives";
         if (!Directory.Exists(cache))
             return result;
         var name = AptBaseName(package.Name);
