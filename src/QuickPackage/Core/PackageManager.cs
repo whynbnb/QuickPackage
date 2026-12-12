@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace QuickPackage.Core;
@@ -8,6 +9,10 @@ namespace QuickPackage.Core;
 /// </summary>
 public sealed partial class PackageManager
 {
+    // Numeric ordering keeps 1.10 after 1.9 when cached versions are listed.
+    private static readonly StringComparer VersionOrder = StringComparer.Create(
+        CultureInfo.InvariantCulture, CompareOptions.NumericOrdering | CompareOptions.IgnoreCase);
+
     private readonly Dictionary<Backend, bool> _enabled = new()
     {
         [Backend.Pacman] = true,
@@ -2511,21 +2516,31 @@ public sealed partial class PackageManager
 
         try
         {
-            var prefix = package.Name + "-";
             foreach (var file in Directory.EnumerateFiles(cache))
             {
                 var name = Path.GetFileName(file);
-                if (!name.StartsWith(prefix, StringComparison.Ordinal))
+                var match = PacmanCacheFileRegex().Match(name);
+                if (!match.Success
+                    || !string.Equals(
+                        match.Groups["name"].Value, package.Name, StringComparison.Ordinal))
+                {
                     continue;
-                var rest = name[prefix.Length..];
-                var arch = rest.LastIndexOf(".pkg.tar", StringComparison.Ordinal);
-                if (arch <= 0)
+                }
+
+                // The filename is "<name>-<pkgver>-<pkgrel>-<arch>.pkg.tar.*".
+                // Keep the full pkgver-pkgrel so it can be compared with the
+                // installed version and exclude matching .sig sidecars.
+                var architecture = match.Groups["arch"].Value;
+                if (package.Architecture.Length > 0
+                    && !string.Equals(architecture, package.Architecture,
+                        StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(architecture, "any", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(package.Architecture, "any",
+                        StringComparison.OrdinalIgnoreCase))
+                {
                     continue;
-                var version = rest[..arch];
-                var dash = version.LastIndexOf('-');
-                if (dash <= 0)
-                    continue;
-                version = version[..dash];
+                }
+
                 long size;
                 try
                 {
@@ -2535,7 +2550,8 @@ public sealed partial class PackageManager
                 {
                     continue;
                 }
-                result.Add(new CachedPackage(file, version, HumanSize.Format(size)));
+                result.Add(new CachedPackage(
+                    file, match.Groups["version"].Value, HumanSize.Format(size)));
             }
         }
         catch
@@ -2543,7 +2559,7 @@ public sealed partial class PackageManager
             // A missing or unreadable cache yields no versions.
         }
 
-        result.Sort((left, right) => string.Compare(right.Version, left.Version, StringComparison.Ordinal));
+        result.Sort((left, right) => VersionOrder.Compare(right.Version, left.Version));
         return Task.FromResult(result);
     }
 
@@ -2769,6 +2785,10 @@ public sealed partial class PackageManager
     /// <summary>pacman uses the literal "None" for an empty list field.</summary>
     private static string CleanList(string value)
         => value == "None" ? string.Empty : value;
+
+    [GeneratedRegex(
+        @"^(?<name>.+)-(?<version>[^-]+-[^-]+)-(?<arch>[^-]+)\.pkg\.tar(?:\.[A-Za-z0-9]+)?$")]
+    private static partial Regex PacmanCacheFileRegex();
 
     [GeneratedRegex(
         @"^\s*""([a-zA-Z0-9_.+-]+) ([^\s""]+) \(([^)]*)\)""\s*=\s*\[(.*?)\]",

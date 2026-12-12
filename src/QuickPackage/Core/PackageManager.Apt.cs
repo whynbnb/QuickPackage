@@ -821,6 +821,16 @@ public sealed partial class PackageManager
                 var packageName = string.Join('_', parts[..^2]);
                 if (!string.Equals(packageName, name, StringComparison.Ordinal))
                     continue;
+                var architecture = parts[^1];
+                if (package.Architecture.Length > 0
+                    && !string.Equals(architecture, package.Architecture,
+                        StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(architecture, "all", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(package.Architecture, "all",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
                 // APT encodes the epoch separator from "1:2.3" as "%3a" in
                 // the archive file name; the dpkg version keeps the colon.
                 var version = parts[^2].Replace(
@@ -833,8 +843,7 @@ public sealed partial class PackageManager
         {
             // An unreadable cache yields no versions.
         }
-        result.Sort((left, right) =>
-            string.Compare(right.Version, left.Version, StringComparison.Ordinal));
+        result.Sort((left, right) => VersionOrder.Compare(right.Version, left.Version));
         return result;
     }
 
