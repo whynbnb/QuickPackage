@@ -553,5 +553,7 @@ internal static class TranslationsZh
         ["AppImages are managed from the AppImage window."] = "AppImage 请在 AppImage 窗口中管理。",
         ["Removed %1 package"] = "已卸载 %1 个软件包",
         ["Removed %1 packages"] = "已卸载 %1 个软件包",
+        ["Uninstall packages in parallel"] = "并行卸载软件包",
+        ["Backends are uninstalled concurrently; removals inside one backend are queued to respect package-manager locks. Disable for the previous strictly serial behavior."] = "各后端会同时卸载；同一后端内部的卸载会排队执行，以遵守包管理器的锁。关闭后恢复原来的完全串行行为。",
     };
 }

@@ -33,6 +33,10 @@ public sealed partial class PackageManager
     // Extra attempts for network checks and operations on weak connections.
     private int _networkRetries = 2;
 
+    // Uninstalls run one queue per backend in parallel. A queue serializes the
+    // removals inside a backend so package-manager locks are respected.
+    private bool _parallelUninstall = true;
+
     // Only paru and yay are supported; empty means auto-detect.
     private string _preferredAurHelper = string.Empty;
 
@@ -71,6 +75,8 @@ public sealed partial class PackageManager
 
     public void SetNetworkRetries(int retries)
         => _networkRetries = Math.Clamp(retries, 0, 10);
+
+    public void SetParallelUninstall(bool enabled) => _parallelUninstall = enabled;
 
     /// <summary>Status / progress messages for the status bar.</summary>
     public event Action<string>? Message;
@@ -1755,6 +1761,12 @@ public sealed partial class PackageManager
     {
         var state = new OperationState();
 
+        if (operation == PackageOperation.Remove && _parallelUninstall)
+        {
+            await RunRemoveAsync(packages, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         // pacman and AUR helper operations need root. Ask for the password
         // up front instead of letting sudo fail with "no tty present".
         string? sudoPassword = null;
@@ -1925,6 +1937,119 @@ public sealed partial class PackageManager
         }
 
         OperationFinished?.Invoke(state.Ok, state.LastError);
+    }
+
+    /// <summary>
+    /// Removes packages with one queue per backend. Queues run in parallel;
+    /// the removals inside a queue are serial so pacman, Flatpak, cargo and
+    /// the toolchain managers never race their own locks. pacman and AUR are
+    /// deliberately merged into one queue because they both drive pacman.
+    /// </summary>
+    private async Task RunRemoveAsync(
+        IReadOnlyList<Package> packages, CancellationToken cancellationToken)
+    {
+        if (packages.Count == 0)
+        {
+            OperationFinished?.Invoke(true, string.Empty);
+            return;
+        }
+
+        var state = new OperationState();
+        if (packages.Any(package => package.Backend is Backend.Pacman or Backend.Aur))
+        {
+            var sudo = await EnsureSudoAsync(cancellationToken).ConfigureAwait(false);
+            if (!sudo.Ok)
+            {
+                state.Ok = false;
+                state.LastError = Loc.T("Authentication failed");
+                Report(state.LastError);
+                OperationFinished?.Invoke(false, state.LastError);
+                return;
+            }
+        }
+
+        var queues = BuildRemoveQueues(packages);
+        var queueStates = new OperationState[queues.Count];
+        var tasks = new List<Task>(queues.Count);
+        for (var index = 0; index < queues.Count; ++index)
+        {
+            queueStates[index] = new OperationState();
+            var queue = queues[index].Packages;
+            var queueState = queueStates[index];
+            tasks.Add(Task.Run(
+                () => DrainRemoveQueueAsync(queue, queueState, cancellationToken)));
+        }
+        await Task.WhenAll(tasks).ConfigureAwait(false);
+
+        foreach (var queueState in queueStates)
+        {
+            if (queueState.Ok)
+                continue;
+            state.Ok = false;
+            if (queueState.LastError.Length > 0)
+                state.LastError = queueState.LastError;
+        }
+        OperationFinished?.Invoke(state.Ok, state.LastError);
+    }
+
+    private static List<(Backend Queue, List<Package> Packages)> BuildRemoveQueues(
+        IReadOnlyList<Package> packages)
+        => packages
+            .GroupBy(package => package.Backend == Backend.Aur
+                ? Backend.Pacman
+                : package.Backend)
+            .Select(group => (group.Key, group.ToList()))
+            .ToList();
+
+    private async Task DrainRemoveQueueAsync(
+        IReadOnlyList<Package> packages, OperationState state,
+        CancellationToken cancellationToken)
+    {
+        foreach (var package in packages)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                state.Ok = false;
+                state.LastError = Loc.T("Cancelled");
+                return;
+            }
+
+            var arguments = BuildArguments(
+                PackageOperation.Remove, package, package.EffectiveId, state);
+            if (arguments is null)
+                continue;
+
+            Report(Loc.T("Removing %1…", package.Name));
+            var environment = package.Backend == Backend.Aur
+                ? ProxyEnvironment(Backend.Aur)
+                : ProxyEnvironment(package.Backend);
+            try
+            {
+                var run = await CommandRunner.RunAsync(
+                    arguments[0], arguments.Skip(1), _downloadTimeoutMilliseconds,
+                    environment, cancellationToken, operation: true).ConfigureAwait(false);
+                if (!run.Ok)
+                {
+                    state.Ok = false;
+                    state.LastError = Loc.T("%1: %2", package.Name, Tail(run.Output));
+                    Report(Loc.T("Failed: %1", package.Name));
+                    continue;
+                }
+                Report(Loc.T("Done: %1", package.Name));
+            }
+            catch (OperationCanceledException)
+            {
+                state.Ok = false;
+                state.LastError = Loc.T("Cancelled");
+                return;
+            }
+            catch (Exception exception)
+            {
+                state.Ok = false;
+                state.LastError = exception.Message;
+                Report(Loc.T("Failed: %1", package.Name));
+            }
+        }
     }
 
     public sealed record CachedPackage(string Path, string Version, string Size);

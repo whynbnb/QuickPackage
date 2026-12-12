@@ -3320,6 +3320,8 @@ public partial class MainWindowViewModel : ObservableObject
         _manager.SetQueryTimeout(_config.GetInt("General", "CommandTimeout", 30));
         _manager.SetDownloadTimeout(_config.GetInt("General", "DownloadTimeout", 3600));
         _manager.SetNetworkRetries(_config.GetInt("General", "NetworkRetries", 2));
+        _manager.SetParallelUninstall(
+            _config.GetBool("General", "ParallelUninstall", true));
         _manager.SetIgnoredPackages(_ignoredPackages);
         _online.SetProxy(_proxy);
     }
