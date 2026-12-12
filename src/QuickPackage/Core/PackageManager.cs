@@ -269,7 +269,7 @@ public sealed partial class PackageManager
                 Backend.Apt, aptCache, size, string.Empty, string.Empty, string.Empty, false);
         }
 
-        const string pacmanCache = "/var/cache/pacman/pkg";
+        var pacmanCache = PacmanCacheDirectory();
         var helper = AurHelper() ?? string.Empty;
         var cacheHome = Environment.GetEnvironmentVariable("XDG_CACHE_HOME");
         if (string.IsNullOrEmpty(cacheHome))
@@ -464,6 +464,36 @@ public sealed partial class PackageManager
             result[line[..space]] = line[(space + 1)..].Trim();
         }
         return result;
+    }
+
+    private static string PacmanCacheDirectory()
+    {
+        const string fallback = "/var/cache/pacman/pkg";
+        try
+        {
+            foreach (var rawLine in File.ReadLines("/etc/pacman.conf"))
+            {
+                var line = rawLine.Trim();
+                if (line.Length == 0 || line[0] == '#')
+                    continue;
+                if (!line.StartsWith("CacheDir", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var equals = line.IndexOf('=');
+                if (equals < 0)
+                    continue;
+                var value = line[(equals + 1)..].Trim();
+                var end = value.IndexOfAny(['#', ' ', '\t', ',']);
+                if (end >= 0)
+                    value = value[..end];
+                if (value.Length > 0)
+                    return value;
+            }
+        }
+        catch
+        {
+            // An unreadable pacman.conf falls back to the packaged default.
+        }
+        return fallback;
     }
 
     private static async Task<string> DirectorySizeAsync(string path, CancellationToken cancellationToken)
@@ -2573,7 +2603,7 @@ public sealed partial class PackageManager
             return Task.FromResult(GetAptCachedVersions(package));
 
         var result = new List<CachedPackage>();
-        const string cache = "/var/cache/pacman/pkg";
+        var cache = PacmanCacheDirectory();
         if (!Directory.Exists(cache))
             return Task.FromResult(result);
 
