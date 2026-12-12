@@ -90,7 +90,7 @@ public partial class HistoryViewModel : ObservableObject
                 VersionText = entry.Action is HistoryAction.Upgraded or HistoryAction.Downgraded
                     && entry.OldVersion.Length > 0 && entry.NewVersion.Length > 0
                     ? entry.OldVersion + " → " + entry.NewVersion
-                    : entry.NewVersion,
+                    : entry.NewVersion.Length > 0 ? entry.NewVersion : entry.OldVersion,
                 ActionForeground = ActionBrush(entry.Action),
             });
         }
