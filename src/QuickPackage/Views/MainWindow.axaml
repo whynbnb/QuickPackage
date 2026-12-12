@@ -20,6 +20,7 @@
     <DataTemplate x:Key="SidebarItemTemplate" x:DataType="vm:SidebarItemViewModel">
       <Button Classes="nav" Classes.active="{Binding IsActive}"
               Classes.rail="{Binding IsRail}"
+              HorizontalAlignment="Stretch"
               Command="{Binding Command}" IsEnabled="{Binding IsEnabled}"
               ToolTip.Tip="{Binding ToolTip}">
         <Grid ColumnDefinitions="Auto,*,Auto">
@@ -95,7 +96,7 @@
           <StackPanel Spacing="2">
             <TextBlock Text="{Binding L.Packages}" Classes="sidebarheader"
                        IsVisible="{Binding ShowSidebarLabels}"/>
-            <ItemsControl ItemsSource="{Binding PackageNavItems}"
+            <ItemsControl Classes="sidebarnav" ItemsSource="{Binding PackageNavItems}"
                           ItemTemplate="{StaticResource SidebarItemTemplate}"/>
 
             <Border Height="1" Background="{DynamicResource CardBorderBrush}"
@@ -103,7 +104,7 @@
 
             <TextBlock Text="{Binding L.Tools}" Classes="sidebarheader"
                        IsVisible="{Binding ShowSidebarLabels}"/>
-            <ItemsControl ItemsSource="{Binding ToolNavItems}"
+            <ItemsControl Classes="sidebarnav" ItemsSource="{Binding ToolNavItems}"
                           ItemTemplate="{StaticResource SidebarItemTemplate}"/>
           </StackPanel>
         </ScrollViewer>

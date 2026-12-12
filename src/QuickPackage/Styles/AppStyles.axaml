@@ -43,6 +43,9 @@
     <Setter Property="Padding" Value="0,8"/>
     <Setter Property="HorizontalContentAlignment" Value="Center"/>
   </Style>
+  <Style Selector="ItemsControl.sidebarnav ContentPresenter">
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+  </Style>
 
   <Style Selector="Border.navbadge">
     <Setter Property="CornerRadius" Value="9"/>

@@ -144,6 +144,7 @@ internal static class TranslationsZh
         ["No cached packages"] = "没有缓存包",
         ["No cached AUR sources"] = "没有缓存的 AUR 源码",
         ["Not installed"] = "未安装",
+        ["Orphans"] = "孤儿包",
         ["Not present"] = "不存在",
         ["Old version"] = "旧版本",
         ["Orphan"] = "孤包",
