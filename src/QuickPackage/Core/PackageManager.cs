@@ -1406,6 +1406,8 @@ public sealed partial class PackageManager
         var results = await Task.WhenAll(tasks).ConfigureAwait(false);
         var updates = new Dictionary<Backend, Dictionary<string, string>>();
         var failed = new HashSet<Backend>();
+        if (SystemBackend == Backend.Pacman && _enabled[Backend.Aur] && helper is null)
+            failed.Add(Backend.Aur);
         foreach (var (key, map) in results)
         {
             if (map is null)
