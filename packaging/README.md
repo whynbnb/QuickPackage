@@ -154,8 +154,9 @@ once after upgrading; it is safe to re-run.
 
 ## GitHub Actions
 
-`.github/workflows/release.yml` runs on tags matching `v*` and on manual
-dispatch:
+`.github/workflows/release.yml` runs on version tags from `v1.0` onwards
+(`v[1-9]*.*`); older `v0.*` tags are ignored. Manual dispatch is also
+available:
 
 - `ubuntu-22.04` builds `linux-x64`.
 - `ubuntu-22.04-arm` builds `linux-arm64` (public repositories; private

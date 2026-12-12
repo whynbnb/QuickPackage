@@ -3,7 +3,8 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
+      # Release automation starts at v1.0. Tags before it (v0.*) are ignored.
+      - 'v[1-9]*.*'
   workflow_dispatch:
     inputs:
       version:

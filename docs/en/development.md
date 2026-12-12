@@ -52,6 +52,8 @@ tarball, `.deb`, Arch `.pkg.tar.zst` and AppImage:
   the recommended single-file channel.
 - AUR publication is not implemented; `packaging/arch/PKGBUILD.in` is only a
   template.
+- The release workflow runs only on tags from `v1.0` onwards (`v[1-9]*.*`);
+  pre-1.0 `v0.*` tags are ignored.
 
 See [packaging/README.md](../../packaging/README.md) for the full matrix.
 

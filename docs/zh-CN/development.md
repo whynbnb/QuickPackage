@@ -48,6 +48,7 @@ src/QuickPackage/bin/Release/net10.0/linux-x64/publish/
 - 发布 deb 应在 Ubuntu 22.04 上构建，以较旧的 glibc 为基线。
 - `aot-static` 仍为实验通道，默认不发布；AppImage 是推荐的单文件方案。
 - AUR 暂不发布；`packaging/arch/PKGBUILD.in` 仅为模板。
+- 发布工作流只对 `v1.0` 及之后的 tag 生效（`v[1-9]*.*`），`v0.*` 会被忽略。
 
 完整说明见 [packaging/README.md](../../packaging/README.md)。
 
