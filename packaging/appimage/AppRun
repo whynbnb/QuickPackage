@@ -1,0 +1,5 @@
+#!/bin/sh
+# AppRun entry point for the QuickPackage AppImage.
+HERE="$(dirname "$(readlink -f "$0")")"
+export LD_LIBRARY_PATH="$HERE${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$HERE/QuickPackage" "$@"

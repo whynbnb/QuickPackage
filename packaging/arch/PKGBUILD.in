@@ -1,0 +1,43 @@
+# Maintainer: QuickPackage contributors <quickpackage@users.noreply.github.com>
+#
+# This is an optional AUR/PKGBUILD template. The repository does not publish
+# to the AUR yet. The release workflow produces the .pkg.tar.zst packages
+# directly with packaging/arch.sh, which works for both x86_64 and aarch64.
+#
+# Before using this template, replace @VERSION@ and the checksums with the
+# values from the published release.
+pkgname=quickpackage-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Unified package manager for pacman, APT, Flatpak, cargo and AUR"
+arch=('x86_64' 'aarch64')
+url="https://github.com/WHYBBE/QuickPackage"
+license=('GPL-3.0-or-later')
+depends=('glibc' 'fontconfig' 'freetype2' 'expat' 'zlib' 'bzip2' 'libpng'
+         'brotli' 'libx11' 'libxext' 'libxfixes' 'libxi' 'libxrandr'
+         'libxcursor' 'wayland' 'libxkbcommon' 'libglvnd' 'icu' 'openssl')
+install=quickpackage.install
+source_x86_64=("$url/releases/download/v$pkgver/QuickPackage-$pkgver-linux-x86_64.tar.gz")
+source_aarch64=("$url/releases/download/v$pkgver/QuickPackage-$pkgver-linux-aarch64.tar.gz")
+sha256sums_x86_64=('SKIP')
+sha256sums_aarch64=('SKIP')
+
+package() {
+    local srcdir_name="QuickPackage-$pkgver-linux-$CARCH"
+    install -d "$pkgdir/usr/lib/quickpackage" "$pkgdir/usr/bin" \
+        "$pkgdir/usr/share/applications" "$pkgdir/usr/share/icons" \
+        "$pkgdir/usr/share/metainfo" "$pkgdir/usr/share/licenses/$pkgname"
+    install -m 755 "$srcdir/$srcdir_name/QuickPackage" \
+        "$pkgdir/usr/lib/quickpackage/QuickPackage"
+    install -m 755 "$srcdir/$srcdir_name/"*.so "$pkgdir/usr/lib/quickpackage/"
+    ln -s ../lib/quickpackage/QuickPackage "$pkgdir/usr/bin/quickpackage"
+    sed "s|^Exec=.*|Exec=quickpackage|" \
+        "$srcdir/$srcdir_name/share/applications/org.quickpackage.QuickPackage.desktop" \
+        > "$pkgdir/usr/share/applications/org.quickpackage.QuickPackage.desktop"
+    cp -a "$srcdir/$srcdir_name/share/icons/hicolor" "$pkgdir/usr/share/icons/"
+    install -m 644 \
+        "$srcdir/$srcdir_name/share/metainfo/org.quickpackage.QuickPackage.metainfo.xml" \
+        "$pkgdir/usr/share/metainfo/"
+    install -m 644 "$srcdir/$srcdir_name/LICENSE" \
+        "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
