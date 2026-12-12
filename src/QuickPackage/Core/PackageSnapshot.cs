@@ -47,8 +47,8 @@ public sealed class SnapshotEntry
     public string IconSourcePath { get; set; } = string.Empty;
 
     /// <summary>
-    /// True/false for backends with an install reason (pacman/AUR); null for
-    /// backends that do not have the concept at all.
+    /// True/false for backends with an install reason (pacman/AUR/APT); null
+    /// for backends that do not have the concept at all.
     /// </summary>
     public bool? Explicit { get; set; }
 

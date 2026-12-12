@@ -301,7 +301,7 @@ public sealed partial class SnapshotsViewModel : ObservableObject, IDisposable
         CompareBackendFilters.Add(new OptionItem { Value = "all", Label = Loc.T("All backends") });
         foreach (var backend in new[]
                  {
-                     Backend.Pacman, Backend.Aur, Backend.Flatpak, Backend.Cargo,
+                     Backend.Pacman, Backend.Aur, Backend.Apt, Backend.Flatpak, Backend.Cargo,
                      Backend.Mise, Backend.Rustup, Backend.Fvm, Backend.AppImage,
                  })
         {

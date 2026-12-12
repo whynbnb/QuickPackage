@@ -20,10 +20,12 @@ public sealed class HistoryEntryViewModel
 public partial class HistoryViewModel : ObservableObject
 {
     private readonly List<HistoryEntry> _all;
+    private readonly bool _apt;
 
-    public HistoryViewModel()
+    public HistoryViewModel(Backend systemBackend)
     {
-        _all = PacmanHistory.Load();
+        _apt = systemBackend == Backend.Apt;
+        _all = _apt ? AptHistory.Load() : PacmanHistory.Load();
         ActionFilters.Add(new OptionItem { Value = "all", Label = Loc.T("All actions") });
         ActionFilters.Add(new OptionItem { Value = "installed", Label = Loc.T("Installed") });
         ActionFilters.Add(new OptionItem { Value = "upgraded", Label = Loc.T("Upgraded") });
@@ -51,7 +53,9 @@ public partial class HistoryViewModel : ObservableObject
     private bool _hasEntries;
 
     public string Title => Loc.T("Package history");
-    public string Subtitle => Loc.T("Recent pacman transactions from /var/log/pacman.log");
+    public string Subtitle => _apt
+        ? Loc.T("Recent APT transactions from /var/log/apt/history.log")
+        : Loc.T("Recent pacman transactions from /var/log/pacman.log");
     public string SearchPlaceholder => Loc.T("Filter history…");
     public string TimeHeader => Loc.T("Time");
     public string ActionHeader => Loc.T("Action");

@@ -2,10 +2,10 @@
 Type=Application
 Name=QuickPackage
 GenericName=Package Manager
-Comment=Package manager for pacman, Flatpak, cargo and AUR
+Comment=Package manager for pacman, APT, Flatpak, cargo and AUR
 Exec=QuickPackage
 Icon=org.quickpackage.QuickPackage
 Terminal=false
 Categories=System;PackageManager;
-Keywords=pacman;aur;flatpak;cargo;mise;rustup;fvm;package;install;update;
+Keywords=pacman;aur;apt;debian;ubuntu;flatpak;cargo;mise;rustup;fvm;package;install;update;
 StartupNotify=true

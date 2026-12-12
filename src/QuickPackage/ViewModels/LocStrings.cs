@@ -83,7 +83,7 @@ public sealed class LocStrings : ObservableObject
     public string OriginFilterHint => Loc.T("Filter by package origin");
     public string SortByHint => Loc.T("Sort the package list");
     public string SortDirectionHint => Loc.T("Toggle the sort direction");
-    public string ReasonFilterHint => Loc.T("Filter installed pacman/AUR packages by install reason");
+    public string ReasonFilterHint => Loc.T("Filter installed system packages by install reason");
     public string ResizePanesHint => Loc.T("Drag to resize the list and detail panes");
     public string Back => Loc.T("Back");
     public string Forward => Loc.T("Forward");

@@ -28,10 +28,12 @@ public partial class CacheWindow : Window
             return;
         if (await ConfirmAsync(
                 Loc.T("Clean uninstalled versions"),
-                Loc.T("Remove cached packages that are no longer installed?"),
+                viewModel.IsAptSystem
+                    ? Loc.T("Remove obsolete .deb files from the APT cache?")
+                    : Loc.T("Remove cached packages that are no longer installed?"),
                 Loc.T("OK"), Loc.T("Cancel")))
         {
-            await viewModel.CleanPacmanAsync(PackageManager.CacheCleanMode.Uninstalled);
+            await viewModel.CleanSystemAsync(PackageManager.CacheCleanMode.Uninstalled);
         }
     }
 
@@ -44,7 +46,7 @@ public partial class CacheWindow : Window
                 Loc.T("Remove older cached versions of installed packages?"),
                 Loc.T("OK"), Loc.T("Cancel")))
         {
-            await viewModel.CleanPacmanAsync(PackageManager.CacheCleanMode.KeepLatest);
+            await viewModel.CleanSystemAsync(PackageManager.CacheCleanMode.KeepLatest);
         }
     }
 
@@ -57,7 +59,7 @@ public partial class CacheWindow : Window
                 Loc.T("This removes every cached package, including versions still installed. Continue?"),
                 Loc.T("OK"), Loc.T("Cancel")))
         {
-            await viewModel.CleanPacmanAsync(PackageManager.CacheCleanMode.All);
+            await viewModel.CleanSystemAsync(PackageManager.CacheCleanMode.All);
         }
     }
 

@@ -1,16 +1,25 @@
 # QuickPackage
 
-A desktop package manager for Arch Linux and developer toolchains, built with
-C# 14 and Avalonia.
+A desktop package manager for Arch Linux, Debian/Ubuntu and developer
+toolchains, built with C# 14 and Avalonia.
 
 ## Features
 
 - **Core packages**: pacman and AUR (via `paru`/`yay`) share the main
-  package scope; the AUR helper is selectable in Preferences and only
-  installed helpers can be chosen
+  package scope on Arch, while APT/dpkg takes that role on Debian/Ubuntu.
+  The two system managers are alternatives and a normal system uses one of
+  them; QuickPackage detects the available one. The AUR helper is selectable
+  in Preferences and only installed helpers can be chosen
+- **APT support**: installed packages and install reasons come from
+  `dpkg-query`/`apt-mark`, available packages and descriptions from
+  `apt-cache dumpavail`, update checks from `apt list --upgradable`, and
+  operations use `apt-get` (install, remove, reinstall, download-only,
+  per-package upgrade and cached-version downgrade). Package sections are
+  exposed like groups, APT history is read from `/var/log/apt/history.log`,
+  and `.deb` files can be installed from the file menu
 - **Isolated backends**: Flatpak and cargo, plus the optional mise, rustup
   and fvm toolchains, each get their own sidebar entry. They never mix with
-  the pacman/AUR list or with one another, and every entry shows its own
+  the system-package list or with one another, and every entry shows its own
   update badge
 - **Left navigation sidebar** with installed packages and their update and
   orphan views as the home scope; the all and not-installed browsing scopes
@@ -19,26 +28,31 @@ C# 14 and Avalonia.
   diagnostics) live
   there too; it
   collapses to an icon rail, remembers that state, and keeps the filter row
-  free for the pacman/AUR chips and origin filters
+  free for the system/AUR chips and origin filters
 - **On-demand online search** for AUR, Flatpak remotes and crates.io, so
   packages that are not installed yet can be found and installed without
   leaving the app; AUR results include votes, popularity, maintainer and
-  out-of-date state
+  out-of-date state. APT systems search the locally cached archive catalogue
+  instead
 - **Transaction preview** before install/remove/update: pacman plans the
-  transaction with `--print`, so dependencies, recursive removals, download
-  size and disk change are visible before confirming
-- **Explicit database sync** for pacman and Flatpak appstream metadata, with
-  the partial-upgrade warning, followed by a list reload and update check
+  transaction with `--print`, APT uses `apt-get -s`, so dependencies,
+  recursive removals, download size and disk change are visible before
+  confirming
+- **Explicit database sync** for pacman (`-Sy`), APT (`apt-get update`) and
+  Flatpak appstream metadata, with the pacman partial-upgrade warning,
+  followed by a list reload and update check
 - **Backend diagnostics** that reports every missing tool (`pacman`, `sudo`,
-  `checkupdates`, `paccache`, `paru`/`yay`, `flatpak`,
-  `cargo-install-update`, mise/rustup/fvm) and warns in the toolbar
+  `checkupdates`, `paccache`, `paru`/`yay`, `apt-get`, `apt`, `dpkg`,
+  `apt-cache`, `apt-mark`, `flatpak`, `cargo-install-update`,
+  mise/rustup/fvm) and warns in the toolbar
 - Update detection per backend with available versions
 - **Installed / not installed / all** list filters (installed by default),
-  backed by the full pacman sync catalogue so uninstalled repository
-  packages can be searched, inspected and installed directly
+  backed by the full pacman sync catalogue or the APT archive catalogue so
+  uninstalled repository packages can be searched, inspected and installed
+  directly
 - **Package origin filter** with every repository present in the current
-  navigation scope: the main scope offers pacman/AUR repositories, while an
-  isolated backend only offers its own origins
+  navigation scope: the main scope offers system repositories (pacman/AUR or
+  APT suites), while an isolated backend only offers its own origins
 - **Multi-select mode** for batch install/uninstall: the checkboxes appear
   on list rows and the selected count, select-all, clear, install and
   uninstall actions sit in a bar attached to the top of the package list,
@@ -47,18 +61,20 @@ C# 14 and Avalonia.
   update/orphan filters and exits multi-select
 - **Sorting** by name, installed/download size, install date, build date,
   origin or update status, with a remembered direction
-- Orphan filter for pacman/AUR with bulk removal, plus explicit/dependency
-  install-reason tags and one-click promotion to explicitly installed
+- Orphan filter for the active system backend with bulk removal, plus
+  explicit/dependency install-reason tags and one-click promotion to
+  explicitly installed
 - **Install-reason filter** (any / explicit / dependency) for installed
-  pacman/AUR packages, available from the Pacman and AUR chips
+  system packages, available from the Pacman, AUR and APT chips
 - **Ignore updates** per package, remembered per backend so equal names in
   different backends stay independent; pacman/AUR entries are passed to
-  pacman and the AUR helper as `--ignore`, with an Ignored badge
-- Rich pacman metadata in the detail pane — architecture, build date,
-  download and installed size, package groups, provides, optional
-  dependencies and conflicts — with package groups also shown as pill tags
-  on each list row; clicking a group chip filters the list to that group and
-  shows a removable filter chip
+  pacman and the AUR helper as `--ignore`, APT skips them when building its
+  per-package upgrade list, with an Ignored badge
+- Rich system-package metadata in the detail pane — architecture, build
+  date, download and installed size, package groups or APT sections,
+  provides, optional dependencies and conflicts — with groups also shown as
+  pill tags on each list row; clicking a group chip filters the list to that
+  group and shows a removable filter chip
 - **Detailed Flatpak information** in the detail pane: origin remote, branch,
   system/user installation, runtime and SDK, license, commit date, and the
   sandbox permissions (shared resources, sockets, devices and filesystem
@@ -74,15 +90,16 @@ C# 14 and Avalonia.
 - A **resizable master/detail split** that starts at a 2:1 ratio and keeps
   the dragged position between launches, alongside the remembered activity
   log height
-- **Cache cleanup** for pacman and the AUR helper: shows both cache sizes
-  and contents (versions, sizes, installed/old status, cached AUR sources),
-  and uses paccache (falling back to `pacman -Sc`), plus the helper's native
-  `-Sc` / `-Scc` flags; unused Flatpak runtimes can be removed too
+- **Cache cleanup** for the active system backend and the AUR helper: shows
+  cache sizes and contents (versions, sizes, installed/old status, cached
+  AUR sources), and uses paccache (falling back to `pacman -Sc`) or APT's
+  `autoclean`/`clean`, plus the helper's native `-Sc` / `-Scc` flags; unused
+  Flatpak runtimes can be removed too
 - **Package snapshots** using each backend's native export where available
-  (pacman/AUR installed lists, Flatpak refs, cargo's install list) with a
-  fallback to the normal listing; every entry keeps its backend, repository,
-  description, size, install date, architecture, orphan state and — for
-  pacman/AUR — the explicit/dependency reason. Selecting a snapshot opens a
+  (pacman/AUR installed lists, dpkg's installed list, Flatpak refs, cargo's
+  install list) with a fallback to the normal listing; every entry keeps its
+  backend, repository, description, size, install date, architecture, orphan
+  state and — for system packages — the explicit/dependency reason. Selecting a snapshot opens a
   detailed package view with icon, search and backend/reason filters; the
   comparison view pairs it with another snapshot (the previous one by
   default) and reports added / removed / updated / unchanged packages with
@@ -94,7 +111,8 @@ C# 14 and Avalonia.
   remain visible after the application is removed. Snapshots can be
   exported/imported as JSON (icons stay local) and the selected snapshot can
   restore missing packages
-- **Package history** parsed from `/var/log/pacman.log` with
+- **Package history** parsed from `/var/log/pacman.log` on Arch and
+  `/var/log/apt/history.log` on Debian/Ubuntu, with
   installed/upgraded/removed/reinstalled/downgraded filters
 - **Software history center** that remembers every package QuickPackage has
   seen installed, including packages that were later uninstalled. Entries keep
@@ -104,19 +122,20 @@ C# 14 and Avalonia.
   catalogue as uninstalled entries, and existing snapshots seed the history
   so packages uninstalled before the feature was enabled still appear. The
   catalogue is stored in `$XDG_DATA_HOME/quickpackage/package-catalog.json`
-- **Package files** view (`pacman -Ql`) with modified backup files and
-  `.pacnew`/`.pacsave` remnants
+- **Package files** view (`pacman -Ql` or `dpkg -L`) with modified
+  configuration files and `.pacnew`/`.pacsave` or
+  `.dpkg-dist`/`.dpkg-old` remnants
 - Per-package install/uninstall/update in the detail pane, plus a bulk
   update action while the update filter is active and an **Update all**
   entry that covers every enabled backend; the bulk update follows the
-  selected Pacman/AUR chip. Uninstalling runs one removal queue per backend
+  selected system/AUR chip. Uninstalling runs one removal queue per backend
   in parallel (pacman and AUR share a queue) while keeping commands inside a
   queue serial, reloads only the backends it touched and skips the network
   update check. The settings window can disable parallel uninstalling for
   strictly serial behavior (`ParallelUninstall`)
 - **Download only**, **reinstall**, **downgrade from the package cache** and
-  **install a local package** (`pacman -U`) from the More menu and the list
-  context menu
+  **install a local package** (`pacman -U` or `apt-get install` for `.deb`)
+  from the More menu and the list context menu
 - **AppImage support**: read an AppImage file to inspect its desktop
   metadata without installing it, or integrate it into the application menu
   in one step. Installation copies the file to
@@ -129,7 +148,7 @@ C# 14 and Avalonia.
   from the release file name (`_linux_x64`, `-linux-amd64` and similar
   platform suffixes are stripped; existing entries with an empty version are
   healed on load)
-- Clickable forward and reverse dependency chips for pacman/AUR packages,
+- Clickable forward and reverse dependency chips for system packages,
   with back/forward history navigation between viewed packages, and a
   recursive **dependency tree** window
 - **Right-click context menu** on every list row for the common package
@@ -160,7 +179,8 @@ C# 14 and Avalonia.
 - **Arch news** from the official RSS feed, fetched through the configured
   proxy, with titles, dates, summaries and a button that opens the full
   announcement; the Arch Linux CN community's Chinese translations are
-  available from a source selector and are the default for the Chinese UI
+  available from a source selector and are the default for the Chinese UI.
+  News and mirror status are hidden on APT systems, where they do not apply
 - **Mirror status** for the mirrors configured in pacman's mirrorlist,
   fetched through the configured proxy and matched against the official
   mirror status JSON, with country, last sync, completion, delay and score
@@ -173,7 +193,8 @@ C# 14 and Avalonia.
 ## Requirements
 
 - .NET SDK 10 (C# 14)
-- Linux desktop with Wayland or X11; the package backends are Arch-specific
+- Linux desktop with Wayland or X11; the system package backend is pacman
+  (Arch Linux) or APT/dpkg (Debian/Ubuntu)
 
 ## Project layout
 
@@ -224,7 +245,11 @@ Settings live in `$XDG_CONFIG_HOME/quickpackagerc` (default
   (`IgnoredPackages`, stored as `Backend:name` entries), recent searches
   (`SearchHistory`), the activity log's
   expanded state, height and detail visibility, the sidebar's collapsed
-  state (`SidebarCollapsed`), and one `Enable*` key per backend
+  state (`SidebarCollapsed`), and one `Enable*` key per backend. `EnablePacman`
+  and `EnableApt` select the system package manager; when the keys are
+  missing the one actually installed is enabled. On APT systems
+  `apt list --upgradable` checks against the cached package lists, so use
+  **Sync databases** to refresh them first
 - `[Proxy]` — mode, host, port and one `Enable*` key per backend
 
 Snapshots are stored next to it in
@@ -251,7 +276,8 @@ never been installed are not added, so the file only contains software that
 was actually present at some point. Snapshot-seeded entries stay in the
 **unknown state** until a successful backend refresh confirms them; failed
 backend queries never mark packages as removed. Flatpak entries are matched
-by application id, pacman and AUR share one identity, and cargo entries are
+by application id, pacman and AUR share one identity, APT entries are matched
+by the dpkg package name, and cargo entries are
 matched by crate name, so updates and repository/AUR moves do not create a
 false “uninstalled” duplicate.
 

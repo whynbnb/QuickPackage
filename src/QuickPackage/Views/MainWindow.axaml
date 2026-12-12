@@ -26,6 +26,7 @@
                 Classes.rail="{Binding IsRail}"
                 HorizontalAlignment="Stretch"
                 Command="{Binding Command}"
+                IsVisible="{Binding IsVisible}"
                 ToolTip.Tip="{Binding ToolTip}">
           <Grid ColumnDefinitions="Auto,*,Auto">
             <Border Classes="navicon">
@@ -155,8 +156,10 @@
               <MenuItem Header="{Binding L.Preferences}" InputGesture="Ctrl+Shift+OemComma" Command="{Binding SettingsCommand}"/>
             </MenuItem>
             <MenuItem Header="{Binding L.Help}">
-              <MenuItem Header="{Binding L.News}" Command="{Binding NewsCommand}"/>
-              <MenuItem Header="{Binding L.MirrorStatus}" Command="{Binding MirrorStatusCommand}"/>
+              <MenuItem Header="{Binding L.News}" Command="{Binding NewsCommand}"
+                        IsVisible="{Binding ShowArchTools}"/>
+              <MenuItem Header="{Binding L.MirrorStatus}" Command="{Binding MirrorStatusCommand}"
+                        IsVisible="{Binding ShowArchTools}"/>
               <MenuItem Header="{Binding L.Diagnostics}" Command="{Binding DiagnosticsCommand}"/>
               <MenuItem Header="{Binding L.About}" Command="{Binding AboutCommand}"/>
             </MenuItem>
@@ -237,8 +240,9 @@
       </Grid>
     </Border>
 
-    <!-- Filter / context bar. The main package scope is pacman and AUR;
-         isolated backends show a scope tag and keep their own list. -->
+    <!-- Filter / context bar. The main package scope is the active system
+         package manager (pacman/AUR or APT); isolated backends show a scope
+         tag and keep their own list. -->
     <DockPanel Grid.Row="1" Grid.Column="1" Margin="12,8,12,6">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6"
                   VerticalAlignment="Center">

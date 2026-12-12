@@ -295,8 +295,7 @@ public partial class SoftwareHistoryViewModel : ObservableObject
         Add(Loc.T("Size"), entry.Size);
         Add(Loc.T("Download size"), entry.DownloadSize);
         Add(Loc.T("Install date"), entry.InstallDate);
-        if (entry.Backend is Backend.Pacman or Backend.Aur
-            && entry.InstalledVersion.Length > 0)
+        if (entry.Backend is Backend.Pacman or Backend.Aur or Backend.Apt)
         {
             Add(Loc.T("Install reason"),
                 entry.Explicit ? Loc.T("Explicitly installed") : Loc.T("Installed as a dependency"));

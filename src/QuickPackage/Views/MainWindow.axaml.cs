@@ -197,17 +197,26 @@ public partial class MainWindow : Window, IDialogService
 
     private async void OnInstallLocalPackage(object? sender, RoutedEventArgs e)
     {
+        var apt = _viewModel.IsAptSystem;
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = Loc.T("Install local package"),
             AllowMultiple = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType(Loc.T("Arch package"))
-                {
-                    Patterns = ["*.pkg.tar.zst", "*.pkg.tar.xz", "*.pkg.tar.*"],
-                },
-            ],
+            FileTypeFilter = apt
+                ?
+                [
+                    new FilePickerFileType(Loc.T("Debian package"))
+                    {
+                        Patterns = ["*.deb"],
+                    },
+                ]
+                :
+                [
+                    new FilePickerFileType(Loc.T("Arch package"))
+                    {
+                        Patterns = ["*.pkg.tar.zst", "*.pkg.tar.xz", "*.pkg.tar.*"],
+                    },
+                ],
         });
         var path = files.FirstOrDefault()?.TryGetLocalPath();
         if (path is not null)

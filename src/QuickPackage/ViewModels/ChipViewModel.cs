@@ -10,6 +10,7 @@ public enum ChipKind
 
     Pacman = Backend.Pacman,
     Aur = Backend.Aur,
+    Apt = Backend.Apt,
     Flatpak = Backend.Flatpak,
     Cargo = Backend.Cargo,
     Mise = Backend.Mise,

@@ -15,6 +15,11 @@ public enum Backend
     /// package-manager backend and never take part in package operations.
     /// </summary>
     AppImage = 7,
+    /// <summary>
+    /// Debian/Ubuntu system packages. APT and pacman are alternative system
+    /// package managers; a normal installation uses only one of them.
+    /// </summary>
+    Apt = 8,
 }
 
 public enum PackageStatus
@@ -131,6 +136,7 @@ public static class BackendInfo
         Backend.Rustup => "Rustup",
         Backend.Fvm => "FVM",
         Backend.AppImage => "AppImage",
+        Backend.Apt => "APT",
         _ => string.Empty,
     };
 

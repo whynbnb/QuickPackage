@@ -62,6 +62,7 @@ public partial class MainWindowViewModel : ObservableObject
 
     private bool _pacmanEnabled = true;
     private bool _aurEnabled = true;
+    private bool _aptEnabled;
     private bool _flatpakEnabled = true;
     private bool _cargoEnabled = true;
     private bool _miseEnabled;
@@ -132,6 +133,18 @@ public partial class MainWindowViewModel : ObservableObject
 
     public LocStrings L { get; }
 
+    /// <summary>The system package manager in use on this machine (pacman or APT).</summary>
+    public Backend SystemBackend => _manager.SystemBackend;
+
+    public bool IsAptSystem => SystemBackend == Backend.Apt;
+
+    /// <summary>Arch-only tools (news and mirror status).</summary>
+    public bool ShowArchTools => SystemBackend == Backend.Pacman
+        && CommandRunner.HasExecutable("pacman");
+
+    /// <summary>File picker patterns for the active system package manager.</summary>
+    public bool UsesDebPackages => IsAptSystem;
+
     public ObservableCollection<PackageItemViewModel> Packages { get; } = [];
 
     public ObservableCollection<ChipViewModel> Chips { get; } = [];
@@ -179,8 +192,8 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private bool _isSearchingRemote;
 
-    private bool SearchAurInScope => _aurEnabled && _activeBackend is null;
-
+    private bool SearchAurInScope => _aurEnabled && _activeBackend is null
+        && SystemBackend == Backend.Pacman;
     private bool SearchFlatpakInScope => _flatpakEnabled && _activeBackend == Backend.Flatpak;
 
     private bool SearchCratesInScope => _cargoEnabled && _activeBackend == Backend.Cargo;
@@ -621,6 +634,8 @@ public partial class MainWindowViewModel : ObservableObject
 
     /// <summary>Set while a sidebar section rewrites several filters at once.</summary>
     private bool _suppressSectionEvents;
+    private Backend? _chipSystem;
+    private bool _chipAur;
 
     /// <summary>
     /// Sidebar sections are exclusive navigation entries, never toggles:
@@ -785,7 +800,7 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _hasReverseDependencies;
 
     public bool ShowBackendHint =>
-        !_pacmanEnabled && !_aurEnabled
+        !_pacmanEnabled && !_aurEnabled && !_aptEnabled
         && !_flatpakEnabled && !_cargoEnabled
         && !_miseEnabled && !_rustupEnabled && !_fvmEnabled;
 
@@ -809,7 +824,8 @@ public partial class MainWindowViewModel : ObservableObject
     private OptionItem? _selectedReasonOption;
 
     public bool ShowReasonFilter =>
-        _activeBackend is null && _selectedChip is ChipKind.Pacman or ChipKind.Aur;
+        _activeBackend is null
+        && _selectedChip is ChipKind.Pacman or ChipKind.Aur or ChipKind.Apt;
 
     public string ReasonFilterValue => SelectedReasonOption?.Value ?? "any";
 
@@ -1190,17 +1206,32 @@ public partial class MainWindowViewModel : ObservableObject
             ShowOrphansOnly = false;
         }
 
+        // pacman and APT are alternative system managers. Rebuilding the chips
+        // keeps the main scope limited to the one this machine actually uses.
         BuildBackendNavItems();
+        if (_chipSystem != SystemBackend || _chipAur != _aurEnabled)
+        {
+            _selectedChip = ChipKind.All;
+            BuildChips();
+        }
+        UpdateSidebarVisibility();
 
-        SetChipVisible(ChipKind.Pacman, _pacmanEnabled);
-        SetChipVisible(ChipKind.Aur, _aurEnabled);
-        if ((_selectedChip == ChipKind.Pacman && !_pacmanEnabled)
-            || (_selectedChip == ChipKind.Aur && !_aurEnabled))
-            SelectChip(ChipKind.All);
-
+        OnPropertyChanged(nameof(SystemBackend));
+        OnPropertyChanged(nameof(IsAptSystem));
+        OnPropertyChanged(nameof(ShowArchTools));
+        OnPropertyChanged(nameof(UsesDebPackages));
         OnPropertyChanged(nameof(ShowBackendHint));
         OnPropertyChanged(nameof(ShowEmpty));
         NotifyScopeUi();
+    }
+
+    private void UpdateSidebarVisibility()
+    {
+        foreach (var key in new[] { "news", "mirrors" })
+        {
+            if (_sidebarItems.TryGetValue(key, out var item))
+                item.IsVisible = ShowArchTools;
+        }
     }
 
     private void SetChipVisible(ChipKind kind, bool visible)
@@ -1214,9 +1245,19 @@ public partial class MainWindowViewModel : ObservableObject
         Chips.Clear();
         _chipByKind.Clear();
         AddChip(ChipKind.All, Loc.T("All"));
-        AddChip(ChipKind.Pacman, BackendInfo.DisplayName(Backend.Pacman));
-        AddChip(ChipKind.Aur, Loc.T("AUR"));
+        if (SystemBackend == Backend.Apt)
+        {
+            AddChip(ChipKind.Apt, BackendInfo.DisplayName(Backend.Apt));
+        }
+        else
+        {
+            AddChip(ChipKind.Pacman, BackendInfo.DisplayName(Backend.Pacman));
+            if (_aurEnabled)
+                AddChip(ChipKind.Aur, Loc.T("AUR"));
+        }
         SelectChip(ChipKind.All);
+        _chipSystem = SystemBackend;
+        _chipAur = _aurEnabled;
     }
 
     private void AddChip(ChipKind kind, string label)
@@ -1252,7 +1293,8 @@ public partial class MainWindowViewModel : ObservableObject
         foreach (var chip in Chips)
             chip.IsChecked = chip.Kind == kind;
         _suppressChipEvents = false;
-        if (kind is not (ChipKind.Pacman or ChipKind.Aur) && ReasonFilterValue != "any")
+        if (kind is not (ChipKind.Pacman or ChipKind.Aur or ChipKind.Apt)
+            && ReasonFilterValue != "any")
         {
             _suppressReasonChange = true;
             SelectedReasonOption = ReasonOptions.FirstOrDefault(option => option.Value == "any")
@@ -1281,8 +1323,8 @@ public partial class MainWindowViewModel : ObservableObject
     private bool MatchesChip(PackageItemViewModel item)
         => _selectedChip == ChipKind.All || (Backend)_selectedChip == item.Model.Backend;
 
-    private static bool IsCoreBackend(Backend backend)
-        => backend is Backend.Pacman or Backend.Aur;
+    /// <summary>The active system backend plus AUR when pacman is in use.</summary>
+    private bool IsCoreBackend(Backend backend) => _manager.IsCoreBackend(backend);
 
     /// <summary>True when the item belongs to the active navigation scope.</summary>
     private bool MatchesScope(PackageItemViewModel item)
@@ -1587,27 +1629,28 @@ public partial class MainWindowViewModel : ObservableObject
 
     private void UpdateCounters()
     {
-        int pacman = 0, aur = 0, pacmanUpdates = 0, aurUpdates = 0;
+        int system = 0, aur = 0, systemUpdates = 0, aurUpdates = 0;
         int selected = 0, orphans = 0;
         int selectedInstall = 0, selectedRemove = 0;
 
         foreach (var item in _all)
         {
             var model = item.Model;
-            // The pacman/AUR chips describe the rows the current install-state
-            // filter can show, so the default view keeps installed counts.
+            // The system-backend chips describe the rows the current install-
+            // state filter can show, so the default view keeps installed counts.
             if (MatchesInstallState(item) && IsCoreBackend(model.Backend))
             {
-                if (model.Backend == Backend.Pacman)
-                    ++pacman;
-                else
-                    ++aur;
-                if (model.Status == PackageStatus.NeedsUpdate)
+                if (model.Backend == Backend.Aur)
                 {
-                    if (model.Backend == Backend.Pacman)
-                        ++pacmanUpdates;
-                    else
+                    ++aur;
+                    if (model.Status == PackageStatus.NeedsUpdate)
                         ++aurUpdates;
+                }
+                else
+                {
+                    ++system;
+                    if (model.Status == PackageStatus.NeedsUpdate)
+                        ++systemUpdates;
                 }
             }
 
@@ -1627,9 +1670,11 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         // Sidebar counts ignore the browsing filters: updates and orphans are
-        // always installed pacman/AUR packages, so they stay meaningful while
+        // always installed system packages, so they stay meaningful while
         // another scope or the not-installed section is open.
-        var coreUpdates = CountUpdates(Backend.Pacman) + CountUpdates(Backend.Aur);
+        var coreUpdates = SystemBackend == Backend.Apt
+            ? CountUpdates(Backend.Apt)
+            : CountUpdates(Backend.Pacman) + CountUpdates(Backend.Aur);
         var coreOrphans = _all.Count(item =>
             item.Model.Orphan && IsCoreBackend(item.Model.Backend));
         var scopedUpdates = _activeBackend is { } activeBackend
@@ -1642,9 +1687,18 @@ public partial class MainWindowViewModel : ObservableObject
                 : Loc.T("%1 (%2)", label, total);
 
         SetChipLabel(ChipKind.All,
-            ChipText(Loc.T("All"), pacman + aur, pacmanUpdates + aurUpdates));
-        SetChipLabel(ChipKind.Pacman, ChipText(Loc.T("Pacman"), pacman, pacmanUpdates));
-        SetChipLabel(ChipKind.Aur, ChipText(Loc.T("AUR"), aur, aurUpdates));
+            ChipText(Loc.T("All"), system + aur, systemUpdates + aurUpdates));
+        if (SystemBackend == Backend.Apt)
+        {
+            SetChipLabel(ChipKind.Apt,
+                ChipText(BackendInfo.DisplayName(Backend.Apt), system, systemUpdates));
+        }
+        else
+        {
+            SetChipLabel(ChipKind.Pacman,
+                ChipText(Loc.T("Pacman"), system, systemUpdates));
+            SetChipLabel(ChipKind.Aur, ChipText(Loc.T("AUR"), aur, aurUpdates));
+        }
 
         _scopedUpdateCount = scopedUpdates;
 
@@ -1930,7 +1984,9 @@ public partial class MainWindowViewModel : ObservableObject
             return;
         var confirmed = await _dialogs.ConfirmAsync(
             Loc.T("Sync databases"),
-            Loc.T("Download fresh repository metadata now? Syncing and then installing only some packages can cause a partial upgrade, so run a full system upgrade afterwards."),
+            IsAptSystem
+                ? Loc.T("Download fresh APT package lists now?")
+                : Loc.T("Download fresh repository metadata now? Syncing and then installing only some packages can cause a partial upgrade, so run a full system upgrade afterwards."),
             Loc.T("OK"), Loc.T("Cancel"));
         if (!confirmed)
             return;
@@ -2574,6 +2630,7 @@ public partial class MainWindowViewModel : ObservableObject
         {
             Backend.Pacman => Loc.T("Pacman updates always upgrade the whole system first (pacman -Syu) to avoid partial updates."),
             Backend.Aur => Loc.T("AUR updates run the helper's -Sua pass, which upgrades every installed AUR package."),
+            Backend.Apt => Loc.T("APT upgrades only the selected packages (apt-get install --only-upgrade); ignored packages are skipped."),
             Backend.Mise => Loc.T("mise upgrades every installed tool in one pass (mise upgrade)."),
             Backend.Rustup => Loc.T("rustup updates every installed toolchain in one pass (rustup update)."),
             _ => string.Empty,
@@ -2614,7 +2671,7 @@ public partial class MainWindowViewModel : ObservableObject
     private async Task ShowPackageFilesAsync(PackageItemViewModel? item)
     {
         if (item is null || IsBusy
-            || item.Model.Backend is not (Backend.Pacman or Backend.Aur))
+            || item.Model.Backend is not (Backend.Pacman or Backend.Aur or Backend.Apt))
             return;
         BeginBusy();
         try
@@ -2663,7 +2720,7 @@ public partial class MainWindowViewModel : ObservableObject
     private async Task DowngradePackageAsync(PackageItemViewModel? item)
     {
         if (item is null || IsBusy
-            || item.Model.Backend is not (Backend.Pacman or Backend.Aur))
+            || item.Model.Backend is not (Backend.Pacman or Backend.Aur or Backend.Apt))
             return;
         BeginBusy();
         List<PackageManager.CachedPackage> versions;
@@ -2732,7 +2789,9 @@ public partial class MainWindowViewModel : ObservableObject
             return;
         var confirmed = await _dialogs.ConfirmAsync(
             Loc.T("Install local package"),
-            Loc.T("Install %1 with pacman -U?", Path.GetFileName(path)),
+            IsAptSystem
+                ? Loc.T("Install %1 with apt-get?", Path.GetFileName(path))
+                : Loc.T("Install %1 with pacman -U?", Path.GetFileName(path)),
             Loc.T("OK"), Loc.T("Cancel"));
         if (!confirmed)
             return;
@@ -2769,7 +2828,7 @@ public partial class MainWindowViewModel : ObservableObject
     private async Task ShowDependencyTreeAsync(PackageItemViewModel? item)
     {
         if (item is null
-            || item.Model.Backend is not (Backend.Pacman or Backend.Aur))
+            || item.Model.Backend is not (Backend.Pacman or Backend.Aur or Backend.Apt))
             return;
         var viewModel = BuildDependencyTree(item.Model);
         await _dialogs.ShowDependencyTreeAsync(viewModel);
@@ -2826,7 +2885,7 @@ public partial class MainWindowViewModel : ObservableObject
     private async Task MakeExplicitAsync(PackageItemViewModel? item)
     {
         if (item is null || IsBusy
-            || item.Model.Backend is not (Backend.Pacman or Backend.Aur))
+            || item.Model.Backend is not (Backend.Pacman or Backend.Aur or Backend.Apt))
             return;
         var confirmed = await _dialogs.ConfirmAsync(
             Loc.T("Mark Explicitly Installed"),
@@ -3016,7 +3075,9 @@ public partial class MainWindowViewModel : ObservableObject
     private async Task<string?> AskSudoPasswordAsync(Func<string, Task<bool>>? validate)
     {
         var title = Loc.T("Authentication required");
-        var message = Loc.T("Enter your password to run pacman with administrator privileges.");
+        var message = IsAptSystem
+            ? Loc.T("Enter your password to run APT with administrator privileges.")
+            : Loc.T("Enter your password to run pacman with administrator privileges.");
         if (Dispatcher.UIThread.CheckAccess())
             return await _dialogs.AskPasswordAsync(title, message, validate);
         return await Dispatcher.UIThread.InvokeAsync(
@@ -3097,7 +3158,7 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task HistoryAsync()
     {
-        var viewModel = new HistoryViewModel();
+        var viewModel = new HistoryViewModel(SystemBackend);
         await _dialogs.ShowHistoryAsync(viewModel);
     }
 
@@ -3137,7 +3198,7 @@ public partial class MainWindowViewModel : ObservableObject
             ? File.GetLastWriteTime(assembly.Location).ToString("yyyy-MM-dd HH:mm")
             : "—";
         var text = $"{Loc.T("QuickPackage")} 0.5.0\n"
-            + Loc.T("A package manager for pacman, Flatpak, cargo and AUR")
+            + Loc.T("A package manager for pacman, APT, Flatpak, cargo, AUR and developer toolchains")
             + "\n\n"
             + Loc.T("Build: %1", buildTime) + "\n"
             + Loc.T("UI font: %1", FontStrategy.PrimaryFamilyName) + "\n"
@@ -3206,7 +3267,7 @@ public partial class MainWindowViewModel : ObservableObject
         Add(Loc.T("Install date:"), model.InstallDate);
         Add(Loc.T("Build date:"), model.BuildDate);
         if (model.Installed)
-            Add(Loc.T("Install reason:"), model.Backend is Backend.Pacman or Backend.Aur
+            Add(Loc.T("Install reason:"), model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt
                 ? (model.Explicit ? Loc.T("Explicitly installed") : Loc.T("Installed as a dependency"))
                 : model.InstallReason);
         Add(Loc.T("Architecture:"), model.Architecture);
@@ -3267,19 +3328,20 @@ public partial class MainWindowViewModel : ObservableObject
         CanUninstallSelectedPackage = model.Installed;
         IsInstalledSelectedPackage = model.Installed;
         CanMakeExplicit = model.Installed
-            && model.Backend is Backend.Pacman or Backend.Aur
+            && model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt
             && !model.Explicit;
         CanShowPackageFiles = model.Installed
-            && model.Backend is Backend.Pacman or Backend.Aur;
+            && model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt;
         CanShowFlatpakPermissions = model.Installed
             && model.Backend == Backend.Flatpak;
         CanToggleIgnore = model.Installed
-            && model.Backend is Backend.Pacman or Backend.Aur or Backend.Flatpak or Backend.Cargo;
-        CanDownload = model.Backend is Backend.Pacman or Backend.Aur;
+            && model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt
+                or Backend.Flatpak or Backend.Cargo;
+        CanDownload = model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt;
         CanReinstall = model.Installed;
         CanDowngrade = model.Installed
-            && model.Backend is Backend.Pacman or Backend.Aur;
-        CanShowDependencyTree = model.Backend is Backend.Pacman or Backend.Aur
+            && model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt;
+        CanShowDependencyTree = model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt
             && model.Depends.Length > 0;
         IgnoreMenuText = model.Ignored
             ? Loc.T("Cancel ignored updates")
@@ -3300,7 +3362,7 @@ public partial class MainWindowViewModel : ObservableObject
     private void UpdateDependencies(Package model)
     {
         ClearDependencies();
-        if (model.Backend is not (Backend.Pacman or Backend.Aur))
+        if (model.Backend is not (Backend.Pacman or Backend.Aur or Backend.Apt))
             return;
 
         AddDependencies(ForwardDependencies, model.Depends);
@@ -3443,6 +3505,7 @@ public partial class MainWindowViewModel : ObservableObject
         foreach (var item in LogItems)
             item.RefreshLocalization();
         RefreshSidebarLabels();
+        UpdateSidebarVisibility();
         UpdateCounters();
         RebuildDetail(SelectedPackage);
         StatusMessage = Loc.T("Ready");
@@ -3450,13 +3513,29 @@ public partial class MainWindowViewModel : ObservableObject
 
     private void LoadBackendSettings()
     {
-        _pacmanEnabled = _config.GetBool("General", "EnablePacman", true);
-        _aurEnabled = _config.GetBool("General", "EnableAur", true);
+        // pacman and APT are alternative system managers. On a fresh install
+        // enable the one that is actually present, so a Debian machine does
+        // not try to run pacman and an Arch machine does not try APT.
+        var pacmanDefault = CommandRunner.HasExecutable("pacman");
+        var aptDefault = !pacmanDefault
+            && (CommandRunner.HasExecutable("apt-get")
+                || CommandRunner.HasExecutable("apt"));
+        _pacmanEnabled = ReadBackendSetting("EnablePacman", pacmanDefault);
+        _aurEnabled = ReadBackendSetting("EnableAur", pacmanDefault);
+        _aptEnabled = ReadBackendSetting("EnableApt", aptDefault);
         _flatpakEnabled = _config.GetBool("General", "EnableFlatpak", true);
         _cargoEnabled = _config.GetBool("General", "EnableCargo", true);
         _miseEnabled = _config.GetBool("General", "EnableMise", false);
         _rustupEnabled = _config.GetBool("General", "EnableRustup", false);
         _fvmEnabled = _config.GetBool("General", "EnableFvm", false);
+    }
+
+    private bool ReadBackendSetting(string key, bool fallback)
+    {
+        var raw = _config.GetString("General", key, string.Empty);
+        return raw.Length == 0
+            ? fallback
+            : bool.TryParse(raw, out var value) ? value : fallback;
     }
 
     private void LoadIgnoredPackages()
@@ -3538,7 +3617,8 @@ public partial class MainWindowViewModel : ObservableObject
             return;
         // Only backends whose upgrade flow can honour a per-package ignore
         // expose this action.
-        if (item.Model.Backend is not (Backend.Pacman or Backend.Aur or Backend.Flatpak or Backend.Cargo))
+        if (item.Model.Backend is not (Backend.Pacman or Backend.Aur or Backend.Apt
+            or Backend.Flatpak or Backend.Cargo))
             return;
         var key = IgnoreKey(item.Model.Backend, IgnoreIdentity(item.Model));
         var wasIgnored = IsIgnored(item.Model);
@@ -3568,6 +3648,7 @@ public partial class MainWindowViewModel : ObservableObject
     {
         _manager.SetBackendEnabled(Backend.Pacman, _pacmanEnabled);
         _manager.SetBackendEnabled(Backend.Aur, _aurEnabled);
+        _manager.SetBackendEnabled(Backend.Apt, _aptEnabled);
         _manager.SetAurHelper(_config.GetString("General", "AurHelper"));
         _manager.SetBackendEnabled(Backend.Flatpak, _flatpakEnabled);
         _manager.SetBackendEnabled(Backend.Cargo, _cargoEnabled);

@@ -4,12 +4,12 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>QuickPackage</name>
-  <summary>Package manager for pacman, Flatpak, cargo and AUR</summary>
+  <summary>Package manager for pacman, APT, Flatpak, cargo and AUR</summary>
   <description>
     <p>QuickPackage manages system packages and developer toolchains from one window.</p>
     <ul>
-      <li>pacman, AUR (paru/yay), Flatpak and cargo backends</li>
-      <li>pacman/AUR in the main view, with isolated Flatpak, cargo, mise, rustup and fvm views in the sidebar</li>
+      <li>pacman, APT (Debian/Ubuntu), AUR (paru/yay), Flatpak and cargo backends</li>
+      <li>the active system package manager (pacman/AUR or APT) in the main view, with isolated Flatpak, cargo, mise, rustup and fvm views in the sidebar</li>
       <li>Update detection with available versions</li>
       <li>HTTP/SOCKS5 proxy support, light/dark themes and English/Chinese UI</li>
     </ul>

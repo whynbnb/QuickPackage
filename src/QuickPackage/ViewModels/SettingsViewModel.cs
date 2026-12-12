@@ -15,6 +15,7 @@ public partial class SettingsViewModel : ObservableObject
     private readonly string _initialTheme;
     private readonly bool _initialPacman;
     private readonly bool _initialAur;
+    private readonly bool _initialApt;
     private readonly bool _initialFlatpak;
     private readonly bool _initialCargo;
     private readonly bool _initialMise;
@@ -75,8 +76,16 @@ public partial class SettingsViewModel : ObservableObject
             config.GetInt("General", "DownloadTimeout", 3600), 60, 86_400);
         NetworkRetries = Math.Clamp(config.GetInt("General", "NetworkRetries", 2), 0, 10);
 
-        EnablePacman = _initialPacman = config.GetBool("General", "EnablePacman", true);
-        EnableAur = _initialAur = config.GetBool("General", "EnableAur", true);
+        var pacmanDefault = CommandRunner.HasExecutable("pacman");
+        var aptDefault = !pacmanDefault
+            && (CommandRunner.HasExecutable("apt-get")
+                || CommandRunner.HasExecutable("apt"));
+        EnablePacman = _initialPacman = config.GetBool(
+            "General", "EnablePacman", pacmanDefault);
+        EnableAur = _initialAur = config.GetBool(
+            "General", "EnableAur", pacmanDefault);
+        EnableApt = _initialApt = config.GetBool(
+            "General", "EnableApt", aptDefault);
         EnableFlatpak = _initialFlatpak = config.GetBool("General", "EnableFlatpak", true);
         EnableCargo = _initialCargo = config.GetBool("General", "EnableCargo", true);
         EnableMise = _initialMise = config.GetBool("General", "EnableMise", false);
@@ -89,6 +98,7 @@ public partial class SettingsViewModel : ObservableObject
         ProxyPort = proxy.Port;
         ProxyPacman = proxy.IsEnabledFor(Backend.Pacman);
         ProxyAur = proxy.IsEnabledFor(Backend.Aur);
+        ProxyApt = proxy.IsEnabledFor(Backend.Apt);
         ProxyFlatpak = proxy.IsEnabledFor(Backend.Flatpak);
         ProxyCargo = proxy.IsEnabledFor(Backend.Cargo);
         ProxyMise = proxy.IsEnabledFor(Backend.Mise);
@@ -118,8 +128,10 @@ public partial class SettingsViewModel : ObservableObject
     public string NetworkRetriesHint => Loc.T("Retry update checks, downloads and failed operations on unstable connections.");
     public string TimeoutsGroup => Loc.T("Timeouts");
     public string BackendsGroup => Loc.T("Package backends");
+    public string SystemBackendsHint => Loc.T("pacman and APT are alternative system package managers; a normal system uses one of them.");
     public string EnablePacmanText => Loc.T("Enable pacman");
     public string EnableAurText => Loc.T("Enable AUR");
+    public string EnableAptText => Loc.T("Enable APT");
     public string EnableFlatpakText => Loc.T("Enable Flatpak");
     public string EnableCargoText => Loc.T("Enable Cargo");
     public string DevGroup => Loc.T("Toolchain backends");
@@ -134,6 +146,8 @@ public partial class SettingsViewModel : ObservableObject
     public string AurHelperLabel => Loc.T("AUR helper:");
     public string AurHelperHint => Loc.T("No AUR helper (paru or yay) found");
     public bool HasAurHelper => AurHelpers.Any(item => item.IsEnabled);
+    public bool ShowAurHelper => CommandRunner.HasExecutable("pacman");
+    public bool ShowMissingAurHelper => ShowAurHelper && !HasAurHelper;
 
     public string ProxyGroup => Loc.T("Proxy");
     public string ProxyModeLabel => Loc.T("Mode:");
@@ -143,6 +157,7 @@ public partial class SettingsViewModel : ObservableObject
     public string ProxyPerBackendLabel => Loc.T("Use the proxy for:");
     public string ProxyPacmanText => "Pacman";
     public string ProxyAurText => "AUR";
+    public string ProxyAptText => "APT";
     public string ProxyFlatpakText => Loc.T("Flatpak");
     public string ProxyCargoText => Loc.T("Cargo");
     public string ProxyMiseText => "mise";
@@ -175,6 +190,9 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _enableAur;
+
+    [ObservableProperty]
+    private bool _enableApt;
 
     [ObservableProperty]
     private bool _enableFlatpak;
@@ -216,6 +234,9 @@ public partial class SettingsViewModel : ObservableObject
     private bool _proxyAur;
 
     [ObservableProperty]
+    private bool _proxyApt;
+
+    [ObservableProperty]
     private bool _proxyFlatpak;
 
     [ObservableProperty]
@@ -237,6 +258,7 @@ public partial class SettingsViewModel : ObservableObject
     public bool BackendsChanged =>
         EnablePacman != _initialPacman
         || EnableAur != _initialAur
+        || EnableApt != _initialApt
         || EnableFlatpak != _initialFlatpak
         || EnableCargo != _initialCargo
         || EnableMise != _initialMise
@@ -296,6 +318,7 @@ public partial class SettingsViewModel : ObservableObject
         _config.Set("General", "NetworkRetries", Math.Clamp((int)NetworkRetries, 0, 10));
         _config.Set("General", "EnablePacman", EnablePacman);
         _config.Set("General", "EnableAur", EnableAur);
+        _config.Set("General", "EnableApt", EnableApt);
         _config.Set("General", "EnableFlatpak", EnableFlatpak);
         _config.Set("General", "EnableCargo", EnableCargo);
         _config.Set("General", "EnableMise", EnableMise);
@@ -308,6 +331,7 @@ public partial class SettingsViewModel : ObservableObject
         _proxy.Port = (int)ProxyPort;
         _proxy.SetEnabled(Backend.Pacman, ProxyPacman);
         _proxy.SetEnabled(Backend.Aur, ProxyAur);
+        _proxy.SetEnabled(Backend.Apt, ProxyApt);
         _proxy.SetEnabled(Backend.Flatpak, ProxyFlatpak);
         _proxy.SetEnabled(Backend.Cargo, ProxyCargo);
         _proxy.SetEnabled(Backend.Mise, ProxyMise);

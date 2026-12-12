@@ -19,12 +19,12 @@
         <Border Classes="pane" Padding="14">
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="{Binding PacmanSection}" FontWeight="SemiBold" FontSize="14"
+              <TextBlock Text="{Binding SystemSection}" FontWeight="SemiBold" FontSize="14"
                          VerticalAlignment="Center"/>
-              <TextBlock Grid.Column="1" Text="{Binding PacmanSize}" FontWeight="SemiBold"
+              <TextBlock Grid.Column="1" Text="{Binding SystemSize}" FontWeight="SemiBold"
                          FontSize="18" VerticalAlignment="Center"/>
             </Grid>
-            <TextBlock Text="{Binding PacmanPath}" Classes="subtle" FontSize="11"/>
+            <TextBlock Text="{Binding SystemPath}" Classes="subtle" FontSize="11"/>
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button Classes="toolbar" Content="{Binding CleanUninstalledText}"
                       Click="OnCleanUninstalled" IsEnabled="{Binding !IsBusy}"/>
@@ -40,21 +40,21 @@
             <Expander Margin="0,4,0,0" IsExpanded="True"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
               <Expander.Header>
-                <TextBlock Text="{Binding PacmanContentsHeader}" FontSize="12"/>
+                <TextBlock Text="{Binding SystemContentsHeader}" FontSize="12"/>
               </Expander.Header>
               <Grid RowDefinitions="Auto,Auto,*" RowSpacing="6" Height="250" Margin="0,6,0,0">
-                <TextBox Text="{Binding PacmanSearchText, Mode=TwoWay}"
+                <TextBox Text="{Binding SystemSearchText, Mode=TwoWay}"
                          PlaceholderText="{Binding FilterPlaceholder}"/>
                 <Grid Grid.Row="1" ColumnDefinitions="*,90,90" ColumnSpacing="8">
                   <TextBlock Text="{Binding PackageVersionHeader}" Classes="subtle" FontSize="11"/>
                   <TextBlock Grid.Column="1" Text="{Binding SizeHeader}" Classes="subtle" FontSize="11"/>
                   <TextBlock Grid.Column="2" Text="{Binding StatusHeader}" Classes="subtle" FontSize="11"/>
                 </Grid>
-                <ListBox Grid.Row="2" ItemsSource="{Binding PacmanEntries}" BorderThickness="0"
+                <ListBox Grid.Row="2" ItemsSource="{Binding SystemEntries}" BorderThickness="0"
                          Background="Transparent"
                          ScrollViewer.VerticalScrollBarVisibility="Auto"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         IsVisible="{Binding HasPacmanEntries}">
+                         IsVisible="{Binding HasSystemEntries}">
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:CacheEntryViewModel">
                       <Grid ColumnDefinitions="*,90,90" ColumnSpacing="8" Margin="0,1">
@@ -73,15 +73,15 @@
                     </DataTemplate>
                   </ListBox.ItemTemplate>
                 </ListBox>
-                <TextBlock Grid.Row="2" Text="{Binding NoPacmanEntriesText}" Classes="subtle"
-                           IsVisible="{Binding !HasPacmanEntries}" FontSize="12"
+                <TextBlock Grid.Row="2" Text="{Binding NoSystemEntriesText}" Classes="subtle"
+                           IsVisible="{Binding !HasSystemEntries}" FontSize="12"
                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Grid>
             </Expander>
           </StackPanel>
         </Border>
 
-        <Border Classes="pane" Padding="14">
+        <Border Classes="pane" Padding="14" IsVisible="{Binding !IsAptSystem}">
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">

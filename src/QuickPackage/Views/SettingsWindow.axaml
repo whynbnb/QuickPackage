@@ -77,23 +77,28 @@
 
         <GroupBox Header="{Binding BackendsGroup}">
           <StackPanel>
-          <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" RowSpacing="8" ColumnSpacing="8">
+          <TextBlock Text="{Binding SystemBackendsHint}" Classes="subtle" FontSize="11"
+                     TextWrapping="Wrap" Margin="0,0,0,8"/>
+          <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="8">
             <CheckBox Grid.Row="0" Grid.Column="0" Content="{Binding EnablePacmanText}"
                       IsChecked="{Binding EnablePacman, Mode=TwoWay}"/>
-            <CheckBox Grid.Row="0" Grid.Column="1" Content="{Binding EnableAurText}"
+            <CheckBox Grid.Row="0" Grid.Column="1" Content="{Binding EnableAptText}"
+                      IsChecked="{Binding EnableApt, Mode=TwoWay}"/>
+            <CheckBox Grid.Row="1" Grid.Column="0" Content="{Binding EnableAurText}"
                       IsChecked="{Binding EnableAur, Mode=TwoWay}"/>
-            <CheckBox Grid.Row="1" Grid.Column="0" Content="{Binding EnableFlatpakText}"
+            <CheckBox Grid.Row="1" Grid.Column="1" Content="{Binding EnableFlatpakText}"
                       IsChecked="{Binding EnableFlatpak, Mode=TwoWay}"/>
-            <CheckBox Grid.Row="1" Grid.Column="1" Content="{Binding EnableCargoText}"
+            <CheckBox Grid.Row="2" Grid.Column="0" Content="{Binding EnableCargoText}"
                       IsChecked="{Binding EnableCargo, Mode=TwoWay}"/>
           </Grid>
-          <Grid ColumnDefinitions="120,*" Margin="0,10,0,0">
+          <Grid ColumnDefinitions="120,*" Margin="0,10,0,0"
+                IsVisible="{Binding ShowAurHelper}">
             <TextBlock Text="{Binding AurHelperLabel}" VerticalAlignment="Center"/>
             <ComboBox Grid.Column="1" ItemsSource="{Binding AurHelpers}"
                       SelectedItem="{Binding SelectedAurHelper, Mode=TwoWay}"
                       HorizontalAlignment="Stretch"/>
           </Grid>
-          <TextBlock Text="{Binding AurHelperHint}" IsVisible="{Binding !HasAurHelper}"
+          <TextBlock Text="{Binding AurHelperHint}" IsVisible="{Binding ShowMissingAurHelper}"
                      FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,4,0,0"/>
           </StackPanel>
         </GroupBox>
@@ -144,9 +149,11 @@
                         IsChecked="{Binding ProxyPacman, Mode=TwoWay}"/>
               <CheckBox Grid.Row="0" Grid.Column="1" Content="{Binding ProxyAurText}"
                         IsChecked="{Binding ProxyAur, Mode=TwoWay}"/>
-              <CheckBox Grid.Row="0" Grid.Column="2" Content="{Binding ProxyFlatpakText}"
+              <CheckBox Grid.Row="0" Grid.Column="2" Content="{Binding ProxyAptText}"
+                        IsChecked="{Binding ProxyApt, Mode=TwoWay}"/>
+              <CheckBox Grid.Row="0" Grid.Column="3" Content="{Binding ProxyFlatpakText}"
                         IsChecked="{Binding ProxyFlatpak, Mode=TwoWay}"/>
-              <CheckBox Grid.Row="0" Grid.Column="3" Content="{Binding ProxyCargoText}"
+              <CheckBox Grid.Row="1" Grid.Column="3" Content="{Binding ProxyCargoText}"
                         IsChecked="{Binding ProxyCargo, Mode=TwoWay}"/>
               <CheckBox Grid.Row="1" Grid.Column="0" Content="{Binding ProxyMiseText}"
                         IsChecked="{Binding ProxyMise, Mode=TwoWay}"/>

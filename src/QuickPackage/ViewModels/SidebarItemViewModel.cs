@@ -44,6 +44,10 @@ public sealed partial class SidebarItemViewModel : ObservableObject
     [ObservableProperty]
     private bool _isActive;
 
+    /// <summary>Arch-only entries (news, mirrors) are hidden on APT systems.</summary>
+    [ObservableProperty]
+    private bool _isVisible = true;
+
     [ObservableProperty]
     private string _badge = string.Empty;
 

@@ -17,15 +17,17 @@ public sealed class CacheEntryViewModel
     public IBrush? StatusForeground { get; init; }
 }
 
-/// <summary>Shows the pacman/AUR cache sizes, contents and native cleanup.</summary>
+/// <summary>Shows the system package cache (pacman or APT), AUR cache and native cleanup.</summary>
 public partial class CacheViewModel : ObservableObject
 {
     private readonly PackageManager _manager;
-    private readonly List<CacheEntryViewModel> _pacmanAll = [];
+    private readonly List<CacheEntryViewModel> _systemAll = [];
 
     public CacheViewModel(PackageManager manager)
     {
         _manager = manager;
+        IsAptSystem = manager.SystemBackend == Backend.Apt;
+        SystemPath = IsAptSystem ? "/var/cache/apt/archives" : "/var/cache/pacman/pkg";
         _ = RefreshAsync();
     }
 
@@ -33,10 +35,13 @@ public partial class CacheViewModel : ObservableObject
     private bool _isBusy;
 
     [ObservableProperty]
-    private string _pacmanPath = "/var/cache/pacman/pkg";
+    private bool _isAptSystem;
 
     [ObservableProperty]
-    private string _pacmanSize = "…";
+    private string _systemPath = string.Empty;
+
+    [ObservableProperty]
+    private string _systemSize = "…";
 
     [ObservableProperty]
     private string _aurPath = string.Empty;
@@ -57,44 +62,50 @@ public partial class CacheViewModel : ObservableObject
     private bool _hasFlatpak;
 
     [ObservableProperty]
-    private bool _hasPacmanEntries;
+    private bool _hasSystemEntries;
 
     [ObservableProperty]
     private bool _hasAurEntries;
 
     [ObservableProperty]
-    private string _pacmanContentsHeader = string.Empty;
+    private string _systemContentsHeader = string.Empty;
 
     [ObservableProperty]
     private string _aurContentsHeader = string.Empty;
 
     [ObservableProperty]
-    private string _pacmanSearchText = string.Empty;
+    private string _systemSearchText = string.Empty;
 
     [ObservableProperty]
     private string _statusMessage = string.Empty;
 
-    public ObservableCollection<CacheEntryViewModel> PacmanEntries { get; } = [];
+    public ObservableCollection<CacheEntryViewModel> SystemEntries { get; } = [];
 
     public ObservableCollection<CacheEntryViewModel> AurEntries { get; } = [];
 
     public string Title => Loc.T("Cache cleanup");
-    public string Subtitle => Loc.T("Clean the local package caches used by pacman and the AUR helper.");
-    public string PacmanSection => Loc.T("pacman cache");
+    public string Subtitle => IsAptSystem
+        ? Loc.T("Clean the local package cache used by APT.")
+        : Loc.T("Clean the local package caches used by pacman and the AUR helper.");
+    public string SystemSection => IsAptSystem ? Loc.T("APT cache") : Loc.T("pacman cache");
     public string AurSection => Loc.T("AUR helper cache");
     public string FlatpakSection => Loc.T("Flatpak runtimes");
     public string FlatpakHint => Loc.T("Remove runtimes that are no longer needed by any installed Flatpak application.");
     public string CleanFlatpakText => Loc.T("Remove unused runtimes");
-    public string CleanUninstalledText => Loc.T("Clean uninstalled versions");
+    public string CleanUninstalledText => IsAptSystem
+        ? Loc.T("Clean obsolete packages")
+        : Loc.T("Clean uninstalled versions");
     public string KeepLatestText => Loc.T("Keep only the latest version");
     public string CleanAllText => Loc.T("Clean all");
     public string CleanAurText => Loc.T("Clean AUR cache");
     public string RefreshText => Loc.T("Refresh sizes");
     public string CloseText => Loc.T("Close");
     public string FilterPlaceholder => Loc.T("Filter cached packages…");
-    public string NoPacmanEntriesText => Loc.T("No cached packages");
+    public string NoSystemEntriesText => Loc.T("No cached packages");
     public string NoAurEntriesText => Loc.T("No cached AUR sources");
-    public string PaccacheHint => Loc.T("paccache is used when available; otherwise pacman -Sc is used.");
+    public string PaccacheHint => IsAptSystem
+        ? Loc.T("apt-get autoclean removes obsolete .deb files; Clean all empties the whole APT cache.")
+        : Loc.T("paccache is used when available; otherwise pacman -Sc is used.");
     public string AurHint => Loc.T("Uses the helper's native -Sc/-Scc flags.");
     public string NoAurHelperText => Loc.T("No AUR helper (paru or yay) found");
     public string VersionHeader => Loc.T("Version");
@@ -102,7 +113,15 @@ public partial class CacheViewModel : ObservableObject
     public string SizeHeader => Loc.T("Size");
     public string StatusHeader => Loc.T("Status");
 
-    partial void OnPacmanSearchTextChanged(string value) => ApplyPacmanFilter();
+    partial void OnSystemSearchTextChanged(string value) => ApplySystemFilter();
+
+    partial void OnIsAptSystemChanged(bool value)
+    {
+        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(SystemSection));
+        OnPropertyChanged(nameof(CleanUninstalledText));
+        OnPropertyChanged(nameof(PaccacheHint));
+    }
 
     public async Task RefreshAsync()
     {
@@ -112,17 +131,21 @@ public partial class CacheViewModel : ObservableObject
         try
         {
             var usage = await _manager.GetCacheUsageAsync(CancellationToken.None);
-            PacmanPath = usage.PacmanPath;
-            PacmanSize = usage.PacmanSize;
+            IsAptSystem = usage.SystemBackend == Backend.Apt;
+            SystemPath = usage.SystemPath;
+            SystemSize = usage.SystemSize;
             AurHelper = usage.AurHelper;
             AurPath = usage.AurPath;
             AurSize = usage.AurSize;
             HasPaccache = usage.HasPaccache;
             HasAurHelper = usage.AurHelper.Length > 0;
             HasFlatpak = CommandRunner.HasExecutable("flatpak");
+            OnPropertyChanged(nameof(Subtitle));
+            OnPropertyChanged(nameof(SystemSection));
+            OnPropertyChanged(nameof(PaccacheHint));
 
             var installed = await _manager.GetInstalledVersionsAsync(CancellationToken.None);
-            LoadPacmanContents(installed);
+            LoadSystemContents(installed);
             LoadAurContents();
         }
         catch (Exception exception)
@@ -135,8 +158,8 @@ public partial class CacheViewModel : ObservableObject
         }
     }
 
-    public Task CleanPacmanAsync(PackageManager.CacheCleanMode mode)
-        => RunAsync(() => _manager.CleanPacmanCacheAsync(mode, CancellationToken.None));
+    public Task CleanSystemAsync(PackageManager.CacheCleanMode mode)
+        => RunAsync(() => _manager.CleanSystemCacheAsync(mode, CancellationToken.None));
 
     public Task CleanAurAsync(bool all)
         => RunAsync(() => _manager.CleanAurCacheAsync(all, CancellationToken.None));
@@ -169,16 +192,18 @@ public partial class CacheViewModel : ObservableObject
         await RefreshAsync();
     }
 
-    private void LoadPacmanContents(Dictionary<string, string> installed)
+    private void LoadSystemContents(Dictionary<string, string> installed)
     {
-        _pacmanAll.Clear();
+        _systemAll.Clear();
         try
         {
-            foreach (var file in Directory.EnumerateFiles(PacmanPath))
+            foreach (var file in Directory.EnumerateFiles(SystemPath))
             {
                 var fileName = Path.GetFileName(file);
-                var match = PacmanCacheFileRegex().Match(fileName);
-                if (!match.Success)
+                var parsed = IsAptSystem
+                    ? ParseAptCacheName(fileName)
+                    : ParsePacmanCacheName(fileName);
+                if (parsed is null)
                     continue;
 
                 long length;
@@ -191,15 +216,14 @@ public partial class CacheViewModel : ObservableObject
                     continue;
                 }
 
-                var name = match.Groups["name"].Value;
-                var version = match.Groups["version"].Value;
+                var (name, version) = parsed.Value;
                 var (status, brush) = !installed.TryGetValue(name, out var installedVersion)
                     ? (Loc.T("Not installed"), AbsentBrush)
                     : installedVersion == version
                         ? (Loc.T("Installed"), CurrentBrush)
                         : (Loc.T("Old version"), OldBrush);
 
-                _pacmanAll.Add(new CacheEntryViewModel
+                _systemAll.Add(new CacheEntryViewModel
                 {
                     Name = name,
                     Version = version,
@@ -214,7 +238,7 @@ public partial class CacheViewModel : ObservableObject
             // The cache directory may be missing or partially unreadable.
         }
 
-        _pacmanAll.Sort((a, b) =>
+        _systemAll.Sort((a, b) =>
         {
             var byName = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
             return byName != 0
@@ -222,9 +246,27 @@ public partial class CacheViewModel : ObservableObject
                 : string.Compare(b.Version, a.Version, StringComparison.Ordinal);
         });
 
-        HasPacmanEntries = _pacmanAll.Count > 0;
-        PacmanContentsHeader = Loc.T("%1 cached packages", _pacmanAll.Count);
-        ApplyPacmanFilter();
+        HasSystemEntries = _systemAll.Count > 0;
+        SystemContentsHeader = Loc.T("%1 cached packages", _systemAll.Count);
+        ApplySystemFilter();
+    }
+
+    private static (string Name, string Version)? ParsePacmanCacheName(string fileName)
+    {
+        var match = PacmanCacheFileRegex().Match(fileName);
+        if (!match.Success)
+            return null;
+        return (match.Groups["name"].Value, match.Groups["version"].Value);
+    }
+
+    private static (string Name, string Version)? ParseAptCacheName(string fileName)
+    {
+        if (!fileName.EndsWith(".deb", StringComparison.OrdinalIgnoreCase))
+            return null;
+        var parts = fileName[..^4].Split('_');
+        if (parts.Length < 3)
+            return null;
+        return (string.Join('_', parts[..^2]), parts[^2]);
     }
 
     private void LoadAurContents()
@@ -247,11 +289,11 @@ public partial class CacheViewModel : ObservableObject
         AurContentsHeader = Loc.T("%1 cached AUR packages", AurEntries.Count);
     }
 
-    private void ApplyPacmanFilter()
+    private void ApplySystemFilter()
     {
-        var search = PacmanSearchText.Trim();
-        PacmanEntries.Clear();
-        foreach (var entry in _pacmanAll)
+        var search = SystemSearchText.Trim();
+        SystemEntries.Clear();
+        foreach (var entry in _systemAll)
         {
             if (search.Length > 0
                 && !entry.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
@@ -259,7 +301,7 @@ public partial class CacheViewModel : ObservableObject
             {
                 continue;
             }
-            PacmanEntries.Add(entry);
+            SystemEntries.Add(entry);
         }
     }
 

@@ -12,6 +12,7 @@ public sealed partial class PackageManager
     {
         [Backend.Pacman] = true,
         [Backend.Aur] = true,
+        [Backend.Apt] = false,
         [Backend.Flatpak] = true,
         [Backend.Cargo] = true,
         // Developer tool backends are optional and disabled by default.
@@ -84,9 +85,44 @@ public sealed partial class PackageManager
     /// <summary>Raised when a user operation (install/remove/update) ends.</summary>
     public event Action<bool, string>? OperationFinished;
 
-    public void SetBackendEnabled(Backend backend, bool enabled) => _enabled[backend] = enabled;
+    private Backend? _systemBackendCache;
+
+    public void SetBackendEnabled(Backend backend, bool enabled)
+    {
+        _enabled[backend] = enabled;
+        _systemBackendCache = null;
+    }
 
     public bool IsBackendEnabled(Backend backend) => _enabled.GetValueOrDefault(backend);
+
+    /// <summary>
+    /// The system package manager actually usable on this machine. pacman and
+    /// APT occupy the same role, so a system normally uses only one of them;
+    /// pacman wins when both happen to be installed.
+    /// </summary>
+    public Backend SystemBackend => _systemBackendCache ??= DetectSystemBackend();
+
+    private Backend DetectSystemBackend()
+    {
+        var pacman = _enabled.GetValueOrDefault(Backend.Pacman)
+            && CommandRunner.HasExecutable("pacman");
+        var apt = _enabled.GetValueOrDefault(Backend.Apt)
+            && (CommandRunner.HasExecutable("apt-get")
+                || CommandRunner.HasExecutable("apt"));
+        if (pacman)
+            return Backend.Pacman;
+        if (apt)
+            return Backend.Apt;
+        // Fall back to whichever backend the user enabled so the UI can
+        // still show the disabled/missing-tools state consistently.
+        return _enabled.GetValueOrDefault(Backend.Pacman)
+            ? Backend.Pacman
+            : Backend.Apt;
+    }
+
+    public bool IsCoreBackend(Backend backend)
+        => backend == SystemBackend
+            || (SystemBackend == Backend.Pacman && backend == Backend.Aur);
 
     public void SetProxy(ProxySettings proxy)
     {
@@ -135,22 +171,34 @@ public sealed partial class PackageManager
                 available ?? CommandRunner.HasExecutable(tool),
                 purpose));
 
-        if (_enabled[Backend.Pacman] || _enabled[Backend.Aur])
+        if (SystemBackend == Backend.Pacman
+            && (_enabled[Backend.Pacman] || _enabled[Backend.Aur]))
         {
             Add(Backend.Pacman, "pacman", true, "Package manager");
             Add(Backend.Pacman, "sudo", true, "Administrator privileges");
         }
 
-        if (_enabled[Backend.Pacman])
+        if (SystemBackend == Backend.Pacman && _enabled[Backend.Pacman])
         {
             Add(Backend.Pacman, "checkupdates", true, "Package update checks");
             Add(Backend.Pacman, "paccache", false, "Cache cleanup");
         }
 
-        if (_enabled[Backend.Aur])
+        if (SystemBackend == Backend.Pacman && _enabled[Backend.Aur])
         {
             var helper = AurHelper();
             Add(Backend.Aur, helper ?? "paru / yay", true, "AUR helper", helper is not null);
+        }
+
+        if (SystemBackend == Backend.Apt && _enabled[Backend.Apt])
+        {
+            Add(Backend.Apt, "apt-get", true, "Package manager");
+            Add(Backend.Apt, "apt", false, "Package listings and update checks");
+            Add(Backend.Apt, "dpkg", true, "Package database");
+            Add(Backend.Apt, "dpkg-query", true, "Installed package queries");
+            Add(Backend.Apt, "apt-cache", true, "Package metadata");
+            Add(Backend.Apt, "apt-mark", true, "Install reason tracking");
+            Add(Backend.Apt, "sudo", true, "Administrator privileges");
         }
 
         if (_enabled[Backend.Flatpak])
@@ -182,16 +230,25 @@ public sealed partial class PackageManager
     }
 
     public sealed record CacheUsage(
-        string PacmanPath,
-        string PacmanSize,
+        Backend SystemBackend,
+        string SystemPath,
+        string SystemSize,
         string AurHelper,
         string AurPath,
         string AurSize,
         bool HasPaccache);
 
-    /// <summary>Sizes of the pacman package cache and the AUR helper cache.</summary>
+    /// <summary>Sizes of the active system package cache and the AUR helper cache.</summary>
     public async Task<CacheUsage> GetCacheUsageAsync(CancellationToken cancellationToken)
     {
+        if (SystemBackend == Backend.Apt)
+        {
+            const string aptCache = "/var/cache/apt/archives";
+            var size = await DirectorySizeAsync(aptCache, cancellationToken).ConfigureAwait(false);
+            return new CacheUsage(
+                Backend.Apt, aptCache, size, string.Empty, string.Empty, string.Empty, false);
+        }
+
         const string pacmanCache = "/var/cache/pacman/pkg";
         var helper = AurHelper() ?? string.Empty;
         var aurPath = helper switch
@@ -207,6 +264,7 @@ public sealed partial class PackageManager
             : await DirectorySizeAsync(aurPath, cancellationToken).ConfigureAwait(false);
 
         return new CacheUsage(
+            Backend.Pacman,
             pacmanCache,
             pacmanSize,
             helper,
@@ -216,14 +274,26 @@ public sealed partial class PackageManager
     }
 
     /// <summary>
-    /// Removes cached pacman packages. Prefers paccache (pacman-contrib) and
-    /// falls back to pacman -Sc when it is not installed.
+    /// Removes cached packages for the active system backend. pacman prefers
+    /// paccache and falls back to pacman -Sc; APT uses its native clean and
+    /// autoclean actions.
     /// </summary>
-    public async Task<CommandRunner.Result> CleanPacmanCacheAsync(
+    public async Task<CommandRunner.Result> CleanSystemCacheAsync(
         CacheCleanMode mode, CancellationToken cancellationToken)
     {
         if (!(await EnsureSudoAsync(cancellationToken).ConfigureAwait(false)).Ok)
             return new CommandRunner.Result(false, Loc.T("Authentication failed"));
+
+        if (SystemBackend == Backend.Apt)
+        {
+            var action = mode == CacheCleanMode.All ? "clean" : "autoclean";
+            Report(Loc.T("Cleaning APT cache…"));
+            var aptRun = await CommandRunner.RunAsync(
+                "sudo", ["apt-get", action, "-y"], _downloadTimeoutMilliseconds,
+                AptEnvironment(), cancellationToken, operation: true).ConfigureAwait(false);
+            Report(aptRun.Ok ? Loc.T("Cache cleaned") : Loc.T("Failed: %1", "APT cache"));
+            return aptRun;
+        }
 
         string executable;
         List<string> arguments;
@@ -302,7 +372,8 @@ public sealed partial class PackageManager
     {
         var messages = new List<string>();
 
-        if (_enabled[Backend.Pacman] || _enabled[Backend.Aur])
+        if (SystemBackend == Backend.Pacman
+            && (_enabled[Backend.Pacman] || _enabled[Backend.Aur]))
         {
             if (!(await EnsureSudoAsync(cancellationToken).ConfigureAwait(false)).Ok)
                 return new CommandRunner.Result(false, Loc.T("Authentication failed"));
@@ -314,6 +385,20 @@ public sealed partial class PackageManager
             if (!run.Ok)
                 return run;
             messages.Add("pacman");
+        }
+
+        if (SystemBackend == Backend.Apt && _enabled[Backend.Apt])
+        {
+            if (!(await EnsureSudoAsync(cancellationToken).ConfigureAwait(false)).Ok)
+                return new CommandRunner.Result(false, Loc.T("Authentication failed"));
+
+            Report(Loc.T("Syncing package databases…"));
+            var run = await RunNetworkAsync(
+                "sudo", ["apt-get", "update", "-y"], _downloadTimeoutMilliseconds,
+                AptEnvironment(), cancellationToken, operation: true).ConfigureAwait(false);
+            if (!run.Ok)
+                return run;
+            messages.Add("APT");
         }
 
         if (_enabled[Backend.Flatpak])
@@ -329,9 +414,12 @@ public sealed partial class PackageManager
         return new CommandRunner.Result(true, string.Join("\n", messages));
     }
 
-    /// <summary>Currently installed pacman package versions (repo + foreign).</summary>
+    /// <summary>Currently installed pacman or APT package versions.</summary>
     public async Task<Dictionary<string, string>> GetInstalledVersionsAsync(CancellationToken cancellationToken)
     {
+        if (SystemBackend == Backend.Apt)
+            return await QueryAptInstalledVersionsAsync(cancellationToken).ConfigureAwait(false);
+
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         var environment = EnvironmentWith(Backend.Pacman, ("LANG", "C"), ("LC_ALL", "C"));
         var run = await CommandRunner.RunAsync(
@@ -376,10 +464,12 @@ public sealed partial class PackageManager
         var lookup = BuildSnapshotLookup(loaded);
         var entries = new List<SnapshotEntry>();
 
-        if (_enabled[Backend.Pacman])
+        if (SystemBackend == Backend.Pacman && _enabled[Backend.Pacman])
             await AddPacmanExportAsync(entries, Backend.Pacman, "-Qn", lookup, loaded, cancellationToken).ConfigureAwait(false);
-        if (_enabled[Backend.Aur])
+        if (SystemBackend == Backend.Pacman && _enabled[Backend.Aur])
             await AddPacmanExportAsync(entries, Backend.Aur, "-Qm", lookup, loaded, cancellationToken).ConfigureAwait(false);
+        if (SystemBackend == Backend.Apt && _enabled[Backend.Apt])
+            await AddAptExportAsync(entries, lookup, loaded, cancellationToken).ConfigureAwait(false);
         if (_enabled[Backend.Flatpak])
             await AddFlatpakExportAsync(entries, lookup, loaded, cancellationToken).ConfigureAwait(false);
         if (_enabled[Backend.Cargo])
@@ -444,7 +534,7 @@ public sealed partial class PackageManager
             Size = package?.Size ?? string.Empty,
             InstallDate = package?.InstallDate ?? string.Empty,
             Architecture = package?.Architecture ?? string.Empty,
-            Explicit = backend is Backend.Pacman or Backend.Aur
+            Explicit = backend is Backend.Pacman or Backend.Aur or Backend.Apt
                 ? package?.Explicit ?? false
                 : null,
             Orphan = package?.Orphan ?? false,
@@ -575,7 +665,7 @@ public sealed partial class PackageManager
                 Size = package.Size,
                 InstallDate = package.InstallDate,
                 Architecture = package.Architecture,
-                Explicit = backend is Backend.Pacman or Backend.Aur ? package.Explicit : null,
+                Explicit = backend is Backend.Pacman or Backend.Aur or Backend.Apt ? package.Explicit : null,
                 Orphan = package.Orphan,
             });
         }
@@ -608,11 +698,14 @@ public sealed partial class PackageManager
     {
         bool Wants(Backend backend) => backends is null || backends.Contains(backend);
         var tasks = new List<Task<(Backend Backend, QueryResult Result)>>();
-        if ((_enabled[Backend.Pacman] || _enabled[Backend.Aur])
+        if (SystemBackend == Backend.Pacman
+            && (_enabled[Backend.Pacman] || _enabled[Backend.Aur])
             && (Wants(Backend.Pacman) || Wants(Backend.Aur)))
         {
             tasks.Add(Wrap(Backend.Pacman, QueryPacmanAsync(cancellationToken)));
         }
+        if (SystemBackend == Backend.Apt && _enabled[Backend.Apt] && Wants(Backend.Apt))
+            tasks.Add(Wrap(Backend.Apt, QueryAptAsync(cancellationToken)));
         if (_enabled[Backend.Flatpak] && Wants(Backend.Flatpak))
             tasks.Add(Wrap(Backend.Flatpak, QueryFlatpakAsync(cancellationToken)));
         if (_enabled[Backend.Cargo] && Wants(Backend.Cargo))
@@ -1194,10 +1287,12 @@ public sealed partial class PackageManager
         var helper = AurHelper();
         var tasks = new List<Task<(Backend Key, Dictionary<string, string> Updates)>>();
 
-        if (_enabled[Backend.Pacman])
+        if (SystemBackend == Backend.Pacman && _enabled[Backend.Pacman])
             tasks.Add(Wrap(Backend.Pacman, QueryPacmanUpdatesAsync(cancellationToken)));
-        if (_enabled[Backend.Aur] && helper is not null)
+        if (SystemBackend == Backend.Pacman && _enabled[Backend.Aur] && helper is not null)
             tasks.Add(Wrap(Backend.Aur, AurUpdateNamesAsync(helper!, cancellationToken)));
+        if (SystemBackend == Backend.Apt && _enabled[Backend.Apt])
+            tasks.Add(Wrap(Backend.Apt, AptUpdateNamesAsync(cancellationToken)));
         if (_enabled[Backend.Flatpak])
             tasks.Add(Wrap(Backend.Flatpak, FlatpakUpdateNamesAsync(cancellationToken)));
         if (_enabled[Backend.Cargo])
@@ -1385,6 +1480,9 @@ public sealed partial class PackageManager
     public async Task<PackageFilesResult> GetPackageFilesAsync(
         Package package, CancellationToken cancellationToken)
     {
+        if (package.Backend == Backend.Apt)
+            return await GetAptPackageFilesAsync(package, cancellationToken).ConfigureAwait(false);
+
         var environment = EnvironmentWith(Backend.Pacman, ("LANG", "C"), ("LC_ALL", "C"));
         var files = new List<string>();
         var query = await CommandRunner.RunAsync(
@@ -1547,6 +1645,9 @@ public sealed partial class PackageManager
         {
             var pacman = packages.Where(p => p.Backend == Backend.Pacman).ToList();
             var aur = packages.Where(p => p.Backend == Backend.Aur).ToList();
+            var apt = packages
+                .Where(p => p.Backend == Backend.Apt && !p.Ignored)
+                .ToList();
             if (pacman.Count > 0)
             {
                 var arguments = new List<string> { "pacman", "-Syu", "--noconfirm" };
@@ -1577,7 +1678,8 @@ public sealed partial class PackageManager
                 }
             }
             foreach (var package in packages.Where(p =>
-                         p.Backend is not (Backend.Pacman or Backend.Aur or Backend.Mise or Backend.Rustup)))
+                         p.Backend is not (Backend.Pacman or Backend.Aur or Backend.Mise
+                             or Backend.Rustup or Backend.Apt)))
             {
                 var arguments = BuildArguments(operation, package, package.EffectiveId, new OperationState());
                 if (arguments is not null)
@@ -1585,6 +1687,17 @@ public sealed partial class PackageManager
                 items.Add(new PreviewItem(
                     Loc.T("Upgrade"), package.Name, package.Version,
                     package.NewVersion, package.Origin, 0, 0));
+            }
+            if (apt.Count > 0)
+            {
+                var (aptItems, aptError, aptCommand) = await PreviewAptAsync(
+                    operation, apt, cancellationToken).ConfigureAwait(false);
+                if (aptError.Length > 0)
+                    error = aptError;
+                if (aptCommand.Length > 0)
+                    commands.Add(aptCommand);
+                items.AddRange(aptItems);
+                notes = Loc.T("APT upgrades only the selected packages (apt-get install --only-upgrade).");
             }
             if (packages.Any(p => p.Backend == Backend.Mise))
             {
@@ -1706,8 +1819,21 @@ public sealed partial class PackageManager
                 }
             }
 
+            var apt = packages.Where(p => p.Backend == Backend.Apt).ToList();
+            if (apt.Count > 0)
+            {
+                var (aptItems, aptError, aptCommand) = await PreviewAptAsync(
+                    PackageOperation.Install, apt, cancellationToken).ConfigureAwait(false);
+                if (aptError.Length > 0)
+                    error = aptError;
+                else
+                    items.AddRange(aptItems);
+                if (aptCommand.Length > 0)
+                    commands.Add(aptCommand);
+            }
+
             foreach (var package in packages.Where(p =>
-                         p.Backend is not (Backend.Pacman or Backend.Aur)))
+                         p.Backend is not (Backend.Pacman or Backend.Aur or Backend.Apt)))
             {
                 var arguments = BuildArguments(PackageOperation.Install, package, package.EffectiveId, new OperationState());
                 if (arguments is not null)
@@ -1719,8 +1845,21 @@ public sealed partial class PackageManager
         }
         if (operation == PackageOperation.Remove)
         {
+            var apt = packages.Where(p => p.Backend == Backend.Apt).ToList();
+            if (apt.Count > 0)
+            {
+                var (aptItems, aptError, aptCommand) = await PreviewAptAsync(
+                    PackageOperation.Remove, apt, cancellationToken).ConfigureAwait(false);
+                if (aptError.Length > 0)
+                    error = aptError;
+                else
+                    items.AddRange(aptItems);
+                if (aptCommand.Length > 0)
+                    commands.Add(aptCommand);
+            }
+
             foreach (var package in packages.Where(p =>
-                         p.Backend is not (Backend.Pacman or Backend.Aur)))
+                         p.Backend is not (Backend.Pacman or Backend.Aur or Backend.Apt)))
             {
                 var arguments = BuildArguments(
                     PackageOperation.Remove, package, package.EffectiveId, new OperationState());
@@ -1944,6 +2083,8 @@ public sealed partial class PackageManager
         "bytes missing", "partial file", "ssl connect", "tls handshake",
         "failed to retrieve", "failed to download", "error downloading",
         "the requested url returned error: 5", "http/2 stream",
+        "failed to fetch", "unable to fetch", "temporary failure resolving",
+        "could not connect", "hash sum mismatch",
         "下载失败", "无法下载", "未能下载", "下载中断", "网络错误",
         "网络连接", "网络不可达", "连接超时", "连接失败", "超时",
         "响应结束", "传输中断",
@@ -1971,7 +2112,7 @@ public sealed partial class PackageManager
         // pacman and AUR helper operations need root. Ask for the password
         // up front instead of letting sudo fail with "no tty present".
         string? sudoPassword = null;
-        if (packages.Any(package => package.Backend is Backend.Pacman or Backend.Aur))
+        if (packages.Any(package => package.Backend is Backend.Pacman or Backend.Aur or Backend.Apt))
         {
             var sudo = await EnsureSudoAsync(cancellationToken).ConfigureAwait(false);
             if (!sudo.Ok)
@@ -2061,6 +2202,36 @@ public sealed partial class PackageManager
                 }
             }
 
+            if (packages.Any(p => p.Backend == Backend.Apt) && !cancellationToken.IsCancellationRequested)
+            {
+                // APT's per-package upgrade keeps the scope explicit and honors
+                // the app's ignored set without changing system hold marks.
+                var ids = packages
+                    .Where(p => p.Backend == Backend.Apt && !p.Ignored)
+                    .Select(p => p.EffectiveId)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+                if (ids.Count > 0)
+                {
+                    Report(Loc.T("Upgrading APT packages…"));
+                    var arguments = new List<string>
+                        { "apt-get", "install", "--only-upgrade", "-y",
+                          "-o", "Dpkg::Options::=--force-confdef",
+                          "-o", "Dpkg::Options::=--force-confold" };
+                    arguments.AddRange(ids);
+                    var run = await RunNetworkAsync(
+                        "sudo", arguments, _downloadTimeoutMilliseconds,
+                        AptEnvironment(), cancellationToken, operation: true)
+                        .ConfigureAwait(false);
+                    if (!run.Ok)
+                    {
+                        state.Ok = false;
+                        state.LastError = Loc.T("APT upgrade: %1", Tail(run.Output));
+                        Report(Loc.T("Failed: %1", "APT"));
+                    }
+                }
+            }
+
             if (packages.Any(p => p.Backend == Backend.Mise) && !cancellationToken.IsCancellationRequested)
             {
                 Report(Loc.T("Upgrading mise tools (mise upgrade)…"));
@@ -2098,8 +2269,8 @@ public sealed partial class PackageManager
                 state.LastError = Loc.T("Cancelled");
                 break;
             }
-            // Whole-pass upgrades above covered pacman/AUR/mise/rustup; fvm has
-            // no update flow (install a new version instead).
+            // Whole-pass upgrades above covered pacman/AUR/APT/mise/rustup; fvm
+            // has no update flow (install a new version instead).
             if (operation == PackageOperation.Update
                 && package.Backend is not (Backend.Flatpak or Backend.Cargo))
                 continue;
@@ -2117,9 +2288,12 @@ public sealed partial class PackageManager
                 PackageOperation.Reinstall => Loc.T("Reinstalling %1…", package.Name),
                 _ => Loc.T("Updating %1…", package.Name),
             });
-            var environment = package.Backend == Backend.Aur
-                ? aurEnvironment
-                : ProxyEnvironment(package.Backend);
+            var environment = package.Backend switch
+            {
+                Backend.Aur => aurEnvironment,
+                Backend.Apt => AptEnvironment(),
+                _ => ProxyEnvironment(package.Backend),
+            };
             var run = operation == PackageOperation.Remove
                 ? await CommandRunner.RunAsync(
                     arguments[0], arguments.Skip(1), _downloadTimeoutMilliseconds,
@@ -2156,7 +2330,7 @@ public sealed partial class PackageManager
         }
 
         var state = new OperationState();
-        if (packages.Any(package => package.Backend is Backend.Pacman or Backend.Aur))
+        if (packages.Any(package => package.Backend is Backend.Pacman or Backend.Aur or Backend.Apt))
         {
             var sudo = await EnsureSudoAsync(cancellationToken).ConfigureAwait(false);
             if (!sudo.Ok)
@@ -2221,9 +2395,12 @@ public sealed partial class PackageManager
                 continue;
 
             Report(Loc.T("Removing %1…", package.Name));
-            var environment = package.Backend == Backend.Aur
-                ? ProxyEnvironment(Backend.Aur)
-                : ProxyEnvironment(package.Backend);
+            var environment = package.Backend switch
+            {
+                Backend.Aur => ProxyEnvironment(Backend.Aur),
+                Backend.Apt => AptEnvironment(),
+                _ => ProxyEnvironment(package.Backend),
+            };
             try
             {
                 var run = await CommandRunner.RunAsync(
@@ -2259,6 +2436,9 @@ public sealed partial class PackageManager
     public Task<List<CachedPackage>> GetCachedVersionsAsync(
         Package package, CancellationToken cancellationToken)
     {
+        if (package.Backend == Backend.Apt)
+            return Task.FromResult(GetAptCachedVersions(package));
+
         var result = new List<CachedPackage>();
         const string cache = "/var/cache/pacman/pkg";
         if (!Directory.Exists(cache))
@@ -2302,7 +2482,7 @@ public sealed partial class PackageManager
         return Task.FromResult(result);
     }
 
-    /// <summary>Installs a cached archive with pacman -U.</summary>
+    /// <summary>Installs a cached archive with pacman -U or apt-get.</summary>
     public async Task<CommandRunner.Result> DowngradeAsync(
         Package package, string archivePath, CancellationToken cancellationToken)
     {
@@ -2310,15 +2490,23 @@ public sealed partial class PackageManager
             return new CommandRunner.Result(false, Loc.T("Authentication failed"));
 
         Report(Loc.T("Downgrading %1…", package.Name));
-        var run = await RunNetworkAsync(
-            "sudo", ["pacman", "-U", "--noconfirm", archivePath],
-            _downloadTimeoutMilliseconds, ProxyEnvironment(Backend.Pacman),
-            cancellationToken, operation: true).ConfigureAwait(false);
+        var run = package.Backend == Backend.Apt
+            ? await RunNetworkAsync(
+                "sudo",
+                ["apt-get", "install", "-y", "--allow-downgrades",
+                 "-o", "Dpkg::Options::=--force-confdef",
+                 "-o", "Dpkg::Options::=--force-confold", archivePath],
+                _downloadTimeoutMilliseconds, AptEnvironment(),
+                cancellationToken, operation: true).ConfigureAwait(false)
+            : await RunNetworkAsync(
+                "sudo", ["pacman", "-U", "--noconfirm", archivePath],
+                _downloadTimeoutMilliseconds, ProxyEnvironment(Backend.Pacman),
+                cancellationToken, operation: true).ConfigureAwait(false);
         Report(run.Ok ? Loc.T("Done: %1", package.Name) : Loc.T("Failed: %1", package.Name));
         return run;
     }
 
-    /// <summary>Installs a local .pkg.tar.* archive with pacman -U.</summary>
+    /// <summary>Installs a local .pkg.tar.* archive or .deb package.</summary>
     public async Task<CommandRunner.Result> InstallLocalPackageAsync(
         string archivePath, CancellationToken cancellationToken)
     {
@@ -2326,10 +2514,19 @@ public sealed partial class PackageManager
             return new CommandRunner.Result(false, Loc.T("Authentication failed"));
 
         Report(Loc.T("Installing local package…"));
-        var run = await RunNetworkAsync(
-            "sudo", ["pacman", "-U", "--noconfirm", archivePath],
-            _downloadTimeoutMilliseconds, ProxyEnvironment(Backend.Pacman),
-            cancellationToken, operation: true).ConfigureAwait(false);
+        var apt = archivePath.EndsWith(".deb", StringComparison.OrdinalIgnoreCase);
+        var run = apt
+            ? await RunNetworkAsync(
+                "sudo",
+                ["apt-get", "install", "-y", "--allow-downgrades",
+                 "-o", "Dpkg::Options::=--force-confdef",
+                 "-o", "Dpkg::Options::=--force-confold", Path.GetFullPath(archivePath)],
+                _downloadTimeoutMilliseconds, AptEnvironment(),
+                cancellationToken, operation: true).ConfigureAwait(false)
+            : await RunNetworkAsync(
+                "sudo", ["pacman", "-U", "--noconfirm", archivePath],
+                _downloadTimeoutMilliseconds, ProxyEnvironment(Backend.Pacman),
+                cancellationToken, operation: true).ConfigureAwait(false);
         Report(run.Ok ? Loc.T("Local package installed") : Loc.T("Failed: %1", archivePath));
         return run;
     }
@@ -2338,18 +2535,24 @@ public sealed partial class PackageManager
     public async Task<CommandRunner.Result> MarkExplicitAsync(
         Package package, CancellationToken cancellationToken)
     {
-        // The pacman database is the only one with an install reason.
-        if (package.Backend is not (Backend.Pacman or Backend.Aur))
+        // pacman and APT both track an install reason; every other backend
+        // does not have that concept.
+        if (package.Backend is not (Backend.Pacman or Backend.Aur or Backend.Apt))
             return new CommandRunner.Result(
-                false, Loc.T("This action is only available for pacman and AUR packages."));
+                false, Loc.T("This action is only available for system packages."));
 
         if (!(await EnsureSudoAsync(cancellationToken).ConfigureAwait(false)).Ok)
             return new CommandRunner.Result(false, Loc.T("Authentication failed"));
 
         Report(Loc.T("Marking %1 as explicitly installed…", package.Name));
-        var run = await CommandRunner.RunAsync(
-            "sudo", ["pacman", "-D", "--asexplicit", package.EffectiveId], 300_000,
-            ProxyEnvironment(Backend.Pacman), cancellationToken, operation: true).ConfigureAwait(false);
+        var run = package.Backend == Backend.Apt
+            ? await CommandRunner.RunAsync(
+                "sudo", ["apt-mark", "manual", package.EffectiveId], 300_000,
+                AptEnvironment(), cancellationToken, operation: true).ConfigureAwait(false)
+            : await CommandRunner.RunAsync(
+                "sudo", ["pacman", "-D", "--asexplicit", package.EffectiveId], 300_000,
+                ProxyEnvironment(Backend.Pacman), cancellationToken, operation: true)
+                .ConfigureAwait(false);
         Report(run.Ok ? Loc.T("Done: %1", package.Name) : Loc.T("Failed: %1", package.Name));
         return run;
     }
@@ -2404,6 +2607,41 @@ public sealed partial class PackageManager
                     PackageOperation.Remove => ["sudo", "pacman", "-Rns", "--noconfirm", id],
                     PackageOperation.Download => ["sudo", "pacman", "-Sw", "--noconfirm", id],
                     _ => ["sudo", "pacman", "-S", "--noconfirm", id],
+                };
+
+            case Backend.Apt:
+                return operation switch
+                {
+                    PackageOperation.Remove =>
+                    [
+                        "sudo", "apt-get", "remove", "-y",
+                        "-o", "Dpkg::Options::=--force-confdef",
+                        "-o", "Dpkg::Options::=--force-confold", id,
+                    ],
+                    PackageOperation.Download =>
+                    [
+                        "sudo", "apt-get", "install", "--download-only", "-y",
+                        "-o", "Dpkg::Options::=--force-confdef",
+                        "-o", "Dpkg::Options::=--force-confold", id,
+                    ],
+                    PackageOperation.Reinstall =>
+                    [
+                        "sudo", "apt-get", "install", "--reinstall", "-y",
+                        "-o", "Dpkg::Options::=--force-confdef",
+                        "-o", "Dpkg::Options::=--force-confold", id,
+                    ],
+                    PackageOperation.Update =>
+                    [
+                        "sudo", "apt-get", "install", "--only-upgrade", "-y",
+                        "-o", "Dpkg::Options::=--force-confdef",
+                        "-o", "Dpkg::Options::=--force-confold", id,
+                    ],
+                    _ =>
+                    [
+                        "sudo", "apt-get", "install", "-y",
+                        "-o", "Dpkg::Options::=--force-confdef",
+                        "-o", "Dpkg::Options::=--force-confold", id,
+                    ],
                 };
 
             case Backend.Flatpak:

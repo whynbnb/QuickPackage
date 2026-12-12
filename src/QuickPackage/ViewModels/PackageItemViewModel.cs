@@ -53,22 +53,23 @@ public partial class PackageItemViewModel : ObservableObject
         && Model.Status == PackageStatus.NeedsUpdate;
     public bool ShowAurAction => Model.Backend == Backend.Aur;
     public bool ShowFilesAction => Model.Installed
-        && Model.Backend is Backend.Pacman or Backend.Aur;
+        && Model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt;
     public bool ShowMakeExplicitAction => Model.Installed
-        && Model.Backend is Backend.Pacman or Backend.Aur
+        && Model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt
         && !Model.Explicit;
     /// <summary>
-    /// Ignoring is honoured per package for pacman/AUR (--ignore) and for
-    /// backends whose upgrades are per package (Flatpak, cargo). mise and
-    /// rustup upgrade every tool in one pass, so the setting cannot be
-    /// applied and the action is hidden.
+    /// Ignoring is honoured per package for pacman/AUR (--ignore), APT
+    /// (explicit upgrade list) and for backends whose upgrades are per package
+    /// (Flatpak, cargo). mise and rustup upgrade every tool in one pass, so the
+    /// setting cannot be applied and the action is hidden.
     /// </summary>
     public bool ShowIgnoreAction => Model.Installed
-        && Model.Backend is Backend.Pacman or Backend.Aur or Backend.Flatpak or Backend.Cargo;
-    public bool ShowDownloadAction => Model.Backend is Backend.Pacman or Backend.Aur;
+        && Model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt
+            or Backend.Flatpak or Backend.Cargo;
+    public bool ShowDownloadAction => Model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt;
     public bool ShowReinstallAction => Model.Installed;
     public bool ShowDowngradeAction => Model.Installed
-        && Model.Backend is Backend.Pacman or Backend.Aur;
+        && Model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt;
 
     public PackageItemViewModel(Package model, IRelayCommand<string>? filterByGroup = null)
     {
@@ -123,9 +124,9 @@ public partial class PackageItemViewModel : ObservableObject
         }
     }
 
-    /// <summary>Only installed pacman/AUR packages carry an install reason.</summary>
+    /// <summary>Only installed system packages carry an install reason.</summary>
     public bool ShowInstallReason => Model.Installed
-        && Model.Backend is Backend.Pacman or Backend.Aur;
+        && Model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt;
 
     public string InstallReasonText => Model.Explicit
         ? Loc.T("Explicit")
@@ -297,11 +298,21 @@ public partial class PackageItemViewModel : ObservableObject
                 case "chaotic-aur": return ((byte)170, (byte)90, (byte)200);
                 case "flathub": return ((byte)64, (byte)160, (byte)140);
                 case "crates.io": return ((byte)207, (byte)90, (byte)33);
+                case "stable": return ((byte)198, (byte)45, (byte)66);
+                case "stable-security":
+                case "trixie-security":
+                case "bookworm-security":
+                    return ((byte)160, (byte)35, (byte)55);
+                case "stable-updates":
+                case "trixie-updates":
+                case "bookworm-updates":
+                    return ((byte)56, (byte)121, (byte)216);
+                case "local": return ((byte)120, (byte)128, (byte)140);
             }
 
             // Developer tool origins (e.g. FVM's "global") keep their
             // backend's colour so the two tags still read as a pair.
-            if (Model.Backend != Backend.Pacman)
+            if (Model.Backend is not (Backend.Pacman or Backend.Apt))
                 return TagColor;
 
             // Unknown repository: pick a stable colour from the name.
@@ -334,6 +345,7 @@ public partial class PackageItemViewModel : ObservableObject
             Backend.Mise => ((byte)190, (byte)145, (byte)0),
             Backend.Rustup => ((byte)190, (byte)70, (byte)110),
             Backend.Fvm => ((byte)100, (byte)115, (byte)165),
+            Backend.Apt => ((byte)190, (byte)40, (byte)80),
             _ => ((byte)120, (byte)120, (byte)120),
         };
 

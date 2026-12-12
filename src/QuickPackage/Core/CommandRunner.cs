@@ -33,7 +33,8 @@ public static class CommandRunner
         CancellationToken cancellationToken = default,
         bool operation = false,
         string? standardInput = null,
-        IReadOnlyCollection<ExpectedExit>? expectedExits = null)
+        IReadOnlyCollection<ExpectedExit>? expectedExits = null,
+        bool logOutput = true)
     {
         var argumentList = arguments as IReadOnlyList<string> ?? arguments.ToList();
         var commandLine = FormatCommand(executable, argumentList);
@@ -89,8 +90,8 @@ public static class CommandRunner
                 }
             }
 
-            var stdoutTask = PumpAsync(process.StandardOutput);
-            var stderrTask = PumpAsync(process.StandardError);
+            var stdoutTask = PumpAsync(process.StandardOutput, logOutput);
+            var stderrTask = PumpAsync(process.StandardError, logOutput);
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(timeoutMilliseconds);
@@ -132,7 +133,7 @@ public static class CommandRunner
 
         // Read both streams concurrently: awaiting one stream fully would
         // deadlock as soon as the other pipe buffer fills up.
-        async Task PumpAsync(StreamReader reader)
+        async Task PumpAsync(StreamReader reader, bool log)
         {
             var batch = new StringBuilder();
             var batchStarted = Environment.TickCount64;
@@ -153,6 +154,11 @@ public static class CommandRunner
 
                 lock (gate)
                     output.Append(line).Append('\n');
+
+                // Large local listings (dpkg metadata, apt's available
+                // catalogue) are parsed but must not flood the activity log.
+                if (!log)
+                    continue;
 
                 var now = Environment.TickCount64;
                 var gap = now - lastRead;
@@ -177,7 +183,7 @@ public static class CommandRunner
                 }
             }
 
-            if (batch.Length > 0)
+            if (log && batch.Length > 0)
                 CommandActivity.RaiseOutput(new CommandOutput(activityId, batch.ToString()));
         }
 
