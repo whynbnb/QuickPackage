@@ -3361,7 +3361,7 @@ public partial class MainWindowViewModel : ObservableObject
             ? File.GetLastWriteTime(executable).ToString("yyyy-MM-dd HH:mm")
             : "—";
         var version = assembly.GetName().Version;
-        var versionText = version is null ? "—" : version.ToString(3);
+        var versionText = version is null ? "—" : version.ToString(2);
         var text = $"{Loc.T("QuickPackage")} {versionText}\n"
             + Loc.T("A package manager for pacman, APT, Flatpak, cargo, AUR and developer toolchains")
             + "\n\n"
