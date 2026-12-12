@@ -433,9 +433,11 @@ public sealed class FlatpakPermissionManager
     public async Task RemovePortalAsync(
         string appId, FlatpakPortalDefinition portal, CancellationToken cancellationToken)
     {
-        await CommandRunner.RunAsync(
+        var run = await CommandRunner.RunAsync(
             "flatpak", ["permission-remove", portal.Table, portal.Id, appId],
             30_000, null, cancellationToken).ConfigureAwait(false);
+        if (!run.Ok)
+            throw new InvalidOperationException(run.Output.Trim());
     }
 
     public async Task ResetPortalsAsync(string appId, CancellationToken cancellationToken)
