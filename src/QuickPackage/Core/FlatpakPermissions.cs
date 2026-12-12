@@ -250,7 +250,8 @@ public sealed class FlatpakPermissionSnapshot
     public string AppId { get; init; } = string.Empty;
     public string Installation { get; init; } = string.Empty;
     public FlatpakPermissionLayer Original { get; init; } = new();
-    public FlatpakPermissionLayer System { get; init; } = new();
+    public FlatpakPermissionLayer SystemGlobal { get; init; } = new();
+    public FlatpakPermissionLayer SystemApp { get; init; } = new();
     public FlatpakPermissionLayer Global { get; init; } = new();
     public FlatpakPermissionLayer User { get; init; } = new();
     public FlatpakIniFile UserFile { get; init; } = new();
@@ -317,17 +318,18 @@ public sealed class FlatpakPermissionManager
         if (!metadata.Ok)
             return null;
 
-        var systemFile = new FlatpakIniFile();
+        var systemGlobalFile = new FlatpakIniFile();
         var systemGlobal = await CommandRunner.RunAsync(
             "flatpak", SystemOverrideArguments(installation, appId: null), 30_000, null,
             cancellationToken).ConfigureAwait(false);
         if (systemGlobal.Ok)
-            systemFile.Merge(FlatpakIniFile.Parse(systemGlobal.Output));
+            systemGlobalFile.Merge(FlatpakIniFile.Parse(systemGlobal.Output));
+        var systemAppFile = new FlatpakIniFile();
         var systemApp = await CommandRunner.RunAsync(
             "flatpak", SystemOverrideArguments(installation, appId), 30_000, null,
             cancellationToken).ConfigureAwait(false);
         if (systemApp.Ok)
-            systemFile.Merge(FlatpakIniFile.Parse(systemApp.Output));
+            systemAppFile.Merge(FlatpakIniFile.Parse(systemApp.Output));
 
         FlatpakIniFile? globalFile = null;
         if (File.Exists(GlobalOverrideFile))
@@ -348,7 +350,8 @@ public sealed class FlatpakPermissionManager
             AppId = appId,
             Installation = installation,
             Original = FlatpakPermissionLayer.Parse(FlatpakIniFile.Parse(metadata.Output)),
-            System = FlatpakPermissionLayer.Parse(systemFile),
+            SystemGlobal = FlatpakPermissionLayer.Parse(systemGlobalFile),
+            SystemApp = FlatpakPermissionLayer.Parse(systemAppFile),
             Global = globalFile is null
                 ? new FlatpakPermissionLayer()
                 : FlatpakPermissionLayer.Parse(globalFile),
@@ -511,12 +514,13 @@ public sealed class FlatpakPermissionEditor
     public FlatpakPermissionSnapshot Snapshot => _snapshot;
 
     public bool GetValue(string key, string option)
-        => Resolve(option, _snapshot.Original.Tokens(key), _snapshot.System.Tokens(key),
-            _snapshot.Global.Tokens(key), _snapshot.User.Tokens(key));
+        => Resolve(option, _snapshot.Original.Tokens(key), _snapshot.SystemGlobal.Tokens(key),
+            _snapshot.SystemApp.Tokens(key), _snapshot.Global.Tokens(key),
+            _snapshot.User.Tokens(key));
 
     public bool GetBaseValue(string key, string option)
-        => Resolve(option, _snapshot.Original.Tokens(key), _snapshot.System.Tokens(key),
-            _snapshot.Global.Tokens(key), Array.Empty<string>());
+        => Resolve(option, _snapshot.Original.Tokens(key), _snapshot.SystemGlobal.Tokens(key),
+            _snapshot.SystemApp.Tokens(key), _snapshot.Global.Tokens(key));
 
     public FlatpakPermissionSource GetSource(string key, string option)
     {
@@ -524,8 +528,11 @@ public sealed class FlatpakPermissionEditor
             return FlatpakPermissionSource.User;
         if (HasToken(_snapshot.Global.Tokens(key), option))
             return FlatpakPermissionSource.Global;
-        if (HasToken(_snapshot.System.Tokens(key), option))
+        if (HasToken(_snapshot.SystemApp.Tokens(key), option)
+            || HasToken(_snapshot.SystemGlobal.Tokens(key), option))
+        {
             return FlatpakPermissionSource.System;
+        }
         return FlatpakPermissionSource.App;
     }
 
@@ -540,8 +547,9 @@ public sealed class FlatpakPermissionEditor
 
     public IReadOnlyList<string> GetFilesystems()
         => ApplyFilesystemLayers(
-            _snapshot.Original.Filesystems, _snapshot.System.Filesystems,
-            _snapshot.Global.Filesystems, _snapshot.User.Filesystems);
+            _snapshot.Original.Filesystems, _snapshot.SystemGlobal.Filesystems,
+            _snapshot.SystemApp.Filesystems, _snapshot.Global.Filesystems,
+            _snapshot.User.Filesystems);
 
     public void SetFilesystems(IEnumerable<string> entries)
     {
@@ -552,8 +560,8 @@ public sealed class FlatpakPermissionEditor
         var baseEntries = resets.Count > 0
             ? new Dictionary<string, string>(StringComparer.Ordinal)
             : ParseFilesystemEntries(ApplyFilesystemLayers(
-                _snapshot.Original.Filesystems, _snapshot.System.Filesystems,
-                _snapshot.Global.Filesystems));
+                _snapshot.Original.Filesystems, _snapshot.SystemGlobal.Filesystems,
+                _snapshot.SystemApp.Filesystems, _snapshot.Global.Filesystems));
         var tokens = new List<string>(resets);
 
         foreach (var (path, mode) in desired)
@@ -576,7 +584,8 @@ public sealed class FlatpakPermissionEditor
 
     public IReadOnlyList<string> GetInheritedPersistent()
         => _snapshot.Original.Persistent
-            .Concat(_snapshot.System.Persistent)
+            .Concat(_snapshot.SystemGlobal.Persistent)
+            .Concat(_snapshot.SystemApp.Persistent)
             .Concat(_snapshot.Global.Persistent)
             .Distinct(StringComparer.Ordinal)
             .ToList();
@@ -600,9 +609,12 @@ public sealed class FlatpakPermissionEditor
         var environment = new Dictionary<string, string>(
             _snapshot.Original.Environment, StringComparer.Ordinal);
         RemoveEnvironment(environment, _snapshot.Original.UnsetEnvironment);
-        foreach (var (key, value) in _snapshot.System.Environment)
+        foreach (var (key, value) in _snapshot.SystemGlobal.Environment)
             environment[key] = value;
-        RemoveEnvironment(environment, _snapshot.System.UnsetEnvironment);
+        RemoveEnvironment(environment, _snapshot.SystemGlobal.UnsetEnvironment);
+        foreach (var (key, value) in _snapshot.SystemApp.Environment)
+            environment[key] = value;
+        RemoveEnvironment(environment, _snapshot.SystemApp.UnsetEnvironment);
         foreach (var (key, value) in _snapshot.Global.Environment)
             environment[key] = value;
         RemoveEnvironment(environment, _snapshot.Global.UnsetEnvironment);
@@ -621,9 +633,12 @@ public sealed class FlatpakPermissionEditor
         var baseEnvironment = new Dictionary<string, string>(
             _snapshot.Original.Environment, StringComparer.Ordinal);
         RemoveEnvironment(baseEnvironment, _snapshot.Original.UnsetEnvironment);
-        foreach (var (key, value) in _snapshot.System.Environment)
+        foreach (var (key, value) in _snapshot.SystemGlobal.Environment)
             baseEnvironment[key] = value;
-        RemoveEnvironment(baseEnvironment, _snapshot.System.UnsetEnvironment);
+        RemoveEnvironment(baseEnvironment, _snapshot.SystemGlobal.UnsetEnvironment);
+        foreach (var (key, value) in _snapshot.SystemApp.Environment)
+            baseEnvironment[key] = value;
+        RemoveEnvironment(baseEnvironment, _snapshot.SystemApp.UnsetEnvironment);
         foreach (var (key, value) in _snapshot.Global.Environment)
             baseEnvironment[key] = value;
         RemoveEnvironment(baseEnvironment, _snapshot.Global.UnsetEnvironment);
@@ -702,14 +717,16 @@ public sealed class FlatpakPermissionEditor
 
     public IReadOnlyList<string> GetInheritedUsbAllowed()
         => _snapshot.Original.UsbAllowed
-            .Concat(_snapshot.System.UsbAllowed)
+            .Concat(_snapshot.SystemGlobal.UsbAllowed)
+            .Concat(_snapshot.SystemApp.UsbAllowed)
             .Concat(_snapshot.Global.UsbAllowed)
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
     public IReadOnlyList<string> GetInheritedUsbBlocked()
         => _snapshot.Original.UsbBlocked
-            .Concat(_snapshot.System.UsbBlocked)
+            .Concat(_snapshot.SystemGlobal.UsbBlocked)
+            .Concat(_snapshot.SystemApp.UsbBlocked)
             .Concat(_snapshot.Global.UsbBlocked)
             .Distinct(StringComparer.Ordinal)
             .ToList();
@@ -747,8 +764,11 @@ public sealed class FlatpakPermissionEditor
             ? _snapshot.Original.SystemBus
             : _snapshot.Original.SessionBus;
         var system = bus == "System Bus Policy"
-            ? _snapshot.System.SystemBus
-            : _snapshot.System.SessionBus;
+            ? _snapshot.SystemGlobal.SystemBus
+            : _snapshot.SystemGlobal.SessionBus;
+        var systemApp = bus == "System Bus Policy"
+            ? _snapshot.SystemApp.SystemBus
+            : _snapshot.SystemApp.SessionBus;
         var global = bus == "System Bus Policy"
             ? _snapshot.Global.SystemBus
             : _snapshot.Global.SessionBus;
@@ -758,6 +778,8 @@ public sealed class FlatpakPermissionEditor
         foreach (var (name, policy) in original)
             merged[name] = policy;
         foreach (var (name, policy) in system)
+            merged[name] = policy;
+        foreach (var (name, policy) in systemApp)
             merged[name] = policy;
         foreach (var (name, policy) in global)
             merged[name] = policy;
@@ -827,15 +849,11 @@ public sealed class FlatpakPermissionEditor
         _snapshot.User.UsbBlocked.AddRange(refreshed.UsbBlocked);
     }
 
-    private static bool Resolve(
-        string option, IEnumerable<string> original, IEnumerable<string> system,
-        IEnumerable<string> global, IEnumerable<string> user)
+    private static bool Resolve(string option, params IEnumerable<string>[] layers)
     {
         var value = false;
-        value = ApplyTokens(value, option, original);
-        value = ApplyTokens(value, option, system);
-        value = ApplyTokens(value, option, global);
-        value = ApplyTokens(value, option, user);
+        foreach (var layer in layers)
+            value = ApplyTokens(value, option, layer);
         return value;
     }
 
