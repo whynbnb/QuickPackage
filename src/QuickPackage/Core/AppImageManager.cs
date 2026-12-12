@@ -88,7 +88,8 @@ public sealed partial class AppImageManager
             .ToList();
         foreach (var entry in missing)
         {
-            TryDelete(entry.DesktopFilePath);
+            if (IsWithinDirectory(ApplicationsDirectory, entry.DesktopFilePath))
+                TryDelete(entry.DesktopFilePath);
             var directory = Path.GetDirectoryName(entry.FilePath);
             if (!string.IsNullOrEmpty(directory) && IsManagedPath(directory))
                 TryDeleteDirectory(directory);
@@ -267,7 +268,8 @@ public sealed partial class AppImageManager
         entries.RemoveAll(existing => existing.Id == entry.Id);
         WriteManifest(entries);
 
-        TryDelete(entry.DesktopFilePath);
+        if (IsWithinDirectory(ApplicationsDirectory, entry.DesktopFilePath))
+            TryDelete(entry.DesktopFilePath);
         var directory = Path.GetDirectoryName(entry.FilePath);
         if (!string.IsNullOrEmpty(directory) && IsManagedPath(directory))
         {
@@ -275,8 +277,10 @@ public sealed partial class AppImageManager
         }
         else
         {
-            TryDelete(entry.FilePath);
-            TryDelete(entry.IconPath);
+            if (IsWithinDirectory(RootDirectory, entry.FilePath))
+                TryDelete(entry.FilePath);
+            if (IsWithinDirectory(RootDirectory, entry.IconPath))
+                TryDelete(entry.IconPath);
         }
         UpdateDesktopDatabase();
     }
@@ -1049,8 +1053,11 @@ public sealed partial class AppImageManager
     private static void TryDeleteOwnedDesktopEntry(
         string path, string id, IReadOnlyList<AppImageEntry> remaining)
     {
-        if (string.IsNullOrEmpty(path))
+        if (string.IsNullOrEmpty(path)
+            || !IsWithinDirectory(ApplicationsDirectory, path))
+        {
             return;
+        }
         if (remaining.Any(entry => PathsEqual(entry.DesktopFilePath, path)))
             return;
 
@@ -1398,8 +1405,26 @@ public sealed partial class AppImageManager
         {
             if (!File.Exists(ManifestPath))
                 return [];
-            return JsonSerializer.Deserialize<List<AppImageEntry>>(
+            var entries = JsonSerializer.Deserialize<List<AppImageEntry>>(
                 File.ReadAllText(ManifestPath), JsonOptions) ?? [];
+            entries.RemoveAll(entry => entry is null);
+            foreach (var entry in entries)
+            {
+                entry.Id ??= string.Empty;
+                entry.Name ??= string.Empty;
+                entry.Version ??= string.Empty;
+                entry.Description ??= string.Empty;
+                entry.Categories ??= string.Empty;
+                entry.Exec ??= string.Empty;
+                entry.Architecture ??= string.Empty;
+                entry.FilePath ??= string.Empty;
+                entry.IconPath ??= string.Empty;
+                entry.DesktopFilePath ??= string.Empty;
+                entry.OriginalFileName ??= string.Empty;
+                if (entry.Id.Length == 0)
+                    entry.Id = MakeId(entry.Name);
+            }
+            return entries;
         }
         catch
         {
@@ -1417,10 +1442,16 @@ public sealed partial class AppImageManager
     }
 
     private static bool IsManagedPath(string path)
+        => IsWithinDirectory(RootDirectory, path);
+
+    private static bool IsWithinDirectory(string directory, string path)
     {
+        if (string.IsNullOrEmpty(path))
+            return false;
         try
         {
-            var root = Path.GetFullPath(RootDirectory) + Path.DirectorySeparatorChar;
+            var root = Path.GetFullPath(directory)
+                .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             return Path.GetFullPath(path).StartsWith(root, StringComparison.Ordinal);
         }
         catch
