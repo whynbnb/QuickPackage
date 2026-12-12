@@ -674,6 +674,8 @@ public partial class MainWindowViewModel : ObservableObject
     /// </summary>
     private void ApplySection(InstallStateFilter state, bool updates, bool orphans)
     {
+        CancelRemoteSearch();
+        RemoveAllRemoteResults();
         var stateChanged = _installState != state;
         var scopeChanged = _activeBackend is not null;
         _activeBackend = null;
@@ -707,6 +709,8 @@ public partial class MainWindowViewModel : ObservableObject
         if (!IsOtherBackendEnabled(backend))
             return;
 
+        CancelRemoteSearch();
+        RemoveAllRemoteResults();
         _activeBackend = backend;
         _suppressSectionEvents = true;
         _installState = InstallStateFilter.All;
@@ -1105,6 +1109,11 @@ public partial class MainWindowViewModel : ObservableObject
     partial void OnSearchTextChanged(string value)
     {
         OnPropertyChanged(nameof(HasSearchText));
+        if (value.Trim().Length == 0)
+        {
+            CancelRemoteSearch();
+            RemoveAllRemoteResults();
+        }
         ApplyFilter();
         SyncFilterSelection();
         UpdateCounters();
@@ -1596,9 +1605,11 @@ public partial class MainWindowViewModel : ObservableObject
         finally
         {
             if (ReferenceEquals(_remoteSearchCts, cts))
+            {
                 _remoteSearchCts = null;
+                IsSearchingRemote = false;
+            }
             cts.Dispose();
-            IsSearchingRemote = false;
         }
     }
 
@@ -1617,6 +1628,17 @@ public partial class MainWindowViewModel : ObservableObject
             if (!item.Model.RemoteSearch || item.Model.Backend != backend)
                 continue;
             item.PropertyChanged -= OnPackagePropertyChanged;
+            _all.RemoveAt(i);
+        }
+    }
+
+    private void RemoveAllRemoteResults()
+    {
+        for (var i = _all.Count - 1; i >= 0; --i)
+        {
+            if (!_all[i].Model.RemoteSearch)
+                continue;
+            _all[i].PropertyChanged -= OnPackagePropertyChanged;
             _all.RemoveAt(i);
         }
     }
