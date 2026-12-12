@@ -700,6 +700,8 @@ public sealed partial class SnapshotsViewModel : ObservableObject, IDisposable
             // them is still the same installed package.
             static Backend Family(Backend backend)
                 => backend == Backend.Aur ? Backend.Pacman : backend;
+            static string SnapshotId(SnapshotEntry entry)
+                => entry.PackageId.Length > 0 ? entry.PackageId : entry.Name;
             var present = installed
                 .Where(package => package.Installed)
                 .SelectMany(package => new[]
@@ -712,13 +714,24 @@ public sealed partial class SnapshotsViewModel : ObservableObject, IDisposable
 
             var missing = snapshot.Packages
                 .Where(entry => _manager.IsBackendEnabled(entry.Backend))
-                .Where(entry => !present.Contains((Family(entry.Backend), entry.Name)))
-                .GroupBy(entry => (Family(entry.Backend), entry.Name))
+                .Where(entry =>
+                {
+                    var family = Family(entry.Backend);
+                    var id = SnapshotId(entry);
+                    // A backend-specific id (ABI/architecture/version) must
+                    // match exactly; a plain name may still match the live
+                    // name for older snapshots.
+                    return !string.Equals(id, entry.Name, StringComparison.Ordinal)
+                        ? !present.Contains((family, id))
+                        : !present.Contains((family, entry.Name))
+                            && !present.Contains((family, entry.PackageId));
+                })
+                .GroupBy(entry => (Family(entry.Backend), SnapshotId(entry)))
                 .Select(group => group.First())
                 .Select(entry => new Package
                 {
                     Name = entry.Name,
-                    PackageId = entry.Name,
+                    PackageId = SnapshotId(entry),
                     Version = entry.Version,
                     Origin = entry.Origin,
                     Backend = entry.Backend,
@@ -1025,7 +1038,10 @@ public sealed partial class SnapshotsViewModel : ObservableObject, IDisposable
     {
         var map = new Dictionary<(Backend, string), SnapshotEntry>();
         foreach (var entry in snapshot.Packages)
-            map.TryAdd((entry.Backend, entry.Name), entry);
+        {
+            var id = entry.PackageId.Length > 0 ? entry.PackageId : entry.Name;
+            map.TryAdd((entry.Backend, id), entry);
+        }
         return map;
     }
 

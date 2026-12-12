@@ -511,7 +511,8 @@ public sealed partial class PackageManager
         AddAppImageSnapshotEntries(entries);
 
         var packages = entries
-            .GroupBy(entry => (entry.Backend, entry.Name))
+            .GroupBy(entry => (entry.Backend,
+                entry.PackageId.Length > 0 ? entry.PackageId : entry.Name))
             .Select(group => group.First())
             .OrderBy(entry => entry.Backend)
             .ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
@@ -550,6 +551,7 @@ public sealed partial class PackageManager
         {
             Backend = backend,
             Name = name,
+            PackageId = package?.EffectiveId ?? name,
             Version = version,
             Origin = package?.Origin ?? string.Empty,
             Description = package?.Description ?? string.Empty,
@@ -656,6 +658,7 @@ public sealed partial class PackageManager
             {
                 Backend = Backend.AppImage,
                 Name = name,
+                PackageId = appImage.Id,
                 Version = appImage.Version,
                 Origin = appImage.OriginalFileName,
                 Description = appImage.Description,
@@ -687,6 +690,7 @@ public sealed partial class PackageManager
             {
                 Backend = backend,
                 Name = name,
+                PackageId = package.EffectiveId,
                 Version = package.Version,
                 Origin = package.Origin,
                 Description = package.Description,

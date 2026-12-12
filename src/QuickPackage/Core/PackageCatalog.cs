@@ -474,8 +474,11 @@ public static class PackageCatalogMerger
             {
                 if (string.IsNullOrWhiteSpace(snapshotEntry.Name))
                     continue;
+                var packageId = snapshotEntry.PackageId.Length > 0
+                    ? snapshotEntry.PackageId
+                    : snapshotEntry.Name;
                 var key = (Family(snapshotEntry.Backend), IdentityOf(
-                    snapshotEntry.Backend, snapshotEntry.Name, snapshotEntry.Name));
+                    snapshotEntry.Backend, packageId, snapshotEntry.Name));
                 index.TryGetValue(key, out var entry);
                 if (entry is null)
                 {
@@ -483,7 +486,7 @@ public static class PackageCatalogMerger
                     {
                         Backend = snapshotEntry.Backend,
                         Name = snapshotEntry.Name,
-                        PackageId = snapshotEntry.Name,
+                        PackageId = packageId,
                         FirstSeen = snapshot.CreatedAt,
                         LastSeen = snapshot.CreatedAt,
                         StateConfirmed = false,

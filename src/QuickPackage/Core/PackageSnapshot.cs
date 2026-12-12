@@ -7,7 +7,7 @@ namespace QuickPackage.Core;
 /// <summary>A point-in-time export of the enabled package backends.</summary>
 public sealed class PackageSnapshot
 {
-    public const int CurrentSchema = 4;
+    public const int CurrentSchema = 5;
 
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
 
@@ -26,6 +26,7 @@ public sealed class SnapshotEntry
 {
     public Backend Backend { get; set; }
     public string Name { get; set; } = string.Empty;
+    public string PackageId { get; set; } = string.Empty;
     public string Version { get; set; } = string.Empty;
     public string Origin { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
@@ -216,10 +217,17 @@ public static class SnapshotStore
         var snapshots = JsonSerializer.Deserialize<List<PackageSnapshot>>(json, Options) ?? [];
         foreach (var snapshot in snapshots)
         {
-            if (snapshot.SchemaVersion >= PackageSnapshot.CurrentSchema)
+            if (snapshot is null)
                 continue;
+            snapshot.Packages ??= [];
+            snapshot.Packages.RemoveAll(entry => entry is null);
+            var needsMigration = snapshot.SchemaVersion < PackageSnapshot.CurrentSchema;
             foreach (var entry in snapshot.Packages)
             {
+                if (string.IsNullOrEmpty(entry.PackageId))
+                    entry.PackageId = entry.Name;
+                if (!needsMigration)
+                    continue;
                 if (entry.Backend is Backend.Pacman or Backend.Aur)
                 {
                     // Version 1 stored only the explicit lists.
@@ -232,7 +240,8 @@ public static class SnapshotStore
                     entry.Explicit = null;
                 }
             }
-            snapshot.SchemaVersion = PackageSnapshot.CurrentSchema;
+            if (needsMigration)
+                snapshot.SchemaVersion = PackageSnapshot.CurrentSchema;
         }
         return snapshots;
     }
@@ -254,6 +263,7 @@ public static class SnapshotStore
         {
             Backend = entry.Backend,
             Name = entry.Name,
+            PackageId = entry.PackageId,
             Version = entry.Version,
             Origin = entry.Origin,
             Description = entry.Description,
