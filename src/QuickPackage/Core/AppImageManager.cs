@@ -182,7 +182,21 @@ public sealed partial class AppImageManager
         if (!File.Exists(inspection.SourcePath))
             throw new FileNotFoundException(inspection.SourcePath);
 
+        // An id derived from the display name collides for names whose ASCII
+        // slug is empty (for example Chinese-only names) or differs only by
+        // punctuation. Keep the familiar id when it is free or belongs to the
+        // same application, and add a stable name hash when it is occupied by
+        // a different application.
+        var entries = ReadManifest();
         var id = MakeId(inspection.Name);
+        var previous = entries.FirstOrDefault(existing => existing.Id == id);
+        if (previous is not null
+            && !string.Equals(previous.Name, inspection.Name, StringComparison.Ordinal))
+        {
+            id += "-" + ShortHash(inspection.Name);
+            previous = entries.FirstOrDefault(existing => existing.Id == id);
+        }
+
         var directory = Path.Combine(RootDirectory, id);
         Directory.CreateDirectory(directory);
 
@@ -210,8 +224,6 @@ public sealed partial class AppImageManager
 
         // Read the manifest before writing so a reinstall can reuse its own
         // desktop file and clean up the previous path afterwards.
-        var entries = ReadManifest();
-        var previous = entries.FirstOrDefault(existing => existing.Id == id);
         var desktopFilePath = ResolveDesktopFilePath(id, inspection, previous, entries);
 
         var entry = new AppImageEntry
@@ -326,6 +338,18 @@ public sealed partial class AppImageManager
         if (slug.Length == 0)
             slug = "appimage";
         return slug.Length > 60 ? slug[..60].TrimEnd('-') : slug;
+    }
+
+    /// <summary>Short deterministic suffix that distinguishes colliding ids.</summary>
+    private static string ShortHash(string value)
+    {
+        var hash = 2166136261u;
+        foreach (var character in value)
+        {
+            hash ^= character;
+            hash *= 16777619u;
+        }
+        return hash.ToString("x8");
     }
 
     // --------------------------------------------------------------- metadata
@@ -682,9 +706,9 @@ public sealed partial class AppImageManager
             return ReadIcon(resolved, out extension);
 
         var dirIcon = Path.Combine(root, ".DirIcon");
-        if (File.Exists(dirIcon))
+        if (SafeIconPath(root, dirIcon) is { } safeDirIcon)
         {
-            var bytes = ReadIcon(dirIcon, out extension);
+            var bytes = ReadIcon(safeDirIcon, out extension);
             if (bytes is not null)
                 return bytes;
         }
@@ -710,28 +734,28 @@ public sealed partial class AppImageManager
                          Path.Combine(root, "usr/share/pixmaps", fileName + extension),
                      })
             {
-                if (File.Exists(candidate))
-                    return candidate;
+                if (SafeIconPath(root, candidate) is { } safe)
+                    return safe;
             }
         }
 
-        if (File.Exists(Path.Combine(root, relative)))
-            return Path.Combine(root, relative);
+        if (SafeIconPath(root, Path.Combine(root, relative)) is { } direct)
+            return direct;
 
         foreach (var directory in IconDirectories(root))
         {
             foreach (var extension in IconExtensions)
             {
-                var direct = Path.Combine(directory, fileName + extension);
-                if (File.Exists(direct))
-                    return direct;
+                var directPath = Path.Combine(directory, fileName + extension);
+                if (SafeIconPath(root, directPath) is { } safe)
+                    return safe;
                 try
                 {
                     var nested = Directory
                         .EnumerateFiles(directory, fileName + extension, SearchOption.AllDirectories)
-                        .FirstOrDefault();
+                        .FirstOrDefault(file => SafeIconPath(root, file) is not null);
                     if (nested is not null)
-                        return nested;
+                        return SafeIconPath(root, nested);
                 }
                 catch
                 {
@@ -740,6 +764,46 @@ public sealed partial class AppImageManager
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// Returns the icon path only when it stays inside the extracted AppImage
+    /// and its final symlink target does too. The embedded desktop file is
+    /// untrusted input, so an Icon value containing ".." must not be able to
+    /// read files outside the extraction directory.
+    /// </summary>
+    private static string? SafeIconPath(string root, string path)
+    {
+        if (!File.Exists(path))
+            return null;
+        try
+        {
+            var fullPath = Path.GetFullPath(path);
+            if (!IsWithinRoot(root, fullPath))
+                return null;
+            var target = File.ResolveLinkTarget(fullPath, returnFinalTarget: true);
+            if (target is not null && !IsWithinRoot(root, target.FullName))
+                return null;
+            return fullPath;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool IsWithinRoot(string root, string path)
+    {
+        try
+        {
+            var rootPath = Path.GetFullPath(root)
+                .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            return path.StartsWith(rootPath, StringComparison.Ordinal);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static string? FindLargestIcon(string root)
@@ -758,10 +822,13 @@ public sealed partial class AppImageManager
                     var extension = Path.GetExtension(file);
                     if (!IconExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
                         continue;
-                    var length = new FileInfo(file).Length;
+                    var safe = SafeIconPath(root, file);
+                    if (safe is null)
+                        continue;
+                    var length = new FileInfo(safe).Length;
                     if (length <= bestLength)
                         continue;
-                    best = file;
+                    best = safe;
                     bestLength = length;
                 }
             }
