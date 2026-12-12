@@ -34,6 +34,14 @@ public sealed class PackageCatalogEntry
     public string LatestVersion { get; set; } = string.Empty;
     public string InstalledVersion { get; set; } = string.Empty;
     public bool Installed { get; set; }
+
+    /// <summary>
+    /// False for entries seeded from old snapshots that no live backend has
+    /// confirmed yet. The UI must not call those "uninstalled" because the
+    /// package may still be installed in a backend that is currently disabled.
+    /// </summary>
+    public bool StateConfirmed { get; set; }
+
     public bool Explicit { get; set; }
     public bool Orphan { get; set; }
     public DateTimeOffset FirstSeen { get; set; }
@@ -81,14 +89,12 @@ public static class PackageCatalogStore
         var catalog = JsonSerializer.Deserialize<PackageCatalog>(json, Options)
             ?? new PackageCatalog();
         catalog.Packages ??= [];
-        var seen = new HashSet<(Backend, string)>();
-        catalog.Packages.RemoveAll(entry =>
+        foreach (var entry in catalog.Packages)
         {
-            if (entry is null || string.IsNullOrWhiteSpace(entry.Name))
-                return true;
-            entry.Versions ??= [];
-            return !seen.Add((entry.Backend, entry.Name));
-        });
+            if (entry is not null)
+                entry.Versions ??= [];
+        }
+        PackageCatalogMerger.Deduplicate(catalog);
         if (catalog.SchemaVersion < PackageCatalog.CurrentSchema)
             catalog.SchemaVersion = PackageCatalog.CurrentSchema;
         return catalog;
@@ -122,6 +128,28 @@ public static class PackageCatalogMerger
     private const int MaxVersions = 40;
 
     /// <summary>
+    /// The stable catalogue identity. Flatpak needs the application id rather
+    /// than the display name because snapshots historically stored the id in
+    /// their Name field. Mise tools are tracked by tool name; AppImage entries
+    /// only have the display name in snapshots.
+    /// </summary>
+    public static string IdentityOf(Backend backend, string packageId, string name)
+        => backend is Backend.AppImage or Backend.Mise
+            ? name
+            : packageId.Length > 0 ? packageId : name;
+
+    /// <summary>AUR packages live in pacman's database, so they share one
+    /// catalogue identity with native pacman packages.</summary>
+    private static Backend Family(Backend backend)
+        => backend == Backend.Aur ? Backend.Pacman : backend;
+
+    private static (Backend Backend, string Identity) KeyOf(Package item)
+        => (Family(item.Backend), IdentityOf(item.Backend, item.PackageId, item.Name));
+
+    private static (Backend Backend, string Identity) KeyOf(PackageCatalogEntry item)
+        => (Family(item.Backend), IdentityOf(item.Backend, item.PackageId, item.Name));
+
+    /// <summary>
     /// Updates entries from <paramref name="packages"/>. Only backends in
     /// <paramref name="authoritative"/> may be marked as uninstalled when they
     /// are absent, so a partial refresh never clears unrelated backends.
@@ -133,6 +161,7 @@ public static class PackageCatalogMerger
         IReadOnlyCollection<Backend> authoritative,
         DateTimeOffset now)
     {
+        var changed = Deduplicate(catalog);
         var scope = new HashSet<Backend>(authoritative);
         if (scope.Contains(Backend.Pacman) || scope.Contains(Backend.Aur))
         {
@@ -143,15 +172,14 @@ public static class PackageCatalogMerger
 
         var index = new Dictionary<(Backend, string), PackageCatalogEntry>();
         foreach (var entry in catalog.Packages)
-            index.TryAdd((entry.Backend, entry.Name), entry);
+            index.TryAdd(KeyOf(entry), entry);
 
         var seen = new HashSet<(Backend, string)>();
-        var changed = false;
         foreach (var package in packages)
         {
             if (string.IsNullOrWhiteSpace(package.Name))
                 continue;
-            var key = (package.Backend, package.Name);
+            var key = KeyOf(package);
             index.TryGetValue(key, out var entry);
             if (entry is null)
             {
@@ -163,8 +191,10 @@ public static class PackageCatalogMerger
                 {
                     Backend = package.Backend,
                     Name = package.Name,
+                    PackageId = package.EffectiveId,
                     FirstSeen = now,
                     LastSeen = now,
+                    StateConfirmed = true,
                 };
                 catalog.Packages.Add(entry);
                 index[key] = entry;
@@ -172,7 +202,22 @@ public static class PackageCatalogMerger
             }
             seen.Add(key);
 
+            if (entry.Backend != package.Backend
+                && entry.Backend is Backend.Pacman or Backend.Aur
+                && package.Backend is Backend.Pacman or Backend.Aur)
+            {
+                // A package adopted from the AUR into an official repository
+                // (or the reverse) keeps the same history entry.
+                entry.Backend = package.Backend;
+                changed = true;
+            }
+
             var wasInstalled = entry.Installed;
+            if (package.Name.Length > 0 && entry.Name != package.Name)
+            {
+                entry.Name = package.Name;
+                changed = true;
+            }
             changed |= SetIfNotEmpty(entry.PackageId, package.EffectiveId, value => entry.PackageId = value);
             changed |= SetIfNotEmpty(entry.Description, package.Description, value => entry.Description = value);
             changed |= SetIfNotEmpty(entry.Origin, package.Origin, value => entry.Origin = value);
@@ -224,6 +269,11 @@ public static class PackageCatalogMerger
                 changed = true;
             }
 
+            if (!entry.StateConfirmed)
+            {
+                entry.StateConfirmed = true;
+                changed = true;
+            }
             changed |= RecordVersion(entry, package.Version, now);
             if (now - entry.LastSeen > TouchInterval)
             {
@@ -236,7 +286,8 @@ public static class PackageCatalogMerger
         {
             if (!scope.Contains(entry.Backend))
                 continue;
-            if (seen.Contains((entry.Backend, entry.Name)))
+            var key = KeyOf(entry);
+            if (seen.Contains(key))
                 continue;
             if (entry.Installed)
             {
@@ -244,39 +295,172 @@ public static class PackageCatalogMerger
                 entry.LastRemoved = now;
                 changed = true;
             }
+            if (!entry.StateConfirmed)
+            {
+                entry.StateConfirmed = true;
+                changed = true;
+            }
         }
         return changed;
     }
 
-    private static bool SetIfNotEmpty(string current, string value, Action<string> assign)
+    /// <summary>
+    /// Merges duplicate entries created by older catalogue versions, where
+    /// Flatpak used the display name in one entry and the application id in
+    /// another. Returns true when the collection changed.
+    /// </summary>
+    public static bool Deduplicate(PackageCatalog catalog)
     {
-        if (string.IsNullOrWhiteSpace(value) || current == value)
-            return false;
-        assign(value);
-        return true;
+        var merged = new Dictionary<(Backend, string), PackageCatalogEntry>();
+        var result = new List<PackageCatalogEntry>(catalog.Packages.Count);
+        var changed = false;
+        foreach (var entry in catalog.Packages)
+        {
+            if (entry is null || string.IsNullOrWhiteSpace(entry.Name))
+            {
+                changed = true;
+                continue;
+            }
+            entry.Versions ??= [];
+            var key = KeyOf(entry);
+            if (!merged.TryGetValue(key, out var target))
+            {
+                merged[key] = entry;
+                result.Add(entry);
+                continue;
+            }
+            changed = true;
+            MergeEntry(target, entry);
+        }
+        if (changed)
+            catalog.Packages = result;
+        return changed;
+    }
+
+    private static void MergeEntry(
+        PackageCatalogEntry target, PackageCatalogEntry source)
+    {
+        if (target.Backend != source.Backend
+            && target.Backend is Backend.Pacman or Backend.Aur
+            && source.Backend is Backend.Pacman or Backend.Aur)
+        {
+            // Prefer the source when it was installed, otherwise keep the most
+            // recently observed source.
+            if ((source.Installed && !target.Installed)
+                || (source.Installed == target.Installed
+                    && source.LastSeen > target.LastSeen))
+            {
+                target.Backend = source.Backend;
+            }
+        }
+
+        // Keep a display name when one of the duplicates is not just the id.
+        var targetIsId = string.Equals(target.Name, target.PackageId, StringComparison.Ordinal);
+        var sourceIsId = string.Equals(source.Name, source.PackageId, StringComparison.Ordinal);
+        if (targetIsId && !sourceIsId)
+            target.Name = source.Name;
+
+        if (target.PackageId.Length == 0)
+            target.PackageId = source.PackageId;
+        target.StateConfirmed |= source.StateConfirmed || target.Installed || source.Installed;
+        var wasInstalled = target.Installed;
+        target.Installed |= source.Installed;
+        if (!wasInstalled && source.Installed)
+            target.LastInstalled = source.LastInstalled;
+
+        Fill(target.Description, source.Description, value => target.Description = value);
+        Fill(target.Origin, source.Origin, value => target.Origin = value);
+        Fill(target.Architecture, source.Architecture, value => target.Architecture = value);
+        Fill(target.Url, source.Url, value => target.Url = value);
+        Fill(target.Licenses, source.Licenses, value => target.Licenses = value);
+        Fill(target.Groups, source.Groups, value => target.Groups = value);
+        Fill(target.Size, source.Size, value => target.Size = value);
+        Fill(target.DownloadSize, source.DownloadSize, value => target.DownloadSize = value);
+        Fill(target.InstallDate, source.InstallDate, value => target.InstallDate = value);
+        Fill(target.LatestVersion, source.LatestVersion, value => target.LatestVersion = value);
+        if (target.InstalledVersion.Length == 0 && source.InstalledVersion.Length > 0)
+            target.InstalledVersion = source.InstalledVersion;
+        if (source.Installed && (target.LastInstalled is null
+            || (source.LastInstalled is not null && source.LastInstalled > target.LastInstalled)))
+        {
+            target.InstalledVersion = source.InstalledVersion;
+            target.Explicit = source.Explicit;
+            target.Orphan = source.Orphan;
+        }
+        target.Explicit |= source.Explicit;
+        target.Orphan |= source.Orphan;
+
+        if (source.FirstSeen < target.FirstSeen)
+            target.FirstSeen = source.FirstSeen;
+        if (source.LastSeen > target.LastSeen)
+            target.LastSeen = source.LastSeen;
+        if (source.LastInstalled is not null
+            && (target.LastInstalled is null || source.LastInstalled > target.LastInstalled))
+        {
+            target.LastInstalled = source.LastInstalled;
+        }
+        if (source.LastRemoved is not null
+            && (target.LastRemoved is null || source.LastRemoved > target.LastRemoved))
+        {
+            target.LastRemoved = source.LastRemoved;
+        }
+        MergeVersions(target, source.Versions);
+    }
+
+    private static void MergeVersions(
+        PackageCatalogEntry target, IReadOnlyList<PackageCatalogVersion> source)
+    {
+        foreach (var version in source)
+        {
+            if (version.Version.Length == 0)
+                continue;
+            var existing = target.Versions.FirstOrDefault(item => string.Equals(
+                item.Version, version.Version, StringComparison.Ordinal));
+            if (existing is null)
+            {
+                target.Versions.Add(new PackageCatalogVersion
+                {
+                    Version = version.Version,
+                    FirstSeen = version.FirstSeen,
+                    LastSeen = version.LastSeen,
+                });
+                continue;
+            }
+            if (version.FirstSeen < existing.FirstSeen)
+                existing.FirstSeen = version.FirstSeen;
+            if (version.LastSeen > existing.LastSeen)
+                existing.LastSeen = version.LastSeen;
+        }
+        if (target.Versions.Count > MaxVersions)
+        {
+            target.Versions = target.Versions
+                .OrderByDescending(item => item.LastSeen)
+                .Take(MaxVersions)
+                .ToList();
+        }
     }
 
     /// <summary>
     /// Seeds the catalogue from existing snapshots so packages that were
-    /// installed before this feature existed still appear as remembered
-    /// (currently uninstalled) software. Current refreshes later correct the
-    /// installed state for packages that are still present.
+    /// installed before this feature existed still appear in the history. The
+    /// state stays unconfirmed until a live backend refresh can confirm it.
     /// </summary>
     public static bool SeedFromSnapshots(
         PackageCatalog catalog, IEnumerable<PackageSnapshot> snapshots)
     {
+        var changed = Deduplicate(catalog);
         var index = new Dictionary<(Backend, string), PackageCatalogEntry>();
         foreach (var entry in catalog.Packages)
-            index.TryAdd((entry.Backend, entry.Name), entry);
+            index.TryAdd(KeyOf(entry), entry);
 
-        var changed = false;
         foreach (var snapshot in snapshots.OrderBy(item => item.CreatedAt))
         {
             foreach (var snapshotEntry in snapshot.Packages)
             {
                 if (string.IsNullOrWhiteSpace(snapshotEntry.Name))
                     continue;
-                var key = (snapshotEntry.Backend, snapshotEntry.Name);
+                var key = (Family(snapshotEntry.Backend), IdentityOf(
+                    snapshotEntry.Backend, snapshotEntry.Name, snapshotEntry.Name));
                 index.TryGetValue(key, out var entry);
                 if (entry is null)
                 {
@@ -284,8 +468,10 @@ public static class PackageCatalogMerger
                     {
                         Backend = snapshotEntry.Backend,
                         Name = snapshotEntry.Name,
+                        PackageId = snapshotEntry.Name,
                         FirstSeen = snapshot.CreatedAt,
                         LastSeen = snapshot.CreatedAt,
+                        StateConfirmed = false,
                     };
                     catalog.Packages.Add(entry);
                     index[key] = entry;
@@ -294,6 +480,15 @@ public static class PackageCatalogMerger
 
                 var snapshotIsNewest = entry.LastInstalled is null
                     || snapshot.CreatedAt >= entry.LastInstalled;
+                if (!entry.StateConfirmed
+                    && snapshotIsNewest
+                    && entry.Backend != snapshotEntry.Backend
+                    && entry.Backend is Backend.Pacman or Backend.Aur
+                    && snapshotEntry.Backend is Backend.Pacman or Backend.Aur)
+                {
+                    entry.Backend = snapshotEntry.Backend;
+                    changed = true;
+                }
                 if (snapshotEntry.Version.Length > 0 && snapshotIsNewest)
                 {
                     if (entry.InstalledVersion != snapshotEntry.Version)
@@ -354,6 +549,22 @@ public static class PackageCatalogMerger
             }
         }
         return changed;
+    }
+
+    private static bool Fill(string current, string value, Action<string> assign)
+    {
+        if (current.Length > 0 || string.IsNullOrWhiteSpace(value))
+            return false;
+        assign(value);
+        return true;
+    }
+
+    private static bool SetIfNotEmpty(string current, string value, Action<string> assign)
+    {
+        if (string.IsNullOrWhiteSpace(value) || current == value)
+            return false;
+        assign(value);
+        return true;
     }
 
     private static bool FillIfEmpty(string current, string value, Action<string> assign)

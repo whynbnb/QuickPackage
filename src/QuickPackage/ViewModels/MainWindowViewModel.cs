@@ -1731,13 +1731,14 @@ public partial class MainWindowViewModel : ObservableObject
         StatusMessage = Loc.T("Loading package lists…");
         try
         {
-            var packages = await _manager.LoadPackagesAsync(cts.Token);
+            var load = await _manager.LoadPackagesWithStatusAsync(cts.Token);
+            var packages = load.Packages;
             if (cts.IsCancellationRequested)
             {
                 StatusMessage = Loc.T("Cancelled");
                 return;
             }
-            UpdateCatalog(packages, EnabledCatalogBackends(), includeAppImages: true);
+            UpdateCatalog(packages, load.LoadedBackends, includeAppImages: true);
             var selection = CaptureSelection();
             _all.Clear();
             foreach (var package in packages.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
@@ -1809,19 +1810,26 @@ public partial class MainWindowViewModel : ObservableObject
         StatusMessage = Loc.T("Loading package lists…");
         try
         {
-            var packages = await _manager.LoadPackagesAsync(cts.Token, affected);
+            var load = await _manager.LoadPackagesWithStatusAsync(cts.Token, affected);
+            var packages = load.Packages;
             if (cts.IsCancellationRequested)
             {
                 StatusMessage = Loc.T("Cancelled");
                 return false;
             }
-            UpdateCatalog(packages, affected, includeAppImages: false);
+            var refreshedBackends = load.LoadedBackends;
+            if (refreshedBackends.Count == 0)
+            {
+                StatusMessage = Loc.T("Could not refresh the package list.");
+                return false;
+            }
+            UpdateCatalog(packages, refreshedBackends, includeAppImages: false);
 
             var selection = CaptureSelection();
             for (var i = _all.Count - 1; i >= 0; --i)
             {
                 var item = _all[i];
-                if (!affected.Contains(item.Model.Backend))
+                if (!refreshedBackends.Contains(item.Model.Backend))
                     continue;
                 item.PropertyChanged -= OnPackagePropertyChanged;
                 _all.RemoveAt(i);
@@ -1869,27 +1877,6 @@ public partial class MainWindowViewModel : ObservableObject
         {
             EndBusy();
         }
-    }
-
-    private IReadOnlyCollection<Backend> EnabledCatalogBackends()
-    {
-        var backends = new List<Backend>();
-        if (_pacmanEnabled || _aurEnabled)
-        {
-            backends.Add(Backend.Pacman);
-            backends.Add(Backend.Aur);
-        }
-        if (_flatpakEnabled)
-            backends.Add(Backend.Flatpak);
-        if (_cargoEnabled)
-            backends.Add(Backend.Cargo);
-        if (_miseEnabled)
-            backends.Add(Backend.Mise);
-        if (_rustupEnabled)
-            backends.Add(Backend.Rustup);
-        if (_fvmEnabled)
-            backends.Add(Backend.Fvm);
-        return backends;
     }
 
     private void UpdateCatalog(

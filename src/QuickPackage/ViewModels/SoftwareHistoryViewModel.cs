@@ -44,11 +44,15 @@ public sealed class SoftwareHistoryItemViewModel
         }
     }
 
-    public string StateText => Entry.Installed
-        ? Loc.T("Installed")
-        : Loc.T("Uninstalled");
+    public string StateText => !Entry.StateConfirmed
+        ? Loc.T("Unknown state")
+        : Entry.Installed
+            ? Loc.T("Installed")
+            : Loc.T("Uninstalled");
 
-    public IBrush StateForeground => Entry.Installed ? AddedBrush : RemovedBrush;
+    public IBrush StateForeground => !Entry.StateConfirmed
+        ? UnknownBrush
+        : Entry.Installed ? AddedBrush : RemovedBrush;
 
     public string LastSeenText => Loc.T("%1: %2", Loc.T("Last seen"),
         Entry.LastSeen.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
@@ -59,6 +63,7 @@ public sealed class SoftwareHistoryItemViewModel
 
     private static IBrush AddedBrush => Brush("#57C99A", "#2E9E6B");
     private static IBrush RemovedBrush => Brush("#FF6B6B", "#C63B3B");
+    private static IBrush UnknownBrush => Brush("#8A9099", "#6B7280");
 
     private static readonly Dictionary<string, SolidColorBrush> Brushes = [];
 
@@ -112,6 +117,7 @@ public partial class SoftwareHistoryViewModel : ObservableObject
         StateFilters.Add(new OptionItem { Value = "all", Label = Loc.T("All software") });
         StateFilters.Add(new OptionItem { Value = "installed", Label = Loc.T("Installed software") });
         StateFilters.Add(new OptionItem { Value = "uninstalled", Label = Loc.T("Uninstalled software") });
+        StateFilters.Add(new OptionItem { Value = "unknown", Label = Loc.T("Unknown state") });
 
         SortOptions.Add(new OptionItem { Value = "name", Label = Loc.T("Name") });
         SortOptions.Add(new OptionItem { Value = "lastseen", Label = Loc.T("Last seen") });
@@ -203,7 +209,12 @@ public partial class SoftwareHistoryViewModel : ObservableObject
                 continue;
             if (state == "installed" && !item.Entry.Installed)
                 continue;
-            if (state == "uninstalled" && item.Entry.Installed)
+            if (state == "uninstalled"
+                && (item.Entry.Installed || !item.Entry.StateConfirmed))
+            {
+                continue;
+            }
+            if (state == "unknown" && item.Entry.StateConfirmed)
                 continue;
             if (search.Length > 0 && !Matches(item.Entry, search))
                 continue;
@@ -226,8 +237,12 @@ public partial class SoftwareHistoryViewModel : ObservableObject
 
         HasEntries = Entries.Count > 0;
         var installed = _all.Count(item => item.Entry.Installed);
-        CountText = Loc.T("%1 packages · %2 installed · %3 uninstalled",
-            _all.Count, installed, _all.Count - installed);
+        var uninstalled = _all.Count(item =>
+            item.Entry.StateConfirmed && !item.Entry.Installed);
+        var unknown = _all.Count(item => !item.Entry.StateConfirmed);
+        CountText = Loc.T(
+            "%1 packages · %2 installed · %3 uninstalled · %4 unknown",
+            _all.Count, installed, uninstalled, unknown);
 
         if (SelectedEntry is null || !Entries.Contains(SelectedEntry))
             SelectedEntry = Entries.FirstOrDefault();
@@ -262,7 +277,12 @@ public partial class SoftwareHistoryViewModel : ObservableObject
 
         if (entry.PackageId.Length > 0 && entry.PackageId != entry.Name)
             Add(Loc.T("Package ID"), entry.PackageId);
-        Add(Loc.T("State"), entry.Installed ? Loc.T("Installed") : Loc.T("Uninstalled"));
+        Add(Loc.T("State"), item.StateText);
+        if (!entry.StateConfirmed)
+        {
+            Add(Loc.T("Note"),
+                Loc.T("Last seen in a snapshot; no live backend has confirmed the current state."));
+        }
         Add(entry.Installed ? Loc.T("Installed version") : Loc.T("Last installed version"),
             entry.InstalledVersion);
         if (entry.LatestVersion.Length > 0

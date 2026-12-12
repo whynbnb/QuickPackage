@@ -581,5 +581,10 @@ internal static class TranslationsZh
         ["URL"] = "网址",
         ["%1 packages · %2 installed · %3 uninstalled"] = "%1 个软件包 · 已安装 %2 · 已卸载 %3",
         ["Architecture"] = "架构",
+        ["Unknown state"] = "状态未知",
+        ["%1 packages · %2 installed · %3 uninstalled · %4 unknown"] = "%1 个软件包 · 已安装 %2 · 已卸载 %3 · 未确认 %4",
+        ["Note"] = "说明",
+        ["Last seen in a snapshot; no live backend has confirmed the current state."] = "该记录来自快照；尚未通过当前后端确认其状态。",
+        ["Could not refresh the package list."] = "无法刷新软件包列表。",
     };
 }

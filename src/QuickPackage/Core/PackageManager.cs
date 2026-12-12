@@ -581,6 +581,11 @@ public sealed partial class PackageManager
         }
     }
 
+    public sealed record PackageLoadResult(
+        List<Package> Packages, IReadOnlySet<Backend> LoadedBackends);
+
+    private sealed record QueryResult(List<Package> Packages, bool Ok);
+
     /// <summary>
     /// Loads the enabled backends, or only the requested subset when
     /// <paramref name="backends"/> is supplied. Pacman and AUR share one
@@ -589,30 +594,66 @@ public sealed partial class PackageManager
     public async Task<List<Package>> LoadPackagesAsync(
         CancellationToken cancellationToken,
         IReadOnlyCollection<Backend>? backends = null)
+        => (await LoadPackagesWithStatusAsync(cancellationToken, backends)
+            .ConfigureAwait(false)).Packages;
+
+    /// <summary>
+    /// Same as <see cref="LoadPackagesAsync"/> but also reports which
+    /// backends actually answered. A failed backend is not authoritative, so
+    /// the history catalogue must not mark its packages as removed.
+    /// </summary>
+    public async Task<PackageLoadResult> LoadPackagesWithStatusAsync(
+        CancellationToken cancellationToken,
+        IReadOnlyCollection<Backend>? backends = null)
     {
         bool Wants(Backend backend) => backends is null || backends.Contains(backend);
-        var tasks = new List<Task<List<Package>>>();
+        var tasks = new List<Task<(Backend Backend, QueryResult Result)>>();
         if ((_enabled[Backend.Pacman] || _enabled[Backend.Aur])
             && (Wants(Backend.Pacman) || Wants(Backend.Aur)))
         {
-            tasks.Add(QueryPacmanAsync(cancellationToken));
+            tasks.Add(Wrap(Backend.Pacman, QueryPacmanAsync(cancellationToken)));
         }
         if (_enabled[Backend.Flatpak] && Wants(Backend.Flatpak))
-            tasks.Add(QueryFlatpakAsync(cancellationToken));
+            tasks.Add(Wrap(Backend.Flatpak, QueryFlatpakAsync(cancellationToken)));
         if (_enabled[Backend.Cargo] && Wants(Backend.Cargo))
-            tasks.Add(QueryCargoAsync());
+            tasks.Add(Wrap(Backend.Cargo, QueryCargoAsync()));
         if (_enabled[Backend.Mise] && Wants(Backend.Mise))
-            tasks.Add(QueryMiseAsync(cancellationToken));
+            tasks.Add(Wrap(Backend.Mise, QueryMiseAsync(cancellationToken)));
         if (_enabled[Backend.Rustup] && Wants(Backend.Rustup))
-            tasks.Add(QueryRustupAsync(cancellationToken));
+            tasks.Add(Wrap(Backend.Rustup, QueryRustupAsync(cancellationToken)));
         if (_enabled[Backend.Fvm] && Wants(Backend.Fvm))
-            tasks.Add(QueryFvmAsync());
+            tasks.Add(Wrap(Backend.Fvm, QueryFvmAsync()));
 
         var results = await Task.WhenAll(tasks).ConfigureAwait(false);
-        return results.SelectMany(packages => packages).ToList();
+        var packages = new List<Package>();
+        var loaded = new HashSet<Backend>();
+        foreach (var (backend, result) in results)
+        {
+            // A failed query may contain partial or error output; keep it out
+            // of both the list and the history catalogue.
+            if (!result.Ok)
+                continue;
+            packages.AddRange(result.Packages);
+            if (backend == Backend.Pacman)
+            {
+                if (_enabled[Backend.Pacman])
+                    loaded.Add(Backend.Pacman);
+                if (_enabled[Backend.Aur])
+                    loaded.Add(Backend.Aur);
+            }
+            else if (_enabled[backend])
+            {
+                loaded.Add(backend);
+            }
+        }
+        return new PackageLoadResult(packages, loaded);
+
+        static async Task<(Backend Backend, QueryResult Result)> Wrap(
+            Backend backend, Task<QueryResult> query)
+            => (backend, await query.ConfigureAwait(false));
     }
 
-    private async Task<List<Package>> QueryPacmanAsync(CancellationToken cancellationToken)
+    private async Task<QueryResult> QueryPacmanAsync(CancellationToken cancellationToken)
     {
         // LANG/LC_ALL=C keep the "key : value" layout stable for parsing.
         var environment = EnvironmentWith(Backend.Pacman, ("LANG", "C"), ("LC_ALL", "C"));
@@ -680,7 +721,7 @@ public sealed partial class PackageManager
                     enabled.Add(sync[name]);
             }
         }
-        return enabled;
+        return new QueryResult(enabled, query.Ok && installed.Count > 0);
     }
 
     /// <summary>
@@ -790,7 +831,7 @@ public sealed partial class PackageManager
         return result;
     }
 
-    private async Task<List<Package>> QueryFlatpakAsync(CancellationToken cancellationToken)
+    private async Task<QueryResult> QueryFlatpakAsync(CancellationToken cancellationToken)
     {
         var result = new List<Package>();
         var run = await CommandRunner.RunAsync(
@@ -800,7 +841,7 @@ public sealed partial class PackageManager
             ProxyEnvironment(Backend.Flatpak),
             cancellationToken).ConfigureAwait(false);
         if (!run.Ok && run.Output.Length == 0)
-            return result;
+            return new QueryResult(result, false);
         foreach (var line in run.Output.Split('\n'))
         {
             var columns = line.TrimEnd('\r').Split('\t');
@@ -818,24 +859,25 @@ public sealed partial class PackageManager
             };
             result.Add(package);
         }
-        return result;
+        return new QueryResult(result, run.Ok || result.Count > 0);
     }
 
-    private static Task<List<Package>> QueryCargoAsync()
+    private static Task<QueryResult> QueryCargoAsync()
     {
         var result = new List<Package>();
         var cargoHome = Environment.GetEnvironmentVariable("CARGO_HOME")
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cargo");
         var listFile = Path.Combine(cargoHome, ".crates.toml");
         if (!File.Exists(listFile))
-            return Task.FromResult(result);
+            return Task.FromResult(new QueryResult(result, true));
         try
         {
-            foreach (var line in File.ReadLines(listFile))
+            // The value is a TOML array that may span several lines when a
+            // crate installs more than one binary. Parse the whole file so
+            // those entries are not silently dropped.
+            var text = File.ReadAllText(listFile);
+            foreach (Match match in CargoEntryRegex().Matches(text))
             {
-                var match = CargoEntryRegex().Match(line);
-                if (!match.Success)
-                    continue;
                 var source = match.Groups[3].Value;
                 var origin = source.StartsWith("registry+", StringComparison.Ordinal) ? "crates.io"
                     : source.StartsWith("git+", StringComparison.Ordinal) ? "git"
@@ -843,7 +885,7 @@ public sealed partial class PackageManager
                     : source;
                 var binaries = match.Groups[4].Value
                     .Split(',')
-                    .Select(bin => bin.Trim().Replace("\"", string.Empty))
+                    .Select(bin => bin.Trim().Trim('"'))
                     .Where(bin => bin.Length > 0);
                 result.Add(new Package
                 {
@@ -859,12 +901,12 @@ public sealed partial class PackageManager
         }
         catch
         {
-            // An unreadable crates file simply yields no cargo packages.
+            return Task.FromResult(new QueryResult(result, false));
         }
-        return Task.FromResult(result);
+        return Task.FromResult(new QueryResult(result, true));
     }
 
-    private async Task<List<Package>> QueryMiseAsync(CancellationToken cancellationToken)
+    private async Task<QueryResult> QueryMiseAsync(CancellationToken cancellationToken)
     {
         var result = new List<Package>();
         var run = await CommandRunner.RunAsync(
@@ -890,10 +932,10 @@ public sealed partial class PackageManager
                 Installed = true,
             });
         }
-        return result;
+        return new QueryResult(result, run.Ok || result.Count > 0);
     }
 
-    private async Task<List<Package>> QueryRustupAsync(CancellationToken cancellationToken)
+    private async Task<QueryResult> QueryRustupAsync(CancellationToken cancellationToken)
     {
         var result = new List<Package>();
         var run = await CommandRunner.RunAsync(
@@ -917,10 +959,10 @@ public sealed partial class PackageManager
                 Installed = true,
             });
         }
-        return result;
+        return new QueryResult(result, run.Ok || result.Count > 0);
     }
 
-    private static Task<List<Package>> QueryFvmAsync()
+    private static Task<QueryResult> QueryFvmAsync()
     {
         var result = new List<Package>();
         // "fvm list" is slow and its output changed across releases; the
@@ -942,26 +984,33 @@ public sealed partial class PackageManager
             }
         }
         if (versionsDir.Length == 0)
-            return Task.FromResult(result);
+            return Task.FromResult(new QueryResult(result, CommandRunner.HasExecutable("fvm")));
 
-        // The global version is a "default" symlink next to the versions dir.
-        var defaultLink = Path.Combine(versionsDir, "..", "default");
-        var defaultTarget = CanonicalPath(defaultLink);
-        foreach (var versionDir in Directory.EnumerateDirectories(versionsDir).OrderBy(Path.GetFileName))
+        try
         {
-            var version = Path.GetFileName(versionDir);
-            result.Add(new Package
+            // The global version is a "default" symlink next to the versions dir.
+            var defaultLink = Path.Combine(versionsDir, "..", "default");
+            var defaultTarget = CanonicalPath(defaultLink);
+            foreach (var versionDir in Directory.EnumerateDirectories(versionsDir).OrderBy(Path.GetFileName))
             {
-                Name = version,
-                PackageId = version,
-                Origin = defaultTarget is not null && CanonicalPath(versionDir) == defaultTarget
-                    ? Loc.T("global")
-                    : string.Empty,
-                Backend = Backend.Fvm,
-                Installed = true,
-            });
+                var version = Path.GetFileName(versionDir);
+                result.Add(new Package
+                {
+                    Name = version,
+                    PackageId = version,
+                    Origin = defaultTarget is not null && CanonicalPath(versionDir) == defaultTarget
+                        ? Loc.T("global")
+                        : string.Empty,
+                    Backend = Backend.Fvm,
+                    Installed = true,
+                });
+            }
         }
-        return Task.FromResult(result);
+        catch
+        {
+            return Task.FromResult(new QueryResult(result, false));
+        }
+        return Task.FromResult(new QueryResult(result, true));
     }
 
     /// <summary>Full path with symlinks resolved (the path itself may be a link or a directory).</summary>
@@ -2263,7 +2312,9 @@ public sealed partial class PackageManager
     private static string CleanList(string value)
         => value == "None" ? string.Empty : value;
 
-    [GeneratedRegex(@"^\s*""([a-zA-Z0-9_.+-]+) ([^\s""]+) \(([^)]*)\)""\s*=\s*\[([^\]]*)\]")]
+    [GeneratedRegex(
+        @"^\s*""([a-zA-Z0-9_.+-]+) ([^\s""]+) \(([^)]*)\)""\s*=\s*\[(.*?)\]",
+        RegexOptions.Multiline | RegexOptions.Singleline)]
     private static partial Regex CargoEntryRegex();
 
     [GeneratedRegex(@"^([a-zA-Z0-9_.-]+)\s+v(\S+)\s+v(\S+)\s+Yes\b")]

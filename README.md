@@ -220,7 +220,12 @@ restore-missing installs package-manager packages only.
 The software history centre persists remembered package information in
 `$XDG_DATA_HOME/quickpackage/package-catalog.json`. Repository rows that have
 never been installed are not added, so the file only contains software that
-was actually present at some point.
+was actually present at some point. Snapshot-seeded entries stay in the
+**unknown state** until a successful backend refresh confirms them; failed
+backend queries never mark packages as removed. Flatpak entries are matched
+by application id, pacman and AUR share one identity, and cargo entries are
+matched by crate name, so updates and repository/AUR moves do not create a
+false “uninstalled” duplicate.
 
 ### Snapshot verification
 
