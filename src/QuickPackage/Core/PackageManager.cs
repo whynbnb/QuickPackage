@@ -271,10 +271,16 @@ public sealed partial class PackageManager
 
         const string pacmanCache = "/var/cache/pacman/pkg";
         var helper = AurHelper() ?? string.Empty;
+        var cacheHome = Environment.GetEnvironmentVariable("XDG_CACHE_HOME");
+        if (string.IsNullOrEmpty(cacheHome))
+        {
+            cacheHome = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache");
+        }
         var aurPath = helper switch
         {
-            "paru" => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache/paru"),
-            "yay" => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache/yay"),
+            "paru" => Path.Combine(cacheHome, "paru"),
+            "yay" => Path.Combine(cacheHome, "yay"),
             _ => string.Empty,
         };
 

@@ -266,7 +266,10 @@ public partial class CacheViewModel : ObservableObject
         var parts = fileName[..^4].Split('_');
         if (parts.Length < 3)
             return null;
-        return (string.Join('_', parts[..^2]), parts[^2]);
+        // APT encodes an epoch separator from "1:2.3" as "%3a" in archive
+        // names; the installed dpkg version keeps the colon.
+        var version = parts[^2].Replace("%3a", ":", StringComparison.OrdinalIgnoreCase);
+        return (string.Join('_', parts[..^2]), version);
     }
 
     private void LoadAurContents()
