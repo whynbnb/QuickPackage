@@ -1772,6 +1772,95 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Reloads only the backends touched by an operation. Uninstalls use this
+    /// so one removal does not re-query every enabled backend, and no network
+    /// update check is started for a purely destructive action.
+    /// </summary>
+    private async Task<bool> RefreshBackendsAsync(IReadOnlyCollection<Backend> requested)
+    {
+        var affected = new HashSet<Backend>();
+        foreach (var backend in requested)
+        {
+            affected.Add(backend);
+            // pacman and AUR share a single local query.
+            if (backend is Backend.Pacman or Backend.Aur)
+            {
+                affected.Add(Backend.Pacman);
+                affected.Add(Backend.Aur);
+            }
+        }
+        if (affected.Count == 0 || IsBusy)
+            return false;
+
+        BeginBusy();
+        var cts = new CancellationTokenSource();
+        _operationCts = cts;
+        CancelRemoteSearch();
+        StatusMessage = Loc.T("Loading package lists…");
+        try
+        {
+            var packages = await _manager.LoadPackagesAsync(cts.Token, affected);
+            if (cts.IsCancellationRequested)
+            {
+                StatusMessage = Loc.T("Cancelled");
+                return false;
+            }
+
+            var selection = CaptureSelection();
+            for (var i = _all.Count - 1; i >= 0; --i)
+            {
+                var item = _all[i];
+                if (!affected.Contains(item.Model.Backend))
+                    continue;
+                item.PropertyChanged -= OnPackagePropertyChanged;
+                _all.RemoveAt(i);
+            }
+            foreach (var package in packages.OrderBy(
+                         p => p.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                package.Ignored = _ignoredPackages.Contains(package.Name);
+                var item = CreatePackageItem(package);
+                item.PropertyChanged += OnPackagePropertyChanged;
+                _all.Add(item);
+            }
+
+            if (_updatesLoaded)
+                ApplyUpdatesToModels();
+            if (GroupFilter.Length > 0 && !_all.Any(item => item.HasGroup(GroupFilter)))
+                GroupFilter = string.Empty;
+            RebuildOriginOptions();
+            ApplyFilter();
+            SyncFilterSelection();
+            UpdateCounters();
+            var previousNavigation = _suppressNavigation;
+            _suppressNavigation = true;
+            RestoreSelection(selection);
+            _suppressNavigation = previousNavigation;
+            // The selected row may have been one of the removed packages.
+            if (SelectedPackage is not null && !_all.Contains(SelectedPackage))
+                SelectedPackage = null;
+            RebuildDetail(SelectedPackage);
+            ResetNavigation(SelectedPackage);
+            StatusMessage = Loc.T("Loaded %1 packages", _all.Count);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = Loc.T("Cancelled");
+            return false;
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = exception.Message;
+            return false;
+        }
+        finally
+        {
+            EndBusy();
+        }
+    }
+
     [RelayCommand]
     private async Task SyncDatabasesAsync()
     {
@@ -1871,22 +1960,28 @@ public partial class MainWindowViewModel : ObservableObject
             item.Refresh();
         }
 
+        // Index the installed packages once instead of scanning the whole
+        // list for every update entry; large systems have thousands of rows.
+        var lookup = new Dictionary<(Backend, string), PackageItemViewModel>();
+        foreach (var item in _all)
+        {
+            if (!item.Model.Installed || item.Model.Ignored)
+                continue;
+            lookup.TryAdd((item.Model.Backend, item.Model.Name), item);
+            if (item.Model.PackageId.Length > 0)
+                lookup.TryAdd((item.Model.Backend, item.Model.PackageId), item);
+        }
+
         foreach (var (backend, entries) in _updates)
         {
             foreach (var (name, newVersion) in entries)
             {
-                foreach (var item in _all)
-                {
-                    if (item.Model.Backend != backend || item.Model.Ignored)
-                        continue;
-                    if (item.Model.Name != name && item.Model.PackageId != name)
-                        continue;
-                    item.Model.Status = PackageStatus.NeedsUpdate;
-                    if (newVersion.Length > 0)
-                        item.Model.NewVersion = newVersion;
-                    item.Refresh();
-                    break;
-                }
+                if (!lookup.TryGetValue((backend, name), out var item))
+                    continue;
+                item.Model.Status = PackageStatus.NeedsUpdate;
+                if (newVersion.Length > 0)
+                    item.Model.NewVersion = newVersion;
+                item.Refresh();
             }
         }
     }
@@ -2239,10 +2334,29 @@ public partial class MainWindowViewModel : ObservableObject
             return;
 
         // The just-updated packages must not be re-marked from the previous
-        // update map while the full list reloads; the check below refreshes
-        // the remaining entries.
+        // update map while the list reloads; the check below refreshes the
+        // remaining entries.
         if (ok)
             ForgetUpdates(packages);
+
+        if (operation == PackageOperation.Remove)
+        {
+            // Uninstalling cannot create new updates. Reload only the affected
+            // backends instead of every backend plus the full update check.
+            var refreshed = await RefreshBackendsAsync(
+                packages.Select(package => package.Backend).Distinct().ToList());
+            if (!ok && message.Length > 0)
+            {
+                StatusMessage = message;
+            }
+            else if (refreshed)
+            {
+                StatusMessage = Loc.Tn(
+                    "Removed %1 package", "Removed %1 packages",
+                    packages.Count, packages.Count);
+            }
+            return;
+        }
 
         await RefreshAsync();
         await CheckUpdatesAsync();

@@ -85,7 +85,9 @@ C# 14 and Avalonia.
 - Per-package install/uninstall/update in the detail pane, plus a bulk
   update action while the update filter is active and an **Update all**
   entry that covers every enabled backend; the bulk update follows the
-  selected Pacman/AUR chip
+  selected Pacman/AUR chip. Uninstalling reloads only the backends it
+  touched and skips the network update check, so a removal does not
+  re-query every backend
 - **Download only**, **reinstall**, **downgrade from the package cache** and
   **install a local package** (`pacman -U`) from the More menu and the list
   context menu

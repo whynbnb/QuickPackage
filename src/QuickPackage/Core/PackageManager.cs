@@ -575,20 +575,31 @@ public sealed partial class PackageManager
         }
     }
 
-    public async Task<List<Package>> LoadPackagesAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Loads the enabled backends, or only the requested subset when
+    /// <paramref name="backends"/> is supplied. Pacman and AUR share one
+    /// query, so requesting either reloads both sides of that query.
+    /// </summary>
+    public async Task<List<Package>> LoadPackagesAsync(
+        CancellationToken cancellationToken,
+        IReadOnlyCollection<Backend>? backends = null)
     {
+        bool Wants(Backend backend) => backends is null || backends.Contains(backend);
         var tasks = new List<Task<List<Package>>>();
-        if (_enabled[Backend.Pacman] || _enabled[Backend.Aur])
+        if ((_enabled[Backend.Pacman] || _enabled[Backend.Aur])
+            && (Wants(Backend.Pacman) || Wants(Backend.Aur)))
+        {
             tasks.Add(QueryPacmanAsync(cancellationToken));
-        if (_enabled[Backend.Flatpak])
+        }
+        if (_enabled[Backend.Flatpak] && Wants(Backend.Flatpak))
             tasks.Add(QueryFlatpakAsync(cancellationToken));
-        if (_enabled[Backend.Cargo])
+        if (_enabled[Backend.Cargo] && Wants(Backend.Cargo))
             tasks.Add(QueryCargoAsync());
-        if (_enabled[Backend.Mise])
+        if (_enabled[Backend.Mise] && Wants(Backend.Mise))
             tasks.Add(QueryMiseAsync(cancellationToken));
-        if (_enabled[Backend.Rustup])
+        if (_enabled[Backend.Rustup] && Wants(Backend.Rustup))
             tasks.Add(QueryRustupAsync(cancellationToken));
-        if (_enabled[Backend.Fvm])
+        if (_enabled[Backend.Fvm] && Wants(Backend.Fvm))
             tasks.Add(QueryFvmAsync());
 
         var results = await Task.WhenAll(tasks).ConfigureAwait(false);

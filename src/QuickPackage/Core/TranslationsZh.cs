@@ -551,5 +551,7 @@ internal static class TranslationsZh
         ["Snapshot deleted"] = "已删除快照",
         ["Install packages from this snapshot that are missing now?"] = "安装该快照中存在但当前缺失的软件包吗?",
         ["AppImages are managed from the AppImage window."] = "AppImage 请在 AppImage 窗口中管理。",
+        ["Removed %1 package"] = "已卸载 %1 个软件包",
+        ["Removed %1 packages"] = "已卸载 %1 个软件包",
     };
 }
