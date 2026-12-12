@@ -63,6 +63,7 @@
         <MenuItem Header="{Binding L.CacheCleanup}" Command="{Binding CacheCleanupCommand}"/>
         <MenuItem Header="{Binding L.History}" Command="{Binding HistoryCommand}"/>
         <MenuItem Header="{Binding L.InstallLocalPackage}" Click="OnInstallLocalPackage"/>
+        <MenuItem Header="{Binding L.AppImages}" Command="{Binding AppImagesCommand}"/>
         <Separator/>
         <MenuItem Header="{Binding UpdatesChipText}"
                   Command="{Binding SelectUpdatesSectionCommand}"/>

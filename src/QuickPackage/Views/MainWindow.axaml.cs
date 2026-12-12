@@ -278,6 +278,12 @@ public partial class MainWindow : Window, IDialogService
         await dialog.ShowDialog(this);
     }
 
+    public async Task ShowAppImagesAsync(AppImagesViewModel viewModel)
+    {
+        var dialog = new AppImageWindow { DataContext = viewModel };
+        await dialog.ShowDialog(this);
+    }
+
     public async Task ShowCacheCleanupAsync(CacheViewModel viewModel)
     {
         var dialog = new CacheWindow { DataContext = viewModel };

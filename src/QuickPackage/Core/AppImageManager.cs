@@ -1,0 +1,946 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace QuickPackage.Core;
+
+/// <summary>An AppImage integrated into the user's application menu.</summary>
+public sealed class AppImageEntry
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Version { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string Categories { get; set; } = string.Empty;
+    public string Exec { get; set; } = string.Empty;
+    public string Architecture { get; set; } = string.Empty;
+    public string FilePath { get; set; } = string.Empty;
+    public string IconPath { get; set; } = string.Empty;
+    public string DesktopFilePath { get; set; } = string.Empty;
+    public string OriginalFileName { get; set; } = string.Empty;
+    public long Size { get; set; }
+    public DateTimeOffset InstalledAt { get; set; } = DateTimeOffset.Now;
+}
+
+/// <summary>Metadata read from an AppImage before it is installed.</summary>
+public sealed class AppImageInspection
+{
+    public string SourcePath { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Version { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string Categories { get; set; } = string.Empty;
+    public string Exec { get; set; } = string.Empty;
+    public string Architecture { get; set; } = string.Empty;
+    public string DesktopFileName { get; set; } = string.Empty;
+    public string StartupWMClass { get; set; } = string.Empty;
+    public string MimeType { get; set; } = string.Empty;
+    public bool Terminal { get; set; }
+    public long Size { get; set; }
+    public byte[]? IconBytes { get; set; }
+    public string IconExtension { get; set; } = string.Empty;
+    public string Error { get; set; } = string.Empty;
+
+    public bool Ok => Error.Length == 0;
+}
+
+/// <summary>
+/// Reads AppImage metadata and manages the copies QuickPackage integrates into
+/// the application menu. AppImages are self-contained, so this intentionally
+/// stays separate from the pacman/Flatpak/cargo package managers.
+/// </summary>
+public sealed partial class AppImageManager
+{
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly string[] IconExtensions =
+        [".png", ".svg", ".jpg", ".jpeg", ".webp", ".xpm"];
+
+    public static string DataHome
+    {
+        get
+        {
+            var xdg = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+            if (!string.IsNullOrEmpty(xdg))
+                return xdg;
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".local", "share");
+        }
+    }
+
+    /// <summary>Directory holding the installed AppImages and the manifest.</summary>
+    public static string RootDirectory
+        => Path.Combine(DataHome, "quickpackage", "appimages");
+
+    public static string ApplicationsDirectory
+        => Path.Combine(DataHome, "applications");
+
+    public static string ManifestPath => Path.Combine(RootDirectory, "index.json");
+
+    public IReadOnlyList<AppImageEntry> LoadInstalled()
+    {
+        var entries = ReadManifest();
+        var missing = entries
+            .Where(entry => entry.FilePath.Length == 0 || !File.Exists(entry.FilePath))
+            .ToList();
+        foreach (var entry in missing)
+        {
+            TryDelete(entry.DesktopFilePath);
+            var directory = Path.GetDirectoryName(entry.FilePath);
+            if (!string.IsNullOrEmpty(directory) && IsManagedPath(directory))
+                TryDeleteDirectory(directory);
+        }
+        if (missing.Count > 0)
+        {
+            entries.RemoveAll(entry => missing.Contains(entry));
+            WriteManifest(entries);
+            UpdateDesktopDatabase();
+        }
+        return entries
+            .OrderBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(entry => entry.Version, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    public async Task<AppImageInspection> InspectAsync(
+        string path, CancellationToken cancellationToken)
+    {
+        var result = new AppImageInspection { SourcePath = path };
+        string? workDirectory = null;
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists)
+            {
+                result.Error = Loc.T("The selected file does not exist.");
+                return result;
+            }
+            result.Size = info.Length;
+            if (!HasAppImageHeader(path))
+            {
+                result.Error = Loc.T("This is not an AppImage file.");
+                return result;
+            }
+
+            result.Architecture = ReadArchitecture(path);
+            var extracted = await ExtractAsync(path, cancellationToken).ConfigureAwait(false);
+            workDirectory = extracted?.WorkDirectory;
+            if (extracted is null)
+            {
+                result.Error = Loc.T(
+                    "Could not extract the AppImage. The file may be damaged or not an AppImage.");
+                return result;
+            }
+
+            ParseMetadata(result, extracted.RootDirectory);
+        }
+        catch (OperationCanceledException)
+        {
+            result.Error = Loc.T("Cancelled");
+        }
+        catch (Exception exception)
+        {
+            result.Error = exception.Message;
+        }
+        finally
+        {
+            if (workDirectory is not null)
+                TryDeleteDirectory(workDirectory);
+        }
+        return result;
+    }
+
+    public Task<AppImageEntry> InstallAsync(
+        AppImageInspection inspection, CancellationToken cancellationToken)
+        => Task.Run(() => Install(inspection), cancellationToken);
+
+    private AppImageEntry Install(AppImageInspection inspection)
+    {
+        if (!inspection.Ok)
+            throw new InvalidOperationException(inspection.Error);
+        if (!File.Exists(inspection.SourcePath))
+            throw new FileNotFoundException(inspection.SourcePath);
+
+        var id = MakeId(inspection.Name);
+        var directory = Path.Combine(RootDirectory, id);
+        Directory.CreateDirectory(directory);
+
+        var target = Path.Combine(directory, id + ".AppImage");
+        if (!string.Equals(
+                Path.GetFullPath(inspection.SourcePath),
+                Path.GetFullPath(target),
+                StringComparison.Ordinal))
+        {
+            File.Copy(inspection.SourcePath, target, overwrite: true);
+        }
+        SetExecutable(target);
+
+        // Replace a previous icon even when the new file uses another format.
+        foreach (var oldIcon in Directory.EnumerateFiles(directory, "icon.*"))
+            TryDelete(oldIcon);
+
+        var iconPath = string.Empty;
+        if (inspection.IconBytes is { Length: > 0 } bytes
+            && inspection.IconExtension.Length > 0)
+        {
+            iconPath = Path.Combine(directory, "icon." + inspection.IconExtension);
+            File.WriteAllBytes(iconPath, bytes);
+        }
+
+        var entry = new AppImageEntry
+        {
+            Id = id,
+            Name = inspection.Name,
+            Version = inspection.Version,
+            Description = inspection.Description,
+            Categories = inspection.Categories,
+            Exec = inspection.Exec,
+            Architecture = inspection.Architecture,
+            FilePath = target,
+            IconPath = iconPath,
+            DesktopFilePath = Path.Combine(
+                ApplicationsDirectory, "quickpackage-" + id + ".desktop"),
+            OriginalFileName = Path.GetFileName(inspection.SourcePath),
+            Size = new FileInfo(target).Length,
+            InstalledAt = DateTimeOffset.Now,
+        };
+        WriteDesktopEntry(entry, inspection);
+
+        var entries = ReadManifest();
+        entries.RemoveAll(existing => existing.Id == id);
+        entries.Add(entry);
+        WriteManifest(entries);
+        UpdateDesktopDatabase();
+        return entry;
+    }
+
+    public void Remove(AppImageEntry entry)
+    {
+        var entries = ReadManifest();
+        entries.RemoveAll(existing => existing.Id == entry.Id);
+        WriteManifest(entries);
+
+        TryDelete(entry.DesktopFilePath);
+        var directory = Path.GetDirectoryName(entry.FilePath);
+        if (!string.IsNullOrEmpty(directory) && IsManagedPath(directory))
+        {
+            TryDeleteDirectory(directory);
+        }
+        else
+        {
+            TryDelete(entry.FilePath);
+            TryDelete(entry.IconPath);
+        }
+        UpdateDesktopDatabase();
+    }
+
+    public static void Run(AppImageEntry entry)
+    {
+        if (!File.Exists(entry.FilePath))
+            throw new FileNotFoundException(entry.FilePath);
+
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = entry.FilePath,
+            WorkingDirectory = Path.GetDirectoryName(entry.FilePath) ?? DataHome,
+            UseShellExecute = false,
+        };
+        if (!HasFuse())
+            startInfo.Environment["APPIMAGE_EXTRACT_AND_RUN"] = "1";
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException(Loc.T("Could not start the AppImage."));
+    }
+
+    public static void OpenFolder(AppImageEntry entry)
+    {
+        var directory = Path.GetDirectoryName(entry.FilePath);
+        if (string.IsNullOrEmpty(directory))
+            return;
+
+        var startInfo = new ProcessStartInfo { UseShellExecute = false };
+        if (CommandRunner.HasExecutable("xdg-open"))
+        {
+            startInfo.FileName = "xdg-open";
+            startInfo.ArgumentList.Add(directory);
+        }
+        else
+        {
+            startInfo.FileName = "gio";
+            startInfo.ArgumentList.Add("open");
+            startInfo.ArgumentList.Add(directory);
+        }
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException(Loc.T("Could not open the folder."));
+    }
+
+    public static string MakeId(string name)
+    {
+        var builder = new StringBuilder();
+        foreach (var character in name.ToLowerInvariant())
+        {
+            if (char.IsAsciiLetterOrDigit(character))
+            {
+                builder.Append(character);
+            }
+            else if (builder.Length > 0 && builder[^1] != '-')
+            {
+                builder.Append('-');
+            }
+        }
+        var slug = builder.ToString().Trim('-');
+        if (slug.Length == 0)
+            slug = "appimage";
+        return slug.Length > 60 ? slug[..60].TrimEnd('-') : slug;
+    }
+
+    // --------------------------------------------------------------- metadata
+
+    private static void ParseMetadata(AppImageInspection result, string root)
+    {
+        var desktopFile = FindDesktopFile(root, result.SourcePath);
+        var values = desktopFile is null
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : ParseDesktopFile(desktopFile);
+
+        if (desktopFile is not null)
+            result.DesktopFileName = Path.GetFileName(desktopFile);
+
+        result.Name = values.GetValueOrDefault("Name", string.Empty).Trim();
+        result.Description = values.GetValueOrDefault("Comment", string.Empty).Trim();
+        result.Categories = values.GetValueOrDefault("Categories", string.Empty).Trim();
+        result.Exec = values.GetValueOrDefault("Exec", string.Empty).Trim();
+        result.Version = values.GetValueOrDefault("X-AppImage-Version", string.Empty).Trim();
+        result.StartupWMClass = values.GetValueOrDefault("StartupWMClass", string.Empty).Trim();
+        result.MimeType = values.GetValueOrDefault("MimeType", string.Empty).Trim();
+        result.Terminal = string.Equals(
+            values.GetValueOrDefault("Terminal"), "true", StringComparison.OrdinalIgnoreCase);
+
+        var fallback = ParseFileName(result.SourcePath);
+        if (result.Name.Length == 0)
+            result.Name = fallback.Name;
+        if (result.Name.Length == 0)
+            result.Name = "AppImage";
+        if (result.Version.Length == 0)
+            result.Version = fallback.Version;
+
+        result.IconBytes = FindIcon(
+            root, values.GetValueOrDefault("Icon", string.Empty), out var extension);
+        result.IconExtension = extension;
+    }
+
+    private static string? FindDesktopFile(string root, string sourcePath)
+    {
+        List<string> files;
+        try
+        {
+            files = Directory.EnumerateFiles(root, "*.desktop", SearchOption.AllDirectories)
+                .ToList();
+        }
+        catch
+        {
+            return null;
+        }
+        if (files.Count == 0)
+            return null;
+
+        var sourceName = Path.GetFileNameWithoutExtension(sourcePath);
+        return files
+            .OrderBy(file =>
+            {
+                var name = Path.GetFileNameWithoutExtension(file);
+                if (string.Equals(name, sourceName, StringComparison.OrdinalIgnoreCase))
+                    return 0;
+                if (string.Equals(
+                        Path.GetDirectoryName(file), root, StringComparison.Ordinal))
+                    return 1;
+                return 2;
+            })
+            .ThenBy(file => file, StringComparer.Ordinal)
+            .First();
+    }
+
+    private static Dictionary<string, string> ParseDesktopFile(string path)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        var section = string.Empty;
+        try
+        {
+            foreach (var rawLine in File.ReadAllLines(path))
+            {
+                var line = rawLine.Trim();
+                if (line.Length == 0 || line.StartsWith('#'))
+                    continue;
+                if (line.StartsWith('[') && line.EndsWith(']'))
+                {
+                    section = line[1..^1];
+                    continue;
+                }
+                if (!string.Equals(section, "Desktop Entry", StringComparison.Ordinal))
+                    continue;
+                var equals = line.IndexOf('=');
+                if (equals <= 0)
+                    continue;
+                var key = line[..equals].Trim();
+                var value = UnescapeDesktopValue(line[(equals + 1)..].Trim());
+                values[key] = value;
+            }
+        }
+        catch
+        {
+            // A malformed desktop file must not block installation.
+        }
+        return values;
+    }
+
+    private static string UnescapeDesktopValue(string value)
+    {
+        if (!value.Contains('\\'))
+            return value;
+        var builder = new StringBuilder(value.Length);
+        for (var index = 0; index < value.Length; ++index)
+        {
+            if (value[index] != '\\' || index + 1 >= value.Length)
+            {
+                builder.Append(value[index]);
+                continue;
+            }
+            var escaped = value[++index];
+            builder.Append(escaped switch
+            {
+                's' => ' ',
+                'n' => '\n',
+                't' => '\t',
+                'r' => '\r',
+                '\\' => '\\',
+                ';' => ';',
+                _ => escaped,
+            });
+        }
+        return builder.ToString();
+    }
+
+    private static byte[]? FindIcon(string root, string iconName, out string extension)
+    {
+        extension = string.Empty;
+        var resolved = ResolveIconPath(root, iconName);
+        if (resolved is not null)
+            return ReadIcon(resolved, out extension);
+
+        var dirIcon = Path.Combine(root, ".DirIcon");
+        if (File.Exists(dirIcon))
+        {
+            var bytes = ReadIcon(dirIcon, out extension);
+            if (bytes is not null)
+                return bytes;
+        }
+
+        var largest = FindLargestIcon(root);
+        return largest is null ? null : ReadIcon(largest, out extension);
+    }
+
+    private static string? ResolveIconPath(string root, string iconName)
+    {
+        if (string.IsNullOrWhiteSpace(iconName))
+            return null;
+
+        var name = iconName.Trim();
+        var relative = name.TrimStart('/');
+        var fileName = Path.GetFileName(relative);
+
+        foreach (var extension in IconExtensions)
+        {
+            foreach (var candidate in new[]
+                     {
+                         Path.Combine(root, relative + extension),
+                         Path.Combine(root, "usr/share/pixmaps", fileName + extension),
+                     })
+            {
+                if (File.Exists(candidate))
+                    return candidate;
+            }
+        }
+
+        if (File.Exists(Path.Combine(root, relative)))
+            return Path.Combine(root, relative);
+
+        foreach (var directory in IconDirectories(root))
+        {
+            foreach (var extension in IconExtensions)
+            {
+                var direct = Path.Combine(directory, fileName + extension);
+                if (File.Exists(direct))
+                    return direct;
+                try
+                {
+                    var nested = Directory
+                        .EnumerateFiles(directory, fileName + extension, SearchOption.AllDirectories)
+                        .FirstOrDefault();
+                    if (nested is not null)
+                        return nested;
+                }
+                catch
+                {
+                    // Ignore unreadable icon directories.
+                }
+            }
+        }
+        return null;
+    }
+
+    private static string? FindLargestIcon(string root)
+    {
+        string? best = null;
+        long bestLength = 0;
+        foreach (var directory in IconDirectories(root))
+        {
+            if (!Directory.Exists(directory))
+                continue;
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(
+                             directory, "*.*", SearchOption.AllDirectories))
+                {
+                    var extension = Path.GetExtension(file);
+                    if (!IconExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+                        continue;
+                    var length = new FileInfo(file).Length;
+                    if (length <= bestLength)
+                        continue;
+                    best = file;
+                    bestLength = length;
+                }
+            }
+            catch
+            {
+                // Ignore unreadable icon directories.
+            }
+        }
+        return best;
+    }
+
+    private static IEnumerable<string> IconDirectories(string root)
+    {
+        yield return Path.Combine(root, "usr/share/icons");
+        yield return Path.Combine(root, "usr/share/pixmaps");
+        yield return Path.Combine(root, "icons");
+        yield return root;
+    }
+
+    private static byte[]? ReadIcon(string path, out string extension)
+    {
+        extension = string.Empty;
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length == 0 || info.Length > 16 * 1024 * 1024)
+                return null;
+            var bytes = File.ReadAllBytes(path);
+            extension = DetectImageExtension(path, bytes);
+            return extension.Length == 0 ? null : bytes;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string DetectImageExtension(string path, byte[] bytes)
+    {
+        var extension = Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
+        if (extension is "png" or "svg" or "jpg" or "jpeg" or "webp")
+            return extension;
+
+        if (bytes.Length >= 8
+            && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47)
+            return "png";
+        if (bytes.Length >= 3
+            && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF)
+            return "jpg";
+        if (bytes.Length >= 12
+            && bytes[0] == (byte)'R' && bytes[1] == (byte)'I'
+            && bytes[2] == (byte)'F' && bytes[3] == (byte)'F'
+            && bytes[8] == (byte)'W' && bytes[9] == (byte)'E'
+            && bytes[10] == (byte)'B' && bytes[11] == (byte)'P')
+            return "webp";
+        var head = Encoding.UTF8.GetString(bytes, 0, Math.Min(bytes.Length, 256));
+        if (head.Contains("<svg", StringComparison.OrdinalIgnoreCase)
+            || head.Contains("<?xml", StringComparison.OrdinalIgnoreCase))
+            return "svg";
+        return string.Empty;
+    }
+
+    private static (string Name, string Version) ParseFileName(string path)
+    {
+        var name = Path.GetFileNameWithoutExtension(path);
+        name = ArchitectureSuffix().Replace(name, string.Empty);
+        var match = VersionSuffix().Match(name);
+        if (!match.Success)
+            return (name, string.Empty);
+        return (match.Groups["name"].Value.TrimEnd('-', '_', ' '),
+            match.Groups["version"].Value);
+    }
+
+    // ---------------------------------------------------------------- desktop
+
+    private static void WriteDesktopEntry(AppImageEntry entry, AppImageInspection inspection)
+    {
+        Directory.CreateDirectory(ApplicationsDirectory);
+        var lines = new List<string>
+        {
+            "[Desktop Entry]",
+            "Type=Application",
+            "Version=1.0",
+            "Name=" + SanitizeDesktopValue(entry.Name),
+        };
+        if (entry.Description.Length > 0)
+            lines.Add("Comment=" + SanitizeDesktopValue(entry.Description));
+
+        var directory = Path.GetDirectoryName(entry.FilePath);
+        if (!string.IsNullOrEmpty(directory))
+            lines.Add("Path=" + directory);
+
+        var fieldCode = inspection.Exec.Contains("%F", StringComparison.Ordinal) ? "%F" : "%U";
+        var exec = QuoteDesktopExec(entry.FilePath) + " " + fieldCode;
+        if (!HasFuse())
+            exec = "env APPIMAGE_EXTRACT_AND_RUN=1 " + exec;
+        lines.Add("Exec=" + exec);
+        if (entry.IconPath.Length > 0)
+            lines.Add("Icon=" + entry.IconPath);
+        lines.Add("Terminal=" + (inspection.Terminal ? "true" : "false"));
+        if (entry.Categories.Length > 0)
+            lines.Add("Categories=" + SanitizeDesktopValue(entry.Categories));
+        if (inspection.StartupWMClass.Length > 0)
+            lines.Add("StartupWMClass=" + SanitizeDesktopValue(inspection.StartupWMClass));
+        if (inspection.MimeType.Length > 0)
+            lines.Add("MimeType=" + SanitizeDesktopValue(inspection.MimeType));
+        if (entry.Version.Length > 0)
+            lines.Add("X-AppImage-Version=" + SanitizeDesktopValue(entry.Version));
+        lines.Add("X-QuickPackage-AppImage=true");
+        File.WriteAllLines(entry.DesktopFilePath, lines);
+    }
+
+    private static string SanitizeDesktopValue(string value)
+        => value.Replace('\r', ' ').Replace('\n', ' ').Trim();
+
+    private static string QuoteDesktopExec(string path)
+        => "\"" + path
+            .Replace("\\", "\\\\")
+            .Replace("\"", "\\\"")
+            .Replace("`", "\\`")
+            .Replace("$", "\\$") + "\"";
+
+    private static void UpdateDesktopDatabase()
+    {
+        if (!CommandRunner.HasExecutable("update-desktop-database"))
+            return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await CommandRunner.RunAsync(
+                    "update-desktop-database", [ApplicationsDirectory], 15_000)
+                    .ConfigureAwait(false);
+            }
+            catch
+            {
+                // The menu cache is a convenience, never a requirement.
+            }
+        });
+    }
+
+    // -------------------------------------------------------------- extraction
+
+    private sealed record Extraction(string WorkDirectory, string RootDirectory);
+
+    private static async Task<Extraction?> ExtractAsync(
+        string sourcePath, CancellationToken cancellationToken)
+    {
+        var workDirectory = Path.Combine(
+            Path.GetTempPath(), "quickpackage-appimage-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(workDirectory);
+
+            var copied = false;
+            var executable = sourcePath;
+            if (!IsExecutable(sourcePath))
+            {
+                executable = Path.Combine(workDirectory, "appimage");
+                await CopyExecutableAsync(
+                    sourcePath, executable, cancellationToken).ConfigureAwait(false);
+                copied = true;
+            }
+
+            if (!await TryExtractAsync(
+                    executable, workDirectory, cancellationToken).ConfigureAwait(false))
+            {
+                // A noexec mount or an unusual runtime can reject the original
+                // location. Retry from a private executable copy before giving up.
+                if (!copied)
+                {
+                    TryDeleteDirectory(Path.Combine(workDirectory, "squashfs-root"));
+                    executable = Path.Combine(workDirectory, "appimage");
+                    await CopyExecutableAsync(
+                        sourcePath, executable, cancellationToken).ConfigureAwait(false);
+                    if (!await TryExtractAsync(
+                            executable, workDirectory, cancellationToken).ConfigureAwait(false))
+                    {
+                        TryDeleteDirectory(workDirectory);
+                        return null;
+                    }
+                }
+                else
+                {
+                    TryDeleteDirectory(workDirectory);
+                    return null;
+                }
+            }
+
+            return new Extraction(
+                workDirectory, Path.Combine(workDirectory, "squashfs-root"));
+        }
+        catch (OperationCanceledException)
+        {
+            TryDeleteDirectory(workDirectory);
+            throw;
+        }
+        catch
+        {
+            TryDeleteDirectory(workDirectory);
+            return null;
+        }
+    }
+
+    private static Task CopyExecutableAsync(
+        string sourcePath, string targetPath, CancellationToken cancellationToken)
+        => Task.Run(() =>
+        {
+            File.Copy(sourcePath, targetPath, overwrite: true);
+            SetExecutable(targetPath);
+        }, cancellationToken);
+
+    private static async Task<bool> TryExtractAsync(
+        string executable, string workDirectory, CancellationToken cancellationToken)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = executable,
+            WorkingDirectory = workDirectory,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        startInfo.ArgumentList.Add("--appimage-extract");
+
+        var root = Path.Combine(workDirectory, "squashfs-root");
+        try
+        {
+            using var process = new Process { StartInfo = startInfo };
+            if (!process.Start())
+                return false;
+
+            var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
+            var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromMinutes(3));
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch
+                {
+                    // The process may already have exited.
+                }
+                throw;
+            }
+            _ = await stdout.ConfigureAwait(false);
+            _ = await stderr.ConfigureAwait(false);
+            return Directory.Exists(root);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool HasAppImageHeader(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            Span<byte> header = stackalloc byte[11];
+            if (stream.Read(header) < 11)
+                return false;
+            // AppImages are ELF runtimes with the "AI" magic at offset 8.
+            // Requiring it also keeps us from executing arbitrary ELF files
+            // just because the user selected the wrong path.
+            return header[0] == 0x7F
+                && header[1] == (byte)'E'
+                && header[2] == (byte)'L'
+                && header[3] == (byte)'F'
+                && header[8] == (byte)'A'
+                && header[9] == (byte)'I'
+                && header[10] is 1 or 2;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string ReadArchitecture(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            Span<byte> header = stackalloc byte[20];
+            if (stream.Read(header) < 20)
+                return string.Empty;
+            if (header[0] != 0x7F || header[1] != (byte)'E'
+                || header[2] != (byte)'L' || header[3] != (byte)'F')
+                return string.Empty;
+            var littleEndian = header[5] == 1;
+            var machine = littleEndian
+                ? header[18] | (header[19] << 8)
+                : header[19] | (header[18] << 8);
+            return machine switch
+            {
+                0x03 => "x86",
+                0x3E => "x86_64",
+                0x28 => "arm",
+                0xB7 => "aarch64",
+                0xF3 => "riscv64",
+                0x16 => "s390x",
+                0x08 => "mips",
+                _ => string.Empty,
+            };
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    private static bool IsExecutable(string path)
+    {
+        if (OperatingSystem.IsWindows())
+            return false;
+        try
+        {
+            var mode = File.GetUnixFileMode(path);
+            return (mode & (UnixFileMode.UserExecute
+                | UnixFileMode.GroupExecute
+                | UnixFileMode.OtherExecute)) != 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void SetExecutable(string path)
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        try
+        {
+            File.SetUnixFileMode(path,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
+                | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        }
+        catch
+        {
+            // A read-only or exotic file system will surface the real error on run.
+        }
+    }
+
+    private static bool HasFuse()
+        => File.Exists("/dev/fuse")
+            && (CommandRunner.HasExecutable("fusermount3")
+                || CommandRunner.HasExecutable("fusermount"));
+
+    // ---------------------------------------------------------------- manifest
+
+    private static List<AppImageEntry> ReadManifest()
+    {
+        try
+        {
+            if (!File.Exists(ManifestPath))
+                return [];
+            return JsonSerializer.Deserialize<List<AppImageEntry>>(
+                File.ReadAllText(ManifestPath), JsonOptions) ?? [];
+        }
+        catch
+        {
+            // A damaged manifest must never prevent the window from opening.
+            return [];
+        }
+    }
+
+    private static void WriteManifest(List<AppImageEntry> entries)
+    {
+        Directory.CreateDirectory(RootDirectory);
+        var temporary = ManifestPath + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(entries, JsonOptions));
+        File.Move(temporary, ManifestPath, overwrite: true);
+    }
+
+    private static bool IsManagedPath(string path)
+    {
+        try
+        {
+            var root = Path.GetFullPath(RootDirectory) + Path.DirectorySeparatorChar;
+            return Path.GetFullPath(path).StartsWith(root, StringComparison.Ordinal);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void TryDelete(string path)    {
+        if (string.IsNullOrEmpty(path))
+            return;
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch
+        {
+            // Best effort cleanup.
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+        catch
+        {
+            // Best effort cleanup.
+        }
+    }
+
+    [GeneratedRegex(@"(?i)[-_.](x86_64|amd64|aarch64|arm64|armhf|armel|i[3-6]86|riscv64)$")]
+    private static partial Regex ArchitectureSuffix();
+
+    [GeneratedRegex(@"(?i)^(?<name>.+?)[-_ ]v?(?<version>\d+(?:\.\d+){0,3}(?:[-+~][0-9A-Za-z.]+)?)$")]
+    private static partial Regex VersionSuffix();
+}

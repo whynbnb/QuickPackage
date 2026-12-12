@@ -510,6 +510,7 @@ public partial class MainWindowViewModel : ObservableObject
         AddSidebarItem(ToolNavItems, "history", "↺", "Package history", HistoryCommand);
         AddSidebarItem(ToolNavItems, "snapshots", "◈", "Snapshots", SnapshotsCommand);
         AddSidebarItem(ToolNavItems, "cache", "⌫", "Cache cleanup", CacheCleanupCommand);
+        AddSidebarItem(ToolNavItems, "appimages", "◉", "AppImages", AppImagesCommand);
         AddSidebarItem(ToolNavItems, "news", "▤", "Arch news and mirrors", NewsCommand);
         AddSidebarItem(ToolNavItems, "diagnostics", "⚠", "Diagnose backends", DiagnosticsCommand);
         UpdateSidebarState();
@@ -2763,6 +2764,13 @@ public partial class MainWindowViewModel : ObservableObject
             if (_checkUpdatesOnStart)
                 await CheckUpdatesAsync();
         }
+    }
+
+    [RelayCommand]
+    private async Task AppImagesAsync()
+    {
+        var viewModel = new AppImagesViewModel(new AppImageManager());
+        await _dialogs.ShowAppImagesAsync(viewModel);
     }
 
     [RelayCommand]

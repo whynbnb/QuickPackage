@@ -65,6 +65,7 @@ public sealed class LocStrings : ObservableObject
     public string Reinstall => Loc.T("Reinstall");
     public string Downgrade => Loc.T("Downgrade…");
     public string InstallLocalPackage => Loc.T("Install local package…");
+    public string AppImages => Loc.T("AppImages");
     public string DependencyTree => Loc.T("Dependency tree");
     public string Diagnostics => Loc.T("Diagnose backends");
     public string News => Loc.T("Arch news and mirrors");

@@ -13,9 +13,9 @@ C# 14 and Avalonia.
   worlds apart: each side has its own filter chips, counters and update flow
 - **Left navigation sidebar** with installed packages and their update and
   orphan views as the home scope; the all and not-installed browsing scopes
-  sit below a divider. Tools (history, snapshots, cache, news, diagnostics)
-  live there too; it collapses to an icon rail, remembers that state, and
-  keeps the filter row free for backend and origin filters
+  sit below a divider. Tools (history, snapshots, cache, AppImages, news,
+  diagnostics) live there too; it collapses to an icon rail, remembers that
+  state, and keeps the filter row free for backend and origin filters
 - **On-demand online search** for AUR, Flatpak remotes and crates.io, so
   packages that are not installed yet can be found and installed without
   leaving the app; AUR results include votes, popularity, maintainer and
@@ -77,6 +77,13 @@ C# 14 and Avalonia.
 - **Download only**, **reinstall**, **downgrade from the package cache** and
   **install a local package** (`pacman -U`) from the More menu and the list
   context menu
+- **AppImage support**: read an AppImage file to inspect its desktop
+  metadata without installing it, or integrate it into the application menu
+  in one step. Installation copies the file to
+  `$XDG_DATA_HOME/quickpackage/appimages`, marks it executable, extracts the
+  icon and writes a desktop entry; installed AppImages can be launched,
+  located and removed from the AppImage manager, and fall back to
+  extract-and-run when FUSE is unavailable
 - Clickable forward and reverse dependency chips for pacman/AUR packages,
   with back/forward history navigation between viewed packages, and a
   recursive **dependency tree** window
@@ -164,3 +171,7 @@ Settings live in `$XDG_CONFIG_HOME/quickpackagerc` (default
 
 Snapshots are stored next to it in
 `$XDG_CONFIG_HOME/quickpackage-snapshots.json`.
+
+Installed AppImages live in `$XDG_DATA_HOME/quickpackage/appimages` together
+with their manifest and icons. Their generated desktop entries are written to
+`$XDG_DATA_HOME/applications`.

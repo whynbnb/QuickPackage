@@ -1,0 +1,339 @@
+using System.Collections.ObjectModel;
+using Avalonia.Media.Imaging;
+using CommunityToolkit.Mvvm.ComponentModel;
+using QuickPackage.Core;
+
+namespace QuickPackage.ViewModels;
+
+/// <summary>One installed AppImage shown in the AppImage manager.</summary>
+public sealed class AppImageItemViewModel : IDisposable
+{
+    public AppImageItemViewModel(AppImageEntry entry)
+    {
+        Entry = entry;
+        Icon = LoadIcon(entry.IconPath);
+    }
+
+    public AppImageEntry Entry { get; }
+
+    public string Name => Entry.Name;
+
+    public string VersionText => Entry.Version.Length > 0
+        ? Entry.Version
+        : Loc.T("Unknown version");
+
+    public string SizeText => HumanSize.Format(Entry.Size);
+
+    public string Subtitle => VersionText + " · " + SizeText;
+
+    public string DescriptionText => Entry.Description.Length > 0
+        ? Entry.Description
+        : Loc.T("No description");
+
+    public string Initial => Name.Length > 0
+        ? Name[..1].ToUpperInvariant()
+        : "?";
+
+    public Bitmap? Icon { get; }
+
+    public bool HasIcon => Icon is not null;
+
+    public bool ShowPlaceholder => Icon is null;
+
+    public void Dispose() => Icon?.Dispose();
+
+    private static Bitmap? LoadIcon(string path)
+    {
+        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            return null;
+        var extension = Path.GetExtension(path).ToLowerInvariant();
+        if (extension is not (".png" or ".jpg" or ".jpeg" or ".webp"))
+            return null;
+        try
+        {
+            return new Bitmap(path);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+}
+
+/// <summary>Lists, installs and removes AppImage files.</summary>
+public partial class AppImagesViewModel : ObservableObject
+{
+    private readonly AppImageManager _manager;
+
+    public AppImagesViewModel(AppImageManager manager)
+    {
+        _manager = manager;
+        Load();
+    }
+
+    public ObservableCollection<AppImageItemViewModel> Items { get; } = [];
+
+    public ObservableCollection<DetailFieldViewModel> DetailFields { get; } = [];
+
+    [ObservableProperty]
+    private AppImageItemViewModel? _selectedAppImage;
+
+    [ObservableProperty]
+    private bool _isBusy;
+
+    [ObservableProperty]
+    private string _statusMessage = string.Empty;
+
+    [ObservableProperty]
+    private string _summaryText = string.Empty;
+
+    public bool HasSelection => SelectedAppImage is not null;
+
+    public string DetailName => SelectedAppImage?.Name ?? string.Empty;
+
+    public string DetailVersion => SelectedAppImage?.VersionText ?? string.Empty;
+
+    public string DetailDescription => SelectedAppImage?.DescriptionText ?? string.Empty;
+
+    public string DetailInitial => SelectedAppImage?.Initial ?? "?";
+
+    public Avalonia.Media.Imaging.Bitmap? DetailIcon => SelectedAppImage?.Icon;
+
+    public bool DetailHasIcon => SelectedAppImage?.HasIcon == true;
+
+    public bool DetailShowPlaceholder => SelectedAppImage?.ShowPlaceholder == true;
+
+    public bool ShowEmpty => Items.Count == 0 && !IsBusy;
+
+    public string Title => Loc.T("AppImages");
+    public string Subtitle => Loc.T("Read and integrate AppImage files");
+    public string AddText => Loc.T("Install AppImage…");
+    public string InspectText => Loc.T("Read AppImage…");
+    public string RefreshText => Loc.T("Refresh");
+    public string CloseText => Loc.T("Close");
+    public string RunText => Loc.T("Run");
+    public string OpenFolderText => Loc.T("Open folder");
+    public string RemoveText => Loc.T("Remove");
+    public string EmptyText => Loc.T("No AppImages installed");
+    public string EmptyHint => Loc.T("Add an AppImage file to integrate it into the application menu.");
+    public string SelectHint => Loc.T("Select an AppImage to see details");
+    public string BrowseText => Loc.T("AppImage file");
+
+    partial void OnSelectedAppImageChanged(AppImageItemViewModel? value)
+    {
+        RebuildDetail(value);
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(DetailName));
+        OnPropertyChanged(nameof(DetailVersion));
+        OnPropertyChanged(nameof(DetailDescription));
+        OnPropertyChanged(nameof(DetailInitial));
+        OnPropertyChanged(nameof(DetailIcon));
+        OnPropertyChanged(nameof(DetailHasIcon));
+        OnPropertyChanged(nameof(DetailShowPlaceholder));
+    }
+
+    partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(ShowEmpty));
+
+    public void Load()
+    {
+        var selectedId = SelectedAppImage?.Entry.Id;
+        var previous = Items.ToList();
+        Items.Clear();
+        foreach (var item in previous)
+            item.Dispose();
+        foreach (var entry in _manager.LoadInstalled())
+            Items.Add(new AppImageItemViewModel(entry));
+
+        SelectedAppImage = selectedId is null
+            ? Items.FirstOrDefault()
+            : Items.FirstOrDefault(item => item.Entry.Id == selectedId)
+                ?? Items.FirstOrDefault();
+        SummaryText = Loc.T("%1 AppImages installed", Items.Count);
+        StatusMessage = Items.Count == 0
+            ? EmptyText
+            : Loc.T("Ready");
+        OnPropertyChanged(nameof(ShowEmpty));
+        OnPropertyChanged(nameof(HasSelection));
+    }
+
+    public void Dispose()
+    {
+        foreach (var item in Items)
+            item.Dispose();
+        Items.Clear();
+    }
+
+    /// <summary>Reads metadata without installing anything.</summary>
+    public async Task<AppImageInspection> InspectAsync(string path)
+    {
+        if (IsBusy)
+            return new AppImageInspection { SourcePath = path, Error = Loc.T("Busy") };
+        IsBusy = true;
+        StatusMessage = Loc.T("Reading AppImage…");
+        try
+        {
+            var inspection = await _manager.InspectAsync(path, CancellationToken.None);
+            StatusMessage = inspection.Ok
+                ? Loc.T("Read %1", inspection.Name)
+                : inspection.Error;
+            return inspection;
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = exception.Message;
+            return new AppImageInspection { SourcePath = path, Error = exception.Message };
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task<bool> InstallAsync(AppImageInspection inspection)
+    {
+        if (IsBusy || !inspection.Ok)
+            return false;
+        IsBusy = true;
+        StatusMessage = Loc.T("Installing AppImage…");
+        try
+        {
+            var entry = await _manager.InstallAsync(inspection, CancellationToken.None);
+            Load();
+            SelectedAppImage = Items.FirstOrDefault(item => item.Entry.Id == entry.Id)
+                ?? SelectedAppImage;
+            StatusMessage = Loc.T("AppImage installed");
+            return true;
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = exception.Message;
+            return false;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public bool RemoveSelected()
+    {
+        if (SelectedAppImage is not { } item)
+            return false;
+        try
+        {
+            _manager.Remove(item.Entry);
+            Load();
+            StatusMessage = Loc.T("AppImage removed");
+            return true;
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = exception.Message;
+            return false;
+        }
+    }
+
+    public void RunSelected()
+    {
+        if (SelectedAppImage is not { } item)
+            return;
+        try
+        {
+            AppImageManager.Run(item.Entry);
+            StatusMessage = Loc.T("Started %1", item.Name);
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = Loc.T("Could not run %1: %2", item.Name, exception.Message);
+        }
+    }
+
+    public void OpenSelectedFolder()
+    {
+        if (SelectedAppImage is not { } item)
+            return;
+        try
+        {
+            AppImageManager.OpenFolder(item.Entry);
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = exception.Message;
+        }
+    }
+
+    /// <summary>Message shown while asking whether to install an inspected file.</summary>
+    public string InstallQuestion(AppImageInspection inspection)
+        => Loc.T("Install %1 into the application menu?", inspection.Name);
+
+    public string ReadSummary(AppImageInspection inspection)
+        => inspection.Name.Length > 0 ? inspection.Name : Path.GetFileName(inspection.SourcePath);
+
+    public string InspectionDetails(AppImageInspection inspection)
+    {
+        var lines = new List<string>
+        {
+            Loc.T("File:") + " " + inspection.SourcePath,
+            Loc.T("Size:") + " " + HumanSize.Format(inspection.Size),
+            Loc.T("Version:") + " " + (inspection.Version.Length > 0
+                ? inspection.Version
+                : Loc.T("Unknown version")),
+        };
+        if (inspection.Architecture.Length > 0)
+            lines.Add(Loc.T("Architecture:") + " " + inspection.Architecture);
+        if (inspection.DesktopFileName.Length > 0)
+            lines.Add(Loc.T("Desktop entry:") + " " + inspection.DesktopFileName);
+        if (inspection.Categories.Length > 0)
+            lines.Add(Loc.T("Categories:") + " " + inspection.Categories);
+        if (inspection.Exec.Length > 0)
+            lines.Add(Loc.T("Startup command:") + " " + inspection.Exec);
+        if (inspection.Description.Length > 0)
+            lines.Add(Loc.T("Description:") + " " + inspection.Description);
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    private void RebuildDetail(AppImageItemViewModel? item)
+    {
+        DetailFields.Clear();
+        if (item is null)
+            return;
+
+        var entry = item.Entry;
+        DetailFields.Add(DetailFieldViewModel.Plain(Loc.T("Version:"), item.VersionText));
+        DetailFields.Add(DetailFieldViewModel.Plain(Loc.T("Size:"), item.SizeText));
+        if (entry.Description.Length > 0)
+        {
+            DetailFields.Add(DetailFieldViewModel.Plain(
+                Loc.T("Description:"), entry.Description));
+        }
+        if (entry.Architecture.Length > 0)
+        {
+            DetailFields.Add(DetailFieldViewModel.Plain(
+                Loc.T("Architecture:"), entry.Architecture));
+        }
+        DetailFields.Add(DetailFieldViewModel.Plain(
+            Loc.T("Installed:"),
+            entry.InstalledAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm")));
+        DetailFields.Add(DetailFieldViewModel.Plain(
+            Loc.T("Desktop entry:"),
+            File.Exists(entry.DesktopFilePath)
+                ? Loc.T("Integrated")
+                : Loc.T("Not integrated")));
+        if (entry.Categories.Length > 0)
+        {
+            DetailFields.Add(DetailFieldViewModel.Plain(
+                Loc.T("Categories:"), entry.Categories));
+        }
+        if (entry.Exec.Length > 0)
+        {
+            DetailFields.Add(DetailFieldViewModel.Plain(
+                Loc.T("Startup command:"), entry.Exec));
+        }
+        DetailFields.Add(DetailFieldViewModel.Plain(Loc.T("File:"), entry.FilePath));
+        if (entry.OriginalFileName.Length > 0)
+        {
+            DetailFields.Add(DetailFieldViewModel.Plain(
+                Loc.T("Original file:"), entry.OriginalFileName));
+        }
+    }
+}
