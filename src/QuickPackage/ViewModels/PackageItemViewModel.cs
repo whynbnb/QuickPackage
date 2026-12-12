@@ -50,6 +50,14 @@ public partial class PackageItemViewModel : ObservableObject
     public bool ShowMakeExplicitAction => Model.Installed
         && Model.Backend is Backend.Pacman or Backend.Aur
         && !Model.Explicit;
+    /// <summary>
+    /// Ignoring is honoured per package for pacman/AUR (--ignore) and for
+    /// backends whose upgrades are per package (Flatpak, cargo). mise and
+    /// rustup upgrade every tool in one pass, so the setting cannot be
+    /// applied and the action is hidden.
+    /// </summary>
+    public bool ShowIgnoreAction => Model.Installed
+        && Model.Backend is Backend.Pacman or Backend.Aur or Backend.Flatpak or Backend.Cargo;
     public bool ShowDownloadAction => Model.Backend is Backend.Pacman or Backend.Aur;
     public bool ShowReinstallAction => Model.Installed;
     public bool ShowDowngradeAction => Model.Installed
@@ -370,6 +378,7 @@ public partial class PackageItemViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowAurAction));
         OnPropertyChanged(nameof(ShowFilesAction));
         OnPropertyChanged(nameof(ShowMakeExplicitAction));
+        OnPropertyChanged(nameof(ShowIgnoreAction));
         OnPropertyChanged(nameof(ShowDownloadAction));
         OnPropertyChanged(nameof(ShowReinstallAction));
         OnPropertyChanged(nameof(ShowDowngradeAction));

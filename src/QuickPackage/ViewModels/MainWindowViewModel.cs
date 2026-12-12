@@ -3257,7 +3257,8 @@ public partial class MainWindowViewModel : ObservableObject
             && model.Backend is Backend.Pacman or Backend.Aur;
         CanShowFlatpakPermissions = model.Installed
             && model.Backend == Backend.Flatpak;
-        CanToggleIgnore = model.Installed;
+        CanToggleIgnore = model.Installed
+            && model.Backend is Backend.Pacman or Backend.Aur or Backend.Flatpak or Backend.Cargo;
         CanDownload = model.Backend is Backend.Pacman or Backend.Aur;
         CanReinstall = model.Installed;
         CanDowngrade = model.Installed
@@ -3464,6 +3465,10 @@ public partial class MainWindowViewModel : ObservableObject
     private void ToggleIgnore(PackageItemViewModel? item)
     {
         if (item is null || !item.Model.Installed)
+            return;
+        // Only backends whose upgrade flow can honour a per-package ignore
+        // expose this action.
+        if (item.Model.Backend is not (Backend.Pacman or Backend.Aur or Backend.Flatpak or Backend.Cargo))
             return;
         if (!_ignoredPackages.Remove(item.Model.Name))
             _ignoredPackages.Add(item.Model.Name);

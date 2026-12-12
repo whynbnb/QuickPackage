@@ -399,7 +399,7 @@
                         <MenuItem Header="{Binding MakeExplicitText}" Command="{Binding MakeExplicitCommand}"
                                   CommandParameter="{Binding}" IsVisible="{Binding ShowMakeExplicitAction}"/>
                         <MenuItem Header="{Binding IgnoreText}" Command="{Binding ToggleIgnoreCommand}"
-                                  CommandParameter="{Binding}" IsVisible="{Binding ShowInstalledActions}"/>
+                                  CommandParameter="{Binding}" IsVisible="{Binding ShowIgnoreAction}"/>
                         <MenuItem Header="{Binding DownloadText}" Command="{Binding DownloadCommand}"
                                   CommandParameter="{Binding}" IsVisible="{Binding ShowDownloadAction}"/>
                         <MenuItem Header="{Binding ReinstallText}" Command="{Binding ReinstallCommand}"
@@ -629,7 +629,8 @@
                                 IsVisible="{Binding CanShowFlatpakPermissions}"/>
                       <MenuItem Header="{Binding IgnoreMenuText}"
                                 Command="{Binding ToggleIgnoreCommand}"
-                                CommandParameter="{Binding SelectedPackage}"/>
+                                CommandParameter="{Binding SelectedPackage}"
+                                IsVisible="{Binding CanToggleIgnore}"/>
                       <MenuItem Header="{Binding L.DownloadOnly}"
                                 Command="{Binding DownloadPackageCommand}"
                                 CommandParameter="{Binding SelectedPackage}"
@@ -648,7 +649,8 @@
                                 IsVisible="{Binding CanShowDependencyTree}"/>
                       <MenuItem Header="{Binding L.MakeExplicit}"
                                 Command="{Binding MakeExplicitCommand}"
-                                CommandParameter="{Binding SelectedPackage}"/>
+                                CommandParameter="{Binding SelectedPackage}"
+                                IsVisible="{Binding CanMakeExplicit}"/>
                     </MenuFlyout>
                   </Button.Flyout>
                 </Button>
