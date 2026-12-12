@@ -17,7 +17,8 @@ public partial class PackageFilesViewModel : ObservableObject
             : string.Join(Environment.NewLine, result.Files);
         SummaryText = Loc.T("%1 files · %2 modified backup files · %3 config remnants",
             result.Files.Count,
-            result.BackupFiles.Count(file => file.Status.Contains("modified", StringComparison.OrdinalIgnoreCase)),
+            result.BackupFiles.Count(file =>
+                string.Equals(file.Status, "modified", StringComparison.OrdinalIgnoreCase)),
             result.Remnants.Count);
 
         var backupLines = new List<string>();
