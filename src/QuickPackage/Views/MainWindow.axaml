@@ -219,9 +219,9 @@
     <!-- Master / detail: 3:2 by default, resizable and remembered. -->
     <Grid Grid.Row="3" x:Name="ContentSplit" Margin="12,0,12,8">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="3*" MinWidth="360"/>
-        <ColumnDefinition Width="7"/>
-        <ColumnDefinition Width="2*" MinWidth="300"/>
+        <ColumnDefinition Width="2*" MinWidth="360"/>
+        <ColumnDefinition Width="8"/>
+        <ColumnDefinition Width="1*" MinWidth="340"/>
       </Grid.ColumnDefinitions>
 
       <Border Grid.Column="0" Classes="pane">
@@ -361,7 +361,7 @@
                     ToolTip.Tip="{Binding L.ResizePanesHint}"
                     DragCompleted="OnContentSplitDragCompleted"/>
 
-      <Border Grid.Column="2" Classes="pane" Margin="4,0,0,0">
+      <Border Grid.Column="2" Classes="pane">
         <Grid>
           <StackPanel IsVisible="{Binding !IsPackageSelected}"
                       HorizontalAlignment="Center" VerticalAlignment="Center">

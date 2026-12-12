@@ -82,8 +82,7 @@ public partial class MainWindowViewModel : ObservableObject
         _isLogDetailed = _config.GetBool("General", "LogDetails", true);
         _logPanelHeight = Math.Clamp(
             _config.GetInt("General", "LogPanelHeight", 170), (int)MinLogPanelHeight, (int)MaxLogPanelHeight);
-        _contentSplitRatio = Math.Clamp(
-            _config.GetInt("General", "SplitRatioPercent", 60), 20, 80) / 100.0;
+        _contentSplitRatio = LoadContentSplitRatio();
 
         _manager.Message += message =>
         {
@@ -326,14 +325,33 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private double _logPanelHeight = 170;
 
-    private double _contentSplitRatio = 0.6;
+    private double _contentSplitRatio = 2.0 / 3.0;
 
     /// <summary>Fraction of the master/detail width given to the package list.</summary>
     public double ContentSplitRatio => _contentSplitRatio;
 
+    /// <summary>
+    /// Starts at a 2:1 list/detail split. Older builds defaulted to 60%
+    /// (3:2) and briefly to 50% (1:1); migrate those untouched defaults once
+    /// so existing installs pick up the new layout, while leaving a width the
+    /// user actually dragged alone.
+    /// </summary>
+    private double LoadContentSplitRatio()
+    {
+        var percent = _config.GetInt("General", "SplitRatioPercent", 67);
+        if (_config.GetInt("General", "SplitLayoutVersion", 0) < 2)
+        {
+            if (percent is 50 or 60)
+                percent = 67;
+            _config.Set("General", "SplitRatioPercent", percent);
+            _config.Set("General", "SplitLayoutVersion", 2);
+        }
+        return Math.Clamp(percent, 30, 70) / 100.0;
+    }
+
     public void SaveContentSplitRatio(double ratio)
     {
-        _contentSplitRatio = Math.Clamp(ratio, 0.2, 0.8);
+        _contentSplitRatio = Math.Clamp(ratio, 0.3, 0.7);
         _config.Set("General", "SplitRatioPercent",
             (int)Math.Round(_contentSplitRatio * 100));
         _config.Save();

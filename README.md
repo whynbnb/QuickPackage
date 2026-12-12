@@ -48,7 +48,7 @@ C# 14 and Avalonia.
   dependencies and conflicts — with package groups also shown as pill tags
   on each list row; clicking a group chip filters the list to that group and
   shows a removable filter chip
-- A **resizable master/detail split** that starts at a 3:2 ratio and keeps
+- A **resizable master/detail split** that starts at a 2:1 ratio and keeps
   the dragged position between launches, alongside the remembered activity
   log height
 - **Cache cleanup** for pacman and the AUR helper: shows both cache sizes
@@ -149,7 +149,8 @@ Settings live in `$XDG_CONFIG_HOME/quickpackagerc` (default
   timeout (`CommandTimeout`), the update/download timeout
   (`DownloadTimeout`), the network retry count (`NetworkRetries`), the AUR
   helper (`paru`/`yay`), the master/detail split ratio
-  (`SplitRatioPercent`, default 60 for a 3:2 layout), the list sort key and
+  (`SplitRatioPercent`, default 67 for a 2:1 layout; clamped to 30–70), the
+  list sort key and
   direction (`SortKey`, `SortDescending`), ignored packages
   (`IgnoredPackages`), recent searches (`SearchHistory`), the activity log's
   expanded state, height and detail visibility, and one `Enable*` key per
