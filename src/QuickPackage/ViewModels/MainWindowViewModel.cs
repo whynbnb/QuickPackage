@@ -851,6 +851,8 @@ public partial class MainWindowViewModel : ObservableObject
             SetInstallState(InstallStateFilter.Installed);
         }
         ApplyFilter();
+        SyncFilterSelection();
+        UpdateCounters();
         NotifyFilterState();
     }
 
@@ -998,6 +1000,8 @@ public partial class MainWindowViewModel : ObservableObject
         if (!_suppressOriginChange)
         {
             ApplyFilter();
+            SyncFilterSelection();
+            UpdateCounters();
             NotifyFilterState();
         }
     }
@@ -1102,6 +1106,8 @@ public partial class MainWindowViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(HasSearchText));
         ApplyFilter();
+        SyncFilterSelection();
+        UpdateCounters();
         NotifySearchAvailability();
         NotifyFilterState();
         ScheduleAurSearch(value);
@@ -1115,6 +1121,8 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(HasGroupFilter));
         OnPropertyChanged(nameof(GroupFilterText));
         ApplyFilter();
+        SyncFilterSelection();
+        UpdateCounters();
         NotifyFilterState();
     }
 
@@ -1351,11 +1359,9 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowReasonFilter));
         RebuildOriginOptions();
         ApplyFilter();
-        // Narrowing the backend also narrows the bulk selection, otherwise
-        // hidden rows of other backends would still be updated/removed and
-        // inflate the toolbar counts.
-        if (ShowUpdatesOnly || ShowOrphansOnly)
-            SyncFilterSelection();
+        // Keep the bulk-selection checkboxes and counters aligned with the
+        // rows currently visible after any filter change.
+        SyncFilterSelection();
         UpdateCounters();
         NotifySearchAvailability();
         if (kind == ChipKind.Aur)
