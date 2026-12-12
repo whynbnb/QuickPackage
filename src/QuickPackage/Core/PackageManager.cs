@@ -953,13 +953,22 @@ public sealed partial class PackageManager
             _queryTimeoutMilliseconds,
             ProxyEnvironment(Backend.Flatpak),
             cancellationToken).ConfigureAwait(false);
-        if (!run.Ok && run.Output.Length == 0)
+        // A failed flatpak invocation can still print an error message. It is
+        // not package data, and merging stderr into stdout would otherwise add
+        // a bogus "package" whose name is the exception text.
+        if (!run.Ok)
             return new QueryResult(result, false);
         foreach (var line in run.Output.Split('\n'))
         {
             var columns = line.TrimEnd('\r').Split('\t');
-            if (columns.Length == 0 || string.IsNullOrEmpty(columns[0]))
+            // Valid rows have one value per requested column; warnings and
+            // error lines do not contain the tab separators.
+            if (columns.Length < 2
+                || string.IsNullOrEmpty(columns[0])
+                || columns[0].Contains(' '))
+            {
                 continue;
+            }
             var details = new FlatpakDetails
             {
                 Branch = columns.Length > 6 ? columns[6] : string.Empty,
@@ -981,7 +990,7 @@ public sealed partial class PackageManager
             };
             result.Add(package);
         }
-        return new QueryResult(result, run.Ok || result.Count > 0);
+        return new QueryResult(result, run.Ok);
     }
 
     /// <summary>
@@ -1175,13 +1184,22 @@ public sealed partial class PackageManager
                 "mise", ["ls"], _queryTimeoutMilliseconds,
                 ProxyEnvironment(Backend.Mise), cancellationToken)
             .ConfigureAwait(false);
+        if (!run.Ok)
+            return new QueryResult(result, false);
         // Rows: "tool version config-path requested". A tool with several
-        // installed versions gets one row per version.
+        // installed versions gets one row per version. Configured versions
+        // that are not installed are marked "(missing)" and must not be shown
+        // as installed packages.
         foreach (var rawLine in run.Output.Split('\n'))
         {
             var tokens = WhitespaceRegex().Split(rawLine.Trim());
             if (tokens.Length < 2 || tokens[0].Length == 0 || tokens[0] == "Tool")
                 continue;
+            if (tokens.Any(token => token.Equals(
+                    "(missing)", StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
             var name = tokens[0];
             var version = tokens[1];
             result.Add(new Package
@@ -1194,7 +1212,7 @@ public sealed partial class PackageManager
                 Installed = true,
             });
         }
-        return new QueryResult(result, run.Ok || result.Count > 0);
+        return new QueryResult(result, true);
     }
 
     private async Task<QueryResult> QueryRustupAsync(CancellationToken cancellationToken)
@@ -1203,15 +1221,28 @@ public sealed partial class PackageManager
         var run = await CommandRunner.RunAsync(
             "rustup", ["toolchain", "list"], _queryTimeoutMilliseconds,
             ProxyEnvironment(Backend.Rustup), cancellationToken).ConfigureAwait(false);
+        if (!run.Ok)
+            return new QueryResult(result, false);
         // Rows: "stable-x86_64-unknown-linux-gnu" or
-        // "nightly-x86_64-unknown-linux-gnu (active, default)".
+        // "nightly-x86_64-unknown-linux-gnu (active, default)". Warnings and
+        // the "no installed toolchains" message are not toolchains.
         foreach (var rawLine in run.Output.Split('\n'))
         {
             var line = rawLine.Trim();
-            if (line.Length == 0)
+            if (line.Length == 0
+                || line.Equals("no installed toolchains", StringComparison.OrdinalIgnoreCase)
+                || line.StartsWith("warn:", StringComparison.OrdinalIgnoreCase)
+                || line.StartsWith("warning:", StringComparison.OrdinalIgnoreCase)
+                || line.StartsWith("error:", StringComparison.OrdinalIgnoreCase)
+                || line.StartsWith("help:", StringComparison.OrdinalIgnoreCase)
+                || line.StartsWith("info:", StringComparison.OrdinalIgnoreCase))
+            {
                 continue;
+            }
             var parenthesis = line.IndexOf('(');
             var name = parenthesis < 0 ? line : line[..parenthesis].Trim();
+            if (name.Length == 0)
+                continue;
             result.Add(new Package
             {
                 Name = name,
@@ -1221,7 +1252,7 @@ public sealed partial class PackageManager
                 Installed = true,
             });
         }
-        return new QueryResult(result, run.Ok || result.Count > 0);
+        return new QueryResult(result, true);
     }
 
     private static Task<QueryResult> QueryFvmAsync()
