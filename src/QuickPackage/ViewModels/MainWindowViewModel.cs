@@ -3288,7 +3288,9 @@ public partial class MainWindowViewModel : ObservableObject
         var buildTime = assembly.Location.Length > 0 && File.Exists(assembly.Location)
             ? File.GetLastWriteTime(assembly.Location).ToString("yyyy-MM-dd HH:mm")
             : "—";
-        var text = $"{Loc.T("QuickPackage")} 0.5.0\n"
+        var version = assembly.GetName().Version;
+        var versionText = version is null ? "—" : version.ToString(3);
+        var text = $"{Loc.T("QuickPackage")} {versionText}\n"
             + Loc.T("A package manager for pacman, APT, Flatpak, cargo, AUR and developer toolchains")
             + "\n\n"
             + Loc.T("Build: %1", buildTime) + "\n"
