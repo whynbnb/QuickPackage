@@ -2581,18 +2581,36 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private void SelectAllVisible()
     {
-        foreach (var item in Packages)
+        _suppressSelectionCounters = true;
+        try
         {
-            if (item.ShowSelection)
-                item.IsSelected = true;
+            foreach (var item in Packages)
+            {
+                if (item.ShowSelection)
+                    item.IsSelected = true;
+            }
         }
+        finally
+        {
+            _suppressSelectionCounters = false;
+        }
+        UpdateCounters();
     }
 
     [RelayCommand]
     private void ClearSelected()
     {
-        foreach (var item in _all)
-            item.IsSelected = false;
+        _suppressSelectionCounters = true;
+        try
+        {
+            foreach (var item in _all)
+                item.IsSelected = false;
+        }
+        finally
+        {
+            _suppressSelectionCounters = false;
+        }
+        UpdateCounters();
     }
 
     [RelayCommand]
