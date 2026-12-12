@@ -406,9 +406,10 @@ public sealed partial class PackageManager
                 return new CommandRunner.Result(false, Loc.T("Authentication failed"));
 
             Report(Loc.T("Syncing package databases…"));
+            var pacmanArguments = PacmanSudo("pacman", "-Sy", "--noconfirm");
             var run = await RunNetworkAsync(
-                "sudo", ["pacman", "-Sy", "--noconfirm"], _downloadTimeoutMilliseconds,
-                ProxyEnvironment(Backend.Pacman), cancellationToken, operation: true).ConfigureAwait(false);
+                pacmanArguments[0], pacmanArguments.Skip(1), _downloadTimeoutMilliseconds,
+                null, cancellationToken, operation: true).ConfigureAwait(false);
             if (!run.Ok)
                 return run;
             messages.Add("pacman");
@@ -2273,9 +2274,10 @@ public sealed partial class PackageManager
                     Report(Loc.T("Upgrading system (pacman -Syu)…"));
                     var arguments = new List<string> { "pacman", "-Syu", "--noconfirm" };
                     arguments.AddRange(IgnoreArguments());
+                    var pacmanArguments = PacmanSudo(arguments.ToArray());
                     var run = await RunNetworkAsync(
-                        "sudo", arguments, _downloadTimeoutMilliseconds,
-                        ProxyEnvironment(Backend.Pacman), cancellationToken, operation: true)
+                        pacmanArguments[0], pacmanArguments.Skip(1), _downloadTimeoutMilliseconds,
+                        null, cancellationToken, operation: true)
                         .ConfigureAwait(false);
                     if (!run.Ok)
                     {
@@ -2619,14 +2621,15 @@ public sealed partial class PackageManager
             "apt-get", "install", "-y", "--allow-downgrades",
             "-o", "Dpkg::Options::=--force-confdef",
             "-o", "Dpkg::Options::=--force-confold", archivePath);
+        var pacmanArguments = PacmanSudo("pacman", "-U", "--noconfirm", archivePath);
         var run = package.Backend == Backend.Apt
             ? await RunNetworkAsync(
                 aptArguments[0], aptArguments.Skip(1),
                 _downloadTimeoutMilliseconds, AptEnvironment(),
                 cancellationToken, operation: true).ConfigureAwait(false)
             : await RunNetworkAsync(
-                "sudo", ["pacman", "-U", "--noconfirm", archivePath],
-                _downloadTimeoutMilliseconds, ProxyEnvironment(Backend.Pacman),
+                pacmanArguments[0], pacmanArguments.Skip(1),
+                _downloadTimeoutMilliseconds, null,
                 cancellationToken, operation: true).ConfigureAwait(false);
         Report(run.Ok ? Loc.T("Done: %1", package.Name) : Loc.T("Failed: %1", package.Name));
         return run;
@@ -2645,14 +2648,15 @@ public sealed partial class PackageManager
             "apt-get", "install", "-y", "--allow-downgrades",
             "-o", "Dpkg::Options::=--force-confdef",
             "-o", "Dpkg::Options::=--force-confold", Path.GetFullPath(archivePath));
+        var pacmanArguments = PacmanSudo("pacman", "-U", "--noconfirm", archivePath);
         var run = apt
             ? await RunNetworkAsync(
                 aptArguments[0], aptArguments.Skip(1),
                 _downloadTimeoutMilliseconds, AptEnvironment(),
                 cancellationToken, operation: true).ConfigureAwait(false)
             : await RunNetworkAsync(
-                "sudo", ["pacman", "-U", "--noconfirm", archivePath],
-                _downloadTimeoutMilliseconds, ProxyEnvironment(Backend.Pacman),
+                pacmanArguments[0], pacmanArguments.Skip(1),
+                _downloadTimeoutMilliseconds, null,
                 cancellationToken, operation: true).ConfigureAwait(false);
         Report(run.Ok ? Loc.T("Local package installed") : Loc.T("Failed: %1", archivePath));
         return run;
@@ -2673,16 +2677,45 @@ public sealed partial class PackageManager
 
         Report(Loc.T("Marking %1 as explicitly installed…", package.Name));
         var aptArguments = AptSudo("apt-mark", "manual", package.EffectiveId);
+        var pacmanArguments = PacmanSudo(
+            "pacman", "-D", "--asexplicit", package.EffectiveId);
         var run = package.Backend == Backend.Apt
             ? await CommandRunner.RunAsync(
                 aptArguments[0], aptArguments.Skip(1), 300_000,
                 AptEnvironment(), cancellationToken, operation: true).ConfigureAwait(false)
             : await CommandRunner.RunAsync(
-                "sudo", ["pacman", "-D", "--asexplicit", package.EffectiveId], 300_000,
-                ProxyEnvironment(Backend.Pacman), cancellationToken, operation: true)
+                pacmanArguments[0], pacmanArguments.Skip(1), 300_000,
+                null, cancellationToken, operation: true)
                 .ConfigureAwait(false);
         Report(run.Ok ? Loc.T("Done: %1", package.Name) : Loc.T("Failed: %1", package.Name));
         return run;
+    }
+
+    /// <summary>
+    /// Command line for a privileged pacman call. sudo's default env_reset
+    /// would drop proxy variables, so they are re-applied through env(1) just
+    /// like the APT path; otherwise syncs and upgrades ignore the proxy
+    /// settings in Preferences.
+    /// </summary>
+    private List<string> PacmanSudo(params string[] command)
+    {
+        var arguments = new List<string> { "sudo" };
+        var assignments = new List<string>();
+        if (ProxyEnvironment(Backend.Pacman) is { } environment)
+        {
+            foreach (var (key, value) in environment)
+            {
+                if (value is not null)
+                    assignments.Add($"{key}={value}");
+            }
+        }
+        if (assignments.Count > 0)
+        {
+            arguments.Add("env");
+            arguments.AddRange(assignments);
+        }
+        arguments.AddRange(command);
+        return arguments;
     }
 
     /// <summary>
@@ -2712,7 +2745,7 @@ public sealed partial class PackageManager
 
             case Backend.Aur:
                 if (operation == PackageOperation.Remove)
-                    return ["sudo", "pacman", "-Rns", "--noconfirm", id];
+                    return PacmanSudo("pacman", "-Rns", "--noconfirm", id);
                 var helper = AurHelper();
                 if (helper is null)
                 {
@@ -2732,9 +2765,11 @@ public sealed partial class PackageManager
             case Backend.Pacman:
                 return operation switch
                 {
-                    PackageOperation.Remove => ["sudo", "pacman", "-Rns", "--noconfirm", id],
-                    PackageOperation.Download => ["sudo", "pacman", "-Sw", "--noconfirm", id],
-                    _ => ["sudo", "pacman", "-S", "--noconfirm", id],
+                    PackageOperation.Remove =>
+                        PacmanSudo("pacman", "-Rns", "--noconfirm", id),
+                    PackageOperation.Download =>
+                        PacmanSudo("pacman", "-Sw", "--noconfirm", id),
+                    _ => PacmanSudo("pacman", "-S", "--noconfirm", id),
                 };
 
             case Backend.Apt:
