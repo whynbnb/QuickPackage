@@ -2576,6 +2576,8 @@ public partial class MainWindowViewModel : ObservableObject
 
         await RefreshAsync();
         await CheckUpdatesAsync();
+        if (!ok && message.Length > 0)
+            StatusMessage = message;
     }
 
     [RelayCommand]
@@ -2908,6 +2910,7 @@ public partial class MainWindowViewModel : ObservableObject
         BeginBusy();
         var cts = new CancellationTokenSource();
         _operationCts = cts;
+        string? failureMessage = null;
         try
         {
             StatusMessage = Loc.T("Installing local package…");
@@ -2915,14 +2918,18 @@ public partial class MainWindowViewModel : ObservableObject
             StatusMessage = run.Ok
                 ? Loc.T("Local package installed")
                 : Loc.T("Failed: %1", run.Output.Trim());
+            if (!run.Ok)
+                failureMessage = StatusMessage;
         }
         catch (OperationCanceledException)
         {
             StatusMessage = Loc.T("Cancelled");
+            failureMessage = StatusMessage;
         }
         catch (Exception exception)
         {
             StatusMessage = exception.Message;
+            failureMessage = StatusMessage;
         }
         finally
         {
@@ -2931,6 +2938,8 @@ public partial class MainWindowViewModel : ObservableObject
 
         await RefreshAsync();
         await CheckUpdatesAsync();
+        if (failureMessage is not null)
+            StatusMessage = failureMessage;
     }
 
     [RelayCommand]
