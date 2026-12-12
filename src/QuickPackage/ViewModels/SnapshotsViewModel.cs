@@ -693,15 +693,27 @@ public sealed partial class SnapshotsViewModel : ObservableObject, IDisposable
         {
             StatusText = Loc.T("Loading the installed package set…");
             var installed = await _manager.LoadPackagesAsync(CancellationToken.None);
+            // Flatpak packages store the display name in Name and the
+            // application id in PackageId, while snapshots use the application
+            // id. Index both so a Flatpak app is not treated as missing.
+            // pacman and AUR form one family: a package that moved between
+            // them is still the same installed package.
+            static Backend Family(Backend backend)
+                => backend == Backend.Aur ? Backend.Pacman : backend;
             var present = installed
                 .Where(package => package.Installed)
-                .Select(package => (package.Backend, package.Name))
+                .SelectMany(package => new[]
+                {
+                    (Family(package.Backend), package.Name),
+                    (Family(package.Backend), package.PackageId),
+                })
+                .Where(key => key.Item2.Length > 0)
                 .ToHashSet();
 
             var missing = snapshot.Packages
                 .Where(entry => _manager.IsBackendEnabled(entry.Backend))
-                .Where(entry => !present.Contains((entry.Backend, entry.Name)))
-                .GroupBy(entry => (entry.Backend, entry.Name))
+                .Where(entry => !present.Contains((Family(entry.Backend), entry.Name)))
+                .GroupBy(entry => (Family(entry.Backend), entry.Name))
                 .Select(group => group.First())
                 .Select(entry => new Package
                 {

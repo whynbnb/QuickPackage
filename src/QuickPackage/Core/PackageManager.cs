@@ -2338,6 +2338,11 @@ public sealed partial class PackageManager
     public async Task<CommandRunner.Result> MarkExplicitAsync(
         Package package, CancellationToken cancellationToken)
     {
+        // The pacman database is the only one with an install reason.
+        if (package.Backend is not (Backend.Pacman or Backend.Aur))
+            return new CommandRunner.Result(
+                false, Loc.T("This action is only available for pacman and AUR packages."));
+
         if (!(await EnsureSudoAsync(cancellationToken).ConfigureAwait(false)).Ok)
             return new CommandRunner.Result(false, Loc.T("Authentication failed"));
 

@@ -1755,7 +1755,7 @@ public partial class MainWindowViewModel : ObservableObject
             _all.Clear();
             foreach (var package in packages.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
             {
-                package.Ignored = _ignoredPackages.Contains(package.Name);
+                package.Ignored = IsIgnored(package);
                 var item = CreatePackageItem(package);
                 // Keep the footer selection count and action buttons in sync
                 // when a card's checkbox is toggled.
@@ -1849,7 +1849,7 @@ public partial class MainWindowViewModel : ObservableObject
             foreach (var package in packages.OrderBy(
                          p => p.Name, StringComparer.OrdinalIgnoreCase))
             {
-                package.Ignored = _ignoredPackages.Contains(package.Name);
+                package.Ignored = IsIgnored(package);
                 var item = CreatePackageItem(package);
                 item.PropertyChanged += OnPackagePropertyChanged;
                 _all.Add(item);
@@ -2077,10 +2077,17 @@ public partial class MainWindowViewModel : ObservableObject
 
     // ------------------------------------------------------------- navigation
 
-    private PackageItemViewModel? FindPackage(string name)
+    /// <summary>
+    /// Resolves a pacman/AUR dependency name. Dependency chips and trees are
+    /// only built for the shared pacman/AUR family, so a developer tool with
+    /// the same name must never be picked as the dependency target.
+    /// </summary>
+    private PackageItemViewModel? FindCorePackage(string name)
     {
         foreach (var item in _all)
         {
+            if (!IsCoreBackend(item.Model.Backend))
+                continue;
             if (string.Equals(item.Model.Name, name, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(item.Model.PackageId, name, StringComparison.OrdinalIgnoreCase))
                 return item;
@@ -2153,7 +2160,7 @@ public partial class MainWindowViewModel : ObservableObject
 
     private void NavigateToDependency(string name)
     {
-        var target = FindPackage(name);
+        var target = FindCorePackage(name);
         if (target is not null)
             ShowPackage(target, record: true);
     }
@@ -2563,9 +2570,14 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (item is null)
             return;
-        var note = item.Model.Backend == Backend.Pacman
-            ? Loc.T("Pacman updates always upgrade the whole system first (pacman -Syu) to avoid partial updates.")
-            : string.Empty;
+        var note = item.Model.Backend switch
+        {
+            Backend.Pacman => Loc.T("Pacman updates always upgrade the whole system first (pacman -Syu) to avoid partial updates."),
+            Backend.Aur => Loc.T("AUR updates run the helper's -Sua pass, which upgrades every installed AUR package."),
+            Backend.Mise => Loc.T("mise upgrades every installed tool in one pass (mise upgrade)."),
+            Backend.Rustup => Loc.T("rustup updates every installed toolchain in one pass (rustup update)."),
+            _ => string.Empty,
+        };
         var message = Loc.T("Update %1?", item.Name)
             + (note.Length == 0 ? string.Empty : "\n\n" + note);
         var confirmed = await ConfirmOperationAsync(
@@ -2601,7 +2613,8 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task ShowPackageFilesAsync(PackageItemViewModel? item)
     {
-        if (item is null || IsBusy)
+        if (item is null || IsBusy
+            || item.Model.Backend is not (Backend.Pacman or Backend.Aur))
             return;
         BeginBusy();
         try
@@ -2649,7 +2662,8 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task DowngradePackageAsync(PackageItemViewModel? item)
     {
-        if (item is null || IsBusy)
+        if (item is null || IsBusy
+            || item.Model.Backend is not (Backend.Pacman or Backend.Aur))
             return;
         BeginBusy();
         List<PackageManager.CachedPackage> versions;
@@ -2754,7 +2768,8 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task ShowDependencyTreeAsync(PackageItemViewModel? item)
     {
-        if (item is null)
+        if (item is null
+            || item.Model.Backend is not (Backend.Pacman or Backend.Aur))
             return;
         var viewModel = BuildDependencyTree(item.Model);
         await _dialogs.ShowDependencyTreeAsync(viewModel);
@@ -2779,7 +2794,7 @@ public partial class MainWindowViewModel : ObservableObject
                 if (name.Length == 0 || name.Equals("None", StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                var target = FindPackage(name);
+                var target = FindCorePackage(name);
                 var node = new DependencyNodeViewModel
                 {
                     Name = name,
@@ -2810,7 +2825,8 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task MakeExplicitAsync(PackageItemViewModel? item)
     {
-        if (item is null || IsBusy)
+        if (item is null || IsBusy
+            || item.Model.Backend is not (Backend.Pacman or Backend.Aur))
             return;
         var confirmed = await _dialogs.ConfirmAsync(
             Loc.T("Mark Explicitly Installed"),
@@ -3310,7 +3326,7 @@ public partial class MainWindowViewModel : ObservableObject
             target.Add(new DependencyViewModel
             {
                 Name = name,
-                IsAvailable = FindPackage(name) is not null,
+                IsAvailable = FindCorePackage(name) is not null,
                 NavigateCommand = new RelayCommand(() => NavigateToDependency(name)),
             });
         }
@@ -3446,19 +3462,73 @@ public partial class MainWindowViewModel : ObservableObject
     private void LoadIgnoredPackages()
     {
         _ignoredPackages.Clear();
-        foreach (var name in _config.GetString("General", "IgnoredPackages")
+        foreach (var raw in _config.GetString("General", "IgnoredPackages")
                      .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            _ignoredPackages.Add(name);
+            if (NormalizeIgnoreEntry(raw) is { } key)
+                _ignoredPackages.Add(key);
         }
     }
+
+    /// <summary>
+    /// pacman and AUR share the installed database, so they also share one
+    /// ignore entry. Every other backend keeps its own entry: a pacman
+    /// package and a mise tool with the same name must not hide each other.
+    /// </summary>
+    private static Backend IgnoreFamily(Backend backend)
+        => backend == Backend.Aur ? Backend.Pacman : backend;
+
+    private static string IgnoreKey(Backend backend, string name)
+        => IgnoreFamily(backend) + ":" + name;
+
+    private static string? NormalizeIgnoreEntry(string raw)
+    {
+        var separator = raw.IndexOf(':');
+        if (separator > 0
+            && Enum.TryParse<Backend>(raw[..separator], ignoreCase: true, out var backend))
+        {
+            if (backend == Backend.AppImage)
+                return null;
+            var name = raw[(separator + 1)..];
+            return name.Length > 0 ? IgnoreKey(backend, name) : null;
+        }
+
+        // Older configs stored bare names. Ignoring was only ever passed to
+        // pacman and the AUR helper, so migrate those entries there.
+        return raw.Length > 0 ? IgnoreKey(Backend.Pacman, raw) : null;
+    }
+
+    private bool IsIgnored(Package package)
+    {
+        if (_ignoredPackages.Contains(IgnoreKey(package.Backend, IgnoreIdentity(package))))
+            return true;
+        // Entries written before Flatpak was keyed by application id used the
+        // display name; keep honouring those until the user toggles them.
+        return package.Backend == Backend.Flatpak
+            && _ignoredPackages.Contains(IgnoreKey(package.Backend, package.Name));
+    }
+
+    /// <summary>Flatpak's stable identity is the application id, not the display name.</summary>
+    private static string IgnoreIdentity(Package package)
+        => package.Backend == Backend.Flatpak && package.PackageId.Length > 0
+            ? package.PackageId
+            : package.Name;
 
     private void SaveIgnoredPackages()
     {
         _config.Set("General", "IgnoredPackages",
             string.Join(',', _ignoredPackages.OrderBy(name => name, StringComparer.Ordinal)));
-        _manager.SetIgnoredPackages(_ignoredPackages);
+        SyncIgnoredPackagesToManager();
         _config.Save();
+    }
+
+    /// <summary>Only pacman and the AUR helper accept --ignore arguments.</summary>
+    private void SyncIgnoredPackagesToManager()
+    {
+        var prefix = IgnoreFamily(Backend.Pacman) + ":";
+        _manager.SetIgnoredPackages(_ignoredPackages
+            .Where(entry => entry.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(entry => entry[prefix.Length..]));
     }
 
     [RelayCommand]
@@ -3470,9 +3540,19 @@ public partial class MainWindowViewModel : ObservableObject
         // expose this action.
         if (item.Model.Backend is not (Backend.Pacman or Backend.Aur or Backend.Flatpak or Backend.Cargo))
             return;
-        if (!_ignoredPackages.Remove(item.Model.Name))
-            _ignoredPackages.Add(item.Model.Name);
-        item.Model.Ignored = _ignoredPackages.Contains(item.Model.Name);
+        var key = IgnoreKey(item.Model.Backend, IgnoreIdentity(item.Model));
+        var wasIgnored = IsIgnored(item.Model);
+        if (wasIgnored)
+        {
+            _ignoredPackages.Remove(key);
+            if (item.Model.Backend == Backend.Flatpak)
+                _ignoredPackages.Remove(IgnoreKey(Backend.Flatpak, item.Model.Name));
+        }
+        else
+        {
+            _ignoredPackages.Add(key);
+        }
+        item.Model.Ignored = !wasIgnored;
         SaveIgnoredPackages();
         ApplyUpdatesToModels();
         item.Refresh();
@@ -3500,7 +3580,7 @@ public partial class MainWindowViewModel : ObservableObject
         _manager.SetNetworkRetries(_config.GetInt("General", "NetworkRetries", 2));
         _manager.SetParallelUninstall(
             _config.GetBool("General", "ParallelUninstall", true));
-        _manager.SetIgnoredPackages(_ignoredPackages);
+        SyncIgnoredPackagesToManager();
         _online.SetProxy(_proxy);
     }
 }

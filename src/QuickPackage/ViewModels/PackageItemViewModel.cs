@@ -44,6 +44,13 @@ public partial class PackageItemViewModel : ObservableObject
 
     public bool ShowInstallAction => !Model.Installed;
     public bool ShowInstalledActions => Model.Installed;
+    /// <summary>
+    /// The context menu only offers an update when the last update check
+    /// marked this row; updating is a whole-pass operation for several
+    /// backends, so it must not be offered on idle rows.
+    /// </summary>
+    public bool ShowUpdateAction => Model.Installed
+        && Model.Status == PackageStatus.NeedsUpdate;
     public bool ShowAurAction => Model.Backend == Backend.Aur;
     public bool ShowFilesAction => Model.Installed
         && Model.Backend is Backend.Pacman or Backend.Aur;
@@ -375,6 +382,7 @@ public partial class PackageItemViewModel : ObservableObject
         OnPropertyChanged(nameof(IgnoreText));
         OnPropertyChanged(nameof(ShowInstallAction));
         OnPropertyChanged(nameof(ShowInstalledActions));
+        OnPropertyChanged(nameof(ShowUpdateAction));
         OnPropertyChanged(nameof(ShowAurAction));
         OnPropertyChanged(nameof(ShowFilesAction));
         OnPropertyChanged(nameof(ShowMakeExplicitAction));

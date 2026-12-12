@@ -51,8 +51,9 @@ C# 14 and Avalonia.
   install-reason tags and one-click promotion to explicitly installed
 - **Install-reason filter** (any / explicit / dependency) for installed
   pacman/AUR packages, available from the Pacman and AUR chips
-- **Ignore updates** per package (stored in the config and passed to pacman
-  and the AUR helper as `--ignore`), with an Ignored badge
+- **Ignore updates** per package, remembered per backend so equal names in
+  different backends stay independent; pacman/AUR entries are passed to
+  pacman and the AUR helper as `--ignore`, with an Ignored badge
 - Rich pacman metadata in the detail pane — architecture, build date,
   download and installed size, package groups, provides, optional
   dependencies and conflicts — with package groups also shown as pill tags
@@ -220,7 +221,8 @@ Settings live in `$XDG_CONFIG_HOME/quickpackagerc` (default
   (`SplitRatioPercent`, default 67 for a 2:1 layout; clamped to 30–70), the
   list sort key and
   direction (`SortKey`, `SortDescending`), ignored packages
-  (`IgnoredPackages`), recent searches (`SearchHistory`), the activity log's
+  (`IgnoredPackages`, stored as `Backend:name` entries), recent searches
+  (`SearchHistory`), the activity log's
   expanded state, height and detail visibility, the sidebar's collapsed
   state (`SidebarCollapsed`), and one `Enable*` key per backend
 - `[Proxy]` — mode, host, port and one `Enable*` key per backend
