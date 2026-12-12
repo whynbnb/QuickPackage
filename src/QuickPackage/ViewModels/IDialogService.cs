@@ -22,6 +22,8 @@ public interface IDialogService
 
     Task ShowHistoryAsync(HistoryViewModel viewModel);
 
+    Task ShowSoftwareHistoryAsync(SoftwareHistoryViewModel viewModel);
+
     Task ShowPackageFilesAsync(PackageFilesViewModel viewModel);
 
     Task<bool> ShowDowngradeAsync(DowngradeViewModel viewModel);

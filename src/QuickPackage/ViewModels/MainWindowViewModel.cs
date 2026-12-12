@@ -23,6 +23,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly ProxySettings _proxy = new();
     private readonly PackageManager _manager = new();
     private readonly OnlineService _online;
+    private readonly PackageCatalog _catalog;
     private readonly List<PackageItemViewModel> _all = [];
     private readonly Dictionary<ChipKind, ChipViewModel> _chipByKind = [];
     private readonly Dictionary<string, SidebarItemViewModel> _sidebarItems = new(StringComparer.Ordinal);
@@ -73,6 +74,11 @@ public partial class MainWindowViewModel : ObservableObject
         _config = Config.Load();
         _proxy.Load(_config);
         _online = new OnlineService(_proxy);
+        _catalog = PackageCatalogStore.Load();
+        // Existing snapshots are a safe source of historical packages with a
+        // known backend, so seed the catalogue before the first live refresh.
+        if (PackageCatalogMerger.SeedFromSnapshots(_catalog, SnapshotStore.Load()))
+            PackageCatalogStore.Save(_catalog);
 
         // Sudo needs a password when no ticket is cached; the manager asks
         // back through this callback so the prompt lives in the UI.
@@ -535,6 +541,8 @@ public partial class MainWindowViewModel : ObservableObject
         BuildBackendNavItems();
 
         AddSidebarItem(ToolNavItems, "history", "↺", "Package history", HistoryCommand);
+        AddSidebarItem(ToolNavItems, "software-history", "◷", "Software history center",
+            SoftwareHistoryCommand);
         AddSidebarItem(ToolNavItems, "snapshots", "◈", "Snapshots", SnapshotsCommand);
         AddSidebarItem(ToolNavItems, "cache", "⌫", "Cache cleanup", CacheCleanupCommand);
         AddSidebarItem(ToolNavItems, "appimages", "◉", "AppImages", AppImagesCommand);
@@ -1729,6 +1737,7 @@ public partial class MainWindowViewModel : ObservableObject
                 StatusMessage = Loc.T("Cancelled");
                 return;
             }
+            UpdateCatalog(packages, EnabledCatalogBackends(), includeAppImages: true);
             var selection = CaptureSelection();
             _all.Clear();
             foreach (var package in packages.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
@@ -1806,6 +1815,7 @@ public partial class MainWindowViewModel : ObservableObject
                 StatusMessage = Loc.T("Cancelled");
                 return false;
             }
+            UpdateCatalog(packages, affected, includeAppImages: false);
 
             var selection = CaptureSelection();
             for (var i = _all.Count - 1; i >= 0; --i)
@@ -1859,6 +1869,59 @@ public partial class MainWindowViewModel : ObservableObject
         {
             EndBusy();
         }
+    }
+
+    private IReadOnlyCollection<Backend> EnabledCatalogBackends()
+    {
+        var backends = new List<Backend>();
+        if (_pacmanEnabled || _aurEnabled)
+        {
+            backends.Add(Backend.Pacman);
+            backends.Add(Backend.Aur);
+        }
+        if (_flatpakEnabled)
+            backends.Add(Backend.Flatpak);
+        if (_cargoEnabled)
+            backends.Add(Backend.Cargo);
+        if (_miseEnabled)
+            backends.Add(Backend.Mise);
+        if (_rustupEnabled)
+            backends.Add(Backend.Rustup);
+        if (_fvmEnabled)
+            backends.Add(Backend.Fvm);
+        return backends;
+    }
+
+    private void UpdateCatalog(
+        IReadOnlyList<Package> packages, IReadOnlyCollection<Backend> scope,
+        bool includeAppImages)
+    {
+        var changed = PackageCatalogMerger.Merge(
+            _catalog, packages, scope, DateTimeOffset.Now);
+        if (includeAppImages)
+            changed |= MergeAppImagesIntoCatalog();
+        if (changed)
+            PackageCatalogStore.Save(_catalog);
+    }
+
+    /// <summary>Adds current AppImages and marks missing ones as removed.</summary>
+    private bool MergeAppImagesIntoCatalog()
+    {
+        var packages = new AppImageManager().LoadInstalled().Select(entry => new Package
+        {
+            Name = entry.Name.Length > 0 ? entry.Name : entry.Id,
+            PackageId = entry.Id,
+            Version = entry.Version,
+            Description = entry.Description,
+            Origin = entry.OriginalFileName,
+            Architecture = entry.Architecture,
+            Size = HumanSize.Format(entry.Size),
+            InstallDate = entry.InstalledAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss"),
+            Backend = Backend.AppImage,
+            Installed = true,
+        }).ToList();
+        return PackageCatalogMerger.Merge(
+            _catalog, packages, [Backend.AppImage], DateTimeOffset.Now);
     }
 
     [RelayCommand]
@@ -2958,6 +3021,17 @@ public partial class MainWindowViewModel : ObservableObject
     {
         var viewModel = new AppImagesViewModel(new AppImageManager());
         await _dialogs.ShowAppImagesAsync(viewModel);
+        if (MergeAppImagesIntoCatalog())
+            PackageCatalogStore.Save(_catalog);
+    }
+
+    [RelayCommand]
+    private async Task SoftwareHistoryAsync()
+    {
+        if (MergeAppImagesIntoCatalog())
+            PackageCatalogStore.Save(_catalog);
+        var viewModel = new SoftwareHistoryViewModel(_catalog);
+        await _dialogs.ShowSoftwareHistoryAsync(viewModel);
     }
 
     [RelayCommand]

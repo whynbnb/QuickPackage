@@ -62,6 +62,7 @@
         <MenuItem Header="{Binding L.Snapshots}" Command="{Binding SnapshotsCommand}"/>
         <MenuItem Header="{Binding L.CacheCleanup}" Command="{Binding CacheCleanupCommand}"/>
         <MenuItem Header="{Binding L.History}" Command="{Binding HistoryCommand}"/>
+        <MenuItem Header="{Binding L.SoftwareHistory}" Command="{Binding SoftwareHistoryCommand}"/>
         <MenuItem Header="{Binding L.InstallLocalPackage}" Click="OnInstallLocalPackage"/>
         <MenuItem Header="{Binding L.AppImages}" Command="{Binding AppImagesCommand}"/>
         <Separator/>

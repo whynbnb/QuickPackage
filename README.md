@@ -15,7 +15,8 @@ C# 14 and Avalonia.
 - **Left navigation sidebar** with installed packages and their update and
   orphan views as the home scope; the all and not-installed browsing scopes
   sit below a divider. The other package backends and the tools (history,
-  snapshots, cache, AppImages, news, diagnostics) live there too; it
+  snapshots, software history, cache, AppImages, news, diagnostics) live
+  there too; it
   collapses to an icon rail, remembers that state, and keeps the filter row
   free for the pacman/AUR chips and origin filters
 - **On-demand online search** for AUR, Flatpak remotes and crates.io, so
@@ -80,6 +81,14 @@ C# 14 and Avalonia.
   restore missing packages
 - **Package history** parsed from `/var/log/pacman.log` with
   installed/upgraded/removed/reinstalled/downgraded filters
+- **Software history center** that remembers every package QuickPackage has
+  seen installed, including packages that were later uninstalled. Entries keep
+  their backend, source, description, architecture, sizes, install reason,
+  first/last seen timestamps, last install/removal times and a bounded version
+  history. Current AppImages are included, removed AppImages stay in the
+  catalogue as uninstalled entries, and existing snapshots seed the history
+  so packages uninstalled before the feature was enabled still appear. The
+  catalogue is stored in `$XDG_DATA_HOME/quickpackage/package-catalog.json`
 - **Package files** view (`pacman -Ql`) with modified backup files and
   `.pacnew`/`.pacsave` remnants
 - Per-package install/uninstall/update in the detail pane, plus a bulk
@@ -207,6 +216,11 @@ AppImage icons live in
 JSON exports. Snapshots only store AppImage metadata; the AppImage files
 remain in the AppImage store and are never copied into a snapshot, so
 restore-missing installs package-manager packages only.
+
+The software history centre persists remembered package information in
+`$XDG_DATA_HOME/quickpackage/package-catalog.json`. Repository rows that have
+never been installed are not added, so the file only contains software that
+was actually present at some point.
 
 ### Snapshot verification
 
