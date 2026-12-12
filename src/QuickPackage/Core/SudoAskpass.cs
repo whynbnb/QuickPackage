@@ -1,5 +1,4 @@
 using System.Net.Sockets;
-using System.Reflection;
 using System.Runtime.Versioning;
 using System.Text;
 
@@ -171,14 +170,17 @@ public sealed class SudoAskpass : IAsyncDisposable
     private static string BuildHelperInvocation(string socketPath)
     {
         var processPath = Environment.ProcessPath;
-        var assemblyPath = Assembly.GetEntryAssembly()?.Location;
+        // Native AOT and the apphost launch the executable directly. A
+        // framework-dependent `dotnet QuickPackage.dll` launch needs the
+        // managed assembly next to the host instead.
+        var assemblyPath = Path.Combine(AppContext.BaseDirectory, "QuickPackage.dll");
         var isDotnetHost = processPath is not null
             && Path.GetFileNameWithoutExtension(processPath)
                 .Equals("dotnet", StringComparison.OrdinalIgnoreCase);
 
         if (processPath is not null && !isDotnetHost)
             return $"{Quote(processPath)} --askpass {Quote(socketPath)}";
-        if (processPath is not null && !string.IsNullOrEmpty(assemblyPath))
+        if (processPath is not null && File.Exists(assemblyPath))
             return $"{Quote(processPath)} {Quote(assemblyPath)} --askpass {Quote(socketPath)}";
 
         return $"QuickPackage --askpass {Quote(socketPath)}";

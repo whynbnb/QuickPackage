@@ -11,6 +11,14 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // Release smoke test: exercises the Native AOT JSON and caption code
+        // paths without starting Avalonia.
+        if (args.Length >= 1 && args[0] == "--aot-self-test")
+        {
+            Environment.ExitCode = AotSelfTest.Run() ? 0 : 1;
+            return;
+        }
+
         // AUR helpers run sudo with -A and call us back through SUDO_ASKPASS
         // so the password prompt never blocks on the launching terminal.
         if (args.Length >= 2 && args[0] == "--askpass")
@@ -26,7 +34,7 @@ internal static class Program
 
         // Give text shaping an explicit language so CJK glyph variants are
         // selected deterministically (Simplified Chinese uses the SC forms).
-        var culture = CultureInfo.GetCultureInfo(Loc.IsChinese ? "zh-CN" : "en-US");
+        var culture = Loc.FormattingCulture();
         CultureInfo.DefaultThreadCurrentCulture = culture;
         CultureInfo.DefaultThreadCurrentUICulture = culture;
 

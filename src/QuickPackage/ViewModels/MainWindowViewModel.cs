@@ -3346,8 +3346,19 @@ public partial class MainWindowViewModel : ObservableObject
     private async Task AboutAsync()
     {
         var assembly = typeof(MainWindowViewModel).Assembly;
-        var buildTime = assembly.Location.Length > 0 && File.Exists(assembly.Location)
-            ? File.GetLastWriteTime(assembly.Location).ToString("yyyy-MM-dd HH:mm")
+        // Native AOT has no managed assembly path; the process executable is
+        // the build artefact whose timestamp matters.
+        var executable = Environment.ProcessPath;
+        if (executable is null
+            || Path.GetFileNameWithoutExtension(executable)
+                .Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+        {
+            var managedAssembly = Path.Combine(AppContext.BaseDirectory, "QuickPackage.dll");
+            if (File.Exists(managedAssembly))
+                executable = managedAssembly;
+        }
+        var buildTime = executable is not null && File.Exists(executable)
+            ? File.GetLastWriteTime(executable).ToString("yyyy-MM-dd HH:mm")
             : "—";
         var version = assembly.GetName().Version;
         var versionText = version is null ? "—" : version.ToString(3);
@@ -3653,7 +3664,7 @@ public partial class MainWindowViewModel : ObservableObject
         var previousOrigins = originKeys.ToDictionary(key => key, key => Loc.T(key));
 
         Loc.SetLanguage(setting is "system" or "" ? Loc.DetectSystemLanguage() : setting);
-        var culture = CultureInfo.GetCultureInfo(Loc.IsChinese ? "zh-CN" : "en-US");
+        var culture = Loc.FormattingCulture();
         CultureInfo.DefaultThreadCurrentCulture = culture;
         CultureInfo.DefaultThreadCurrentUICulture = culture;
         CultureInfo.CurrentCulture = culture;

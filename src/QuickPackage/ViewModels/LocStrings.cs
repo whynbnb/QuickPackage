@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using CommunityToolkit.Mvvm.ComponentModel;
 using QuickPackage.Core;
 
@@ -7,6 +8,7 @@ namespace QuickPackage.ViewModels;
 public sealed class LocStrings : ObservableObject
 {
     /// <summary>Raises change notifications for every caption after Loc.SetLanguage.</summary>
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(LocStrings))]
     public void NotifyAll()
     {
         foreach (var property in typeof(LocStrings).GetProperties())

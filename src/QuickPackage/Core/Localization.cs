@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 
 namespace QuickPackage.Core;
@@ -17,6 +18,22 @@ public static class Loc
     public static string Language => _language;
 
     public static bool IsChinese => _language == Chinese;
+
+    /// <summary>
+    /// The culture used for formatting. Static/invariant builds only support
+    /// the invariant culture, so fall back to it instead of aborting startup.
+    /// </summary>
+    public static CultureInfo FormattingCulture()
+    {
+        try
+        {
+            return CultureInfo.GetCultureInfo(IsChinese ? "zh-CN" : "en-US");
+        }
+        catch (CultureNotFoundException)
+        {
+            return CultureInfo.InvariantCulture;
+        }
+    }
 
     public static string DetectSystemLanguage()
     {
