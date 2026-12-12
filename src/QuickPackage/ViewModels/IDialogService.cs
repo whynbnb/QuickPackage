@@ -34,6 +34,8 @@ public interface IDialogService
 
     Task ShowNewsAsync(NewsViewModel viewModel);
 
+    Task ShowMirrorStatusAsync(MirrorStatusViewModel viewModel);
+
     Task<string?> AskPasswordAsync(
         string title, string message, Func<string, Task<bool>>? validate = null);
 }

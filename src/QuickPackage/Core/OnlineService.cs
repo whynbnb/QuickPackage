@@ -125,11 +125,16 @@ public sealed class OnlineService
 
     public sealed record NewsItem(string Title, DateTimeOffset? Date, string Summary, string Url);
 
-    public async Task<List<NewsItem>> GetArchNewsAsync(CancellationToken cancellationToken)
+    public async Task<List<NewsItem>> GetArchNewsAsync(
+        bool chinese, CancellationToken cancellationToken)
     {
         using var client = CreateClient(Backend.Pacman, TimeSpan.FromSeconds(20));
-        var xml = await client.GetStringAsync(
-            "https://archlinux.org/feeds/news/", cancellationToken).ConfigureAwait(false);
+        // Arch publishes news in English only. The Arch Linux CN community
+        // mirrors the announcements with Chinese translations.
+        var url = chinese
+            ? "https://www.archlinuxcn.org/feed/"
+            : "https://archlinux.org/feeds/news/";
+        var xml = await client.GetStringAsync(url, cancellationToken).ConfigureAwait(false);
         var document = XDocument.Parse(xml);
         var items = new List<NewsItem>();
         foreach (var item in document.Descendants("item").Take(20))

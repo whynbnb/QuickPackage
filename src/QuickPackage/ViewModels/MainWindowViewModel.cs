@@ -555,7 +555,8 @@ public partial class MainWindowViewModel : ObservableObject
         AddSidebarItem(ToolNavItems, "snapshots", "◈", "Snapshots", SnapshotsCommand);
         AddSidebarItem(ToolNavItems, "cache", "⌫", "Cache cleanup", CacheCleanupCommand);
         AddSidebarItem(ToolNavItems, "appimages", "◉", "AppImages", AppImagesCommand);
-        AddSidebarItem(ToolNavItems, "news", "▤", "Arch news and mirrors", NewsCommand);
+        AddSidebarItem(ToolNavItems, "news", "▤", "Arch news", NewsCommand);
+        AddSidebarItem(ToolNavItems, "mirrors", "⇄", "Mirror status", MirrorStatusCommand);
         AddSidebarItem(ToolNavItems, "diagnostics", "⚠", "Diagnose backends", DiagnosticsCommand);
         UpdateSidebarState();
     }
@@ -3087,8 +3088,15 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task NewsAsync()
     {
-        var viewModel = new NewsViewModel(_online);
+        var viewModel = new NewsViewModel(_online, _config);
         await _dialogs.ShowNewsAsync(viewModel);
+    }
+
+    [RelayCommand]
+    private async Task MirrorStatusAsync()
+    {
+        var viewModel = new MirrorStatusViewModel(_online);
+        await _dialogs.ShowMirrorStatusAsync(viewModel);
     }
 
     /// <summary>Updates the toolbar warning from the enabled backends' tools.</summary>

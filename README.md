@@ -15,7 +15,8 @@ C# 14 and Avalonia.
 - **Left navigation sidebar** with installed packages and their update and
   orphan views as the home scope; the all and not-installed browsing scopes
   sit below a divider. The other package backends and the tools (history,
-  snapshots, software history, cache, AppImages, news, diagnostics) live
+  snapshots, software history, cache, AppImages, news, mirror status,
+  diagnostics) live
   there too; it
   collapses to an icon rail, remembers that state, and keeps the filter row
   free for the pacman/AUR chips and origin filters
@@ -155,11 +156,15 @@ C# 14 and Avalonia.
   state and height are remembered (copy/clear included)
 - The footer progress bar follows the percentage reported by a running
   command instead of staying indeterminate
-- **Arch news and mirror health** from the official feeds, fetched through
-  the configured proxy, with the current mirrorlist entries matched against
-  the mirror status JSON
+- **Arch news** from the official RSS feed, fetched through the configured
+  proxy, with titles, dates, summaries and a button that opens the full
+  announcement; the Arch Linux CN community's Chinese translations are
+  available from a source selector and are the default for the Chinese UI
+- **Mirror status** for the mirrors configured in pacman's mirrorlist,
+  fetched through the configured proxy and matched against the official
+  mirror status JSON, with country, last sync, completion, delay and score
 - Proxy support (HTTP or SOCKS5) with per-backend enable switches; online
-  search and news/mirror lookups honour the same proxy
+  search, Arch news and mirror-status lookups honour the same proxy
 - Light / dark / system theme and English / Simplified Chinese UI
 - `quickpackagerc` settings in the established format, so existing
   configurations keep working
