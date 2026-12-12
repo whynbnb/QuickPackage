@@ -502,7 +502,7 @@ public partial class MainWindowViewModel : ObservableObject
 
     public bool ShowSidebarLabels => !IsSidebarCollapsed;
 
-    public double SidebarWidth => IsSidebarCollapsed ? 56 : 192;
+    public double SidebarWidth => IsSidebarCollapsed ? 60 : 208;
 
     public string SidebarToggleText => IsSidebarCollapsed ? "»" : "«";
 

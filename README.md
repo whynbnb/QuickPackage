@@ -40,9 +40,10 @@ C# 14 and Avalonia.
   isolated backend only offers its own origins
 - **Multi-select mode** for batch install/uninstall: the checkboxes appear
   on list rows and the selected count, select-all, clear, install and
-  uninstall actions sit beside the search field, so they never take a row
-  away from the list; a **Clear filters** action resets the search, install
-  state, origin, group, update/orphan filters and exits multi-select
+  uninstall actions sit in a bar attached to the top of the package list,
+  so they never push the search field or the toolbar around; a **Clear
+  filters** action resets the search, install state, origin, group,
+  update/orphan filters and exits multi-select
 - **Sorting** by name, installed/download size, install date, build date,
   origin or update status, with a remembered direction
 - Orphan filter for pacman/AUR with bulk removal, plus explicit/dependency

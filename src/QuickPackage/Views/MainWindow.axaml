@@ -20,7 +20,7 @@
     <DataTemplate x:Key="SidebarItemTemplate" x:DataType="vm:SidebarItemViewModel">
       <StackPanel>
         <Border Height="1" Margin="8,6"
-                Background="{DynamicResource CardBorderBrush}"
+                Background="{DynamicResource DividerBrush}"
                 IsVisible="{Binding SeparatorBefore}"/>
         <Button Classes="nav" Classes.active="{Binding IsActive}"
                 Classes.rail="{Binding IsRail}"
@@ -28,11 +28,11 @@
                 Command="{Binding Command}"
                 ToolTip.Tip="{Binding ToolTip}">
           <Grid ColumnDefinitions="Auto,*,Auto">
-            <TextBlock Text="{Binding Glyph}" FontSize="14"
-                       MinWidth="18" TextAlignment="Center"
-                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Border Classes="navicon">
+              <TextBlock Text="{Binding Glyph}" Classes="navglyph"/>
+            </Border>
             <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="13"
-                       Margin="10,0,0,0"
+                       Margin="9,0,0,0"
                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                        IsVisible="{Binding ShowLabels}"/>
             <Border Grid.Column="2" Classes="navbadge" Margin="8,0,0,0"
@@ -45,57 +45,35 @@
     </DataTemplate>
   </Window.Resources>
 
-  <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+  <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,*,Auto,Auto">
 
-    <!-- Menu -->
-    <Menu Grid.Row="0" Grid.Column="1" Background="Transparent">
-      <MenuItem Header="{Binding L.File}">
-        <MenuItem Header="{Binding L.Quit}" InputGesture="Ctrl+Q" Command="{Binding QuitCommand}"/>
-      </MenuItem>
-      <MenuItem Header="{Binding L.Packages}">
-        <MenuItem Header="{Binding L.RefreshLists}" InputGesture="F5" Command="{Binding RefreshCommand}"/>
-        <MenuItem Header="{Binding L.SyncDatabases}" Command="{Binding SyncDatabasesCommand}"/>
-        <MenuItem Header="{Binding L.CheckForUpdates}" InputGesture="Ctrl+U" Command="{Binding CheckUpdatesCommand}"/>
-        <MenuItem Header="{Binding UpdateAllText}" Command="{Binding UpdateAllCommand}"
-                  IsEnabled="{Binding HasAnyUpdates}"/>
-        <Separator/>
-        <MenuItem Header="{Binding L.Snapshots}" Command="{Binding SnapshotsCommand}"/>
-        <MenuItem Header="{Binding L.CacheCleanup}" Command="{Binding CacheCleanupCommand}"/>
-        <MenuItem Header="{Binding L.History}" Command="{Binding HistoryCommand}"/>
-        <MenuItem Header="{Binding L.SoftwareHistory}" Command="{Binding SoftwareHistoryCommand}"/>
-        <MenuItem Header="{Binding L.InstallLocalPackage}" Click="OnInstallLocalPackage"/>
-        <MenuItem Header="{Binding L.AppImages}" Command="{Binding AppImagesCommand}"/>
-        <Separator/>
-        <MenuItem Header="{Binding UpdatesChipText}"
-                  Command="{Binding SelectUpdatesSectionCommand}"/>
-      </MenuItem>
-      <MenuItem Header="{Binding L.Settings}">
-        <MenuItem Header="{Binding L.Preferences}" InputGesture="Ctrl+Shift+OemComma" Command="{Binding SettingsCommand}"/>
-      </MenuItem>
-      <MenuItem Header="{Binding L.Help}">
-        <MenuItem Header="{Binding L.News}" Command="{Binding NewsCommand}"/>
-        <MenuItem Header="{Binding L.Diagnostics}" Command="{Binding DiagnosticsCommand}"/>
-        <MenuItem Header="{Binding L.About}" Command="{Binding AboutCommand}"/>
-      </MenuItem>
-    </Menu>
-
-    <!-- Left navigation. Package scopes and tools live here so the filter row
-         stays available for backend and origin filters, and more tools can be
-         added without crowding the main view. -->
-    <Border Grid.RowSpan="6" Grid.Column="0" Width="{Binding SidebarWidth}"
-            Background="{DynamicResource PaneBrush}"
+    <!-- Left navigation. The scope switcher and tools live here so the
+         content header only has to carry search, filters and actions. -->
+    <Border Grid.RowSpan="5" Grid.Column="0" Width="{Binding SidebarWidth}"
+            Background="{DynamicResource SidebarBackgroundBrush}"
             BorderThickness="0,0,1,0"
-            BorderBrush="{DynamicResource CardBorderBrush}">
-      <Grid RowDefinitions="Auto,*,Auto" Margin="8,10" RowSpacing="10">
-        <StackPanel Grid.Row="0" Spacing="1" Margin="6,0,6,4">
-          <TextBlock Text="QuickPackage" FontSize="15" FontWeight="Bold"
-                     IsVisible="{Binding ShowSidebarLabels}"/>
-          <TextBlock Text="{Binding L.PackageManager}" Classes="subtle" FontSize="11"
-                     IsVisible="{Binding ShowSidebarLabels}"/>
-          <TextBlock Text="QP" FontSize="14" FontWeight="Bold"
-                     HorizontalAlignment="Center"
-                     IsVisible="{Binding IsSidebarCollapsed}"/>
-        </StackPanel>
+            BorderBrush="{DynamicResource DividerBrush}">
+      <Grid RowDefinitions="Auto,*,Auto" Margin="8,12" RowSpacing="10">
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*" Margin="6,0,6,4"
+              IsVisible="{Binding ShowSidebarLabels}">
+          <Border Width="34" Height="34" CornerRadius="9" ClipToBounds="True"
+                  VerticalAlignment="Center"
+                  Background="{DynamicResource AccentSoftBrush}">
+            <Image Stretch="Uniform"
+                   Source="avares://QuickPackage/Assets/org.quickpackage.QuickPackage.png"/>
+          </Border>
+          <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="1"
+                      VerticalAlignment="Center">
+            <TextBlock Text="QuickPackage" FontSize="15" FontWeight="Bold"/>
+            <TextBlock Text="{Binding L.PackageManager}" Classes="faint" FontSize="11"/>
+          </StackPanel>
+        </Grid>
+        <Border Grid.Row="0" Width="34" Height="34" CornerRadius="9"
+                ClipToBounds="True" HorizontalAlignment="Center"
+                IsVisible="{Binding IsSidebarCollapsed}">
+          <Image Stretch="Uniform"
+                 Source="avares://QuickPackage/Assets/org.quickpackage.QuickPackage.png"/>
+        </Border>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
@@ -107,16 +85,16 @@
 
             <!-- Isolated backends: each entry owns its package list. -->
             <StackPanel Spacing="2" IsVisible="{Binding ShowBackendSources}">
-              <Border Height="1" Background="{DynamicResource CardBorderBrush}"
-                      Margin="6,8" IsVisible="{Binding ShowSidebarLabels}"/>
+              <Border Height="1" Background="{DynamicResource DividerBrush}"
+                      Margin="8,8" IsVisible="{Binding ShowSidebarLabels}"/>
               <TextBlock Text="{Binding L.OtherBackends}" Classes="sidebarheader"
                          IsVisible="{Binding ShowSidebarLabels}"/>
               <ItemsControl Classes="sidebarnav" ItemsSource="{Binding BackendNavItems}"
                             ItemTemplate="{StaticResource SidebarItemTemplate}"/>
             </StackPanel>
 
-            <Border Height="1" Background="{DynamicResource CardBorderBrush}"
-                    Margin="6,8" IsVisible="{Binding ShowSidebarLabels}"/>
+            <Border Height="1" Background="{DynamicResource DividerBrush}"
+                    Margin="8,8" IsVisible="{Binding ShowSidebarLabels}"/>
 
             <TextBlock Text="{Binding L.Tools}" Classes="sidebarheader"
                        IsVisible="{Binding ShowSidebarLabels}"/>
@@ -126,14 +104,17 @@
         </ScrollViewer>
 
         <StackPanel Grid.Row="2" Spacing="2">
+          <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="8,2,8,6"
+                  IsVisible="{Binding ShowSidebarLabels}"/>
           <Button Classes="nav" Classes.rail="{Binding IsSidebarCollapsed}"
                   Command="{Binding SettingsCommand}"
                   ToolTip.Tip="{Binding L.Preferences}">
-            <Grid ColumnDefinitions="Auto,*,Auto">
-              <TextBlock Text="⚙" FontSize="14" MinWidth="18" TextAlignment="Center"
-                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Grid ColumnDefinitions="Auto,*">
+              <Border Classes="navicon">
+                <TextBlock Text="⚙" Classes="navglyph"/>
+              </Border>
               <TextBlock Grid.Column="1" Text="{Binding L.Preferences}" FontSize="13"
-                         Margin="10,0,0,0"
+                         Margin="9,0,0,0"
                          VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                          IsVisible="{Binding ShowSidebarLabels}"/>
             </Grid>
@@ -141,11 +122,12 @@
           <Button Classes="nav" Classes.rail="{Binding IsSidebarCollapsed}"
                   Command="{Binding AboutCommand}"
                   ToolTip.Tip="{Binding L.About}">
-            <Grid ColumnDefinitions="Auto,*,Auto">
-              <TextBlock Text="ⓘ" FontSize="14" MinWidth="18" TextAlignment="Center"
-                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Grid ColumnDefinitions="Auto,*">
+              <Border Classes="navicon">
+                <TextBlock Text="ⓘ" Classes="navglyph"/>
+              </Border>
               <TextBlock Grid.Column="1" Text="{Binding L.About}" FontSize="13"
-                         Margin="10,0,0,0"
+                         Margin="9,0,0,0"
                          VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                          IsVisible="{Binding ShowSidebarLabels}"/>
             </Grid>
@@ -154,11 +136,11 @@
                   Command="{Binding ToggleSidebarCommand}"
                   ToolTip.Tip="{Binding SidebarToggleTip}">
             <Grid ColumnDefinitions="Auto,*">
-              <TextBlock Text="{Binding SidebarToggleText}" FontSize="14"
-                         MinWidth="18" TextAlignment="Center"
-                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <Border Classes="navicon">
+                <TextBlock Text="{Binding SidebarToggleText}" Classes="navglyph"/>
+              </Border>
               <TextBlock Grid.Column="1" Text="{Binding L.CollapseSidebar}" FontSize="13"
-                         Margin="10,0,0,0"
+                         Margin="9,0,0,0"
                          VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                          IsVisible="{Binding ShowSidebarLabels}"/>
             </Grid>
@@ -167,37 +149,87 @@
       </Grid>
     </Border>
 
-    <!-- Top bar: sort, the long search field and contextual actions. The main
-         package scope is pacman and AUR; other backends live in the sidebar. -->
-    <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,*,Auto" Margin="12,6,12,4" ColumnSpacing="10">
-      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="2"
-                  VerticalAlignment="Center">
-        <ComboBox ItemsSource="{Binding SortOptions}"
-                  SelectedItem="{Binding SelectedSortOption, Mode=TwoWay}"
-                  MinWidth="104" FontSize="12" VerticalAlignment="Center"
-                  ToolTip.Tip="{Binding L.SortByHint}"/>
-        <Button Classes="ghost" Content="{Binding SortDirectionText}" FontSize="13"
-                Padding="7,1" Command="{Binding ToggleSortDirectionCommand}"
-                ToolTip.Tip="{Binding L.SortDirectionHint}"/>
-      </StackPanel>
+    <!-- Unified header: menu, search and the handful of global actions. -->
+    <Border Grid.Row="0" Grid.Column="1"
+            Background="{DynamicResource ToolbarBackgroundBrush}"
+            BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerBrush}">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="12,7">
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Menu Background="Transparent">
+            <MenuItem Header="{Binding L.File}">
+              <MenuItem Header="{Binding L.Quit}" InputGesture="Ctrl+Q" Command="{Binding QuitCommand}"/>
+            </MenuItem>
+            <MenuItem Header="{Binding L.Packages}">
+              <MenuItem Header="{Binding L.RefreshLists}" InputGesture="F5" Command="{Binding RefreshCommand}"/>
+              <MenuItem Header="{Binding L.SyncDatabases}" Command="{Binding SyncDatabasesCommand}"/>
+              <MenuItem Header="{Binding L.CheckForUpdates}" InputGesture="Ctrl+U" Command="{Binding CheckUpdatesCommand}"/>
+              <MenuItem Header="{Binding UpdateAllText}" Command="{Binding UpdateAllCommand}"
+                        IsEnabled="{Binding HasAnyUpdates}"/>
+              <Separator/>
+              <MenuItem Header="{Binding L.Snapshots}" Command="{Binding SnapshotsCommand}"/>
+              <MenuItem Header="{Binding L.CacheCleanup}" Command="{Binding CacheCleanupCommand}"/>
+              <MenuItem Header="{Binding L.History}" Command="{Binding HistoryCommand}"/>
+              <MenuItem Header="{Binding L.SoftwareHistory}" Command="{Binding SoftwareHistoryCommand}"/>
+              <MenuItem Header="{Binding L.InstallLocalPackage}" Click="OnInstallLocalPackage"/>
+              <MenuItem Header="{Binding L.AppImages}" Command="{Binding AppImagesCommand}"/>
+              <Separator/>
+              <MenuItem Header="{Binding UpdatesChipText}"
+                        Command="{Binding SelectUpdatesSectionCommand}"/>
+            </MenuItem>
+            <MenuItem Header="{Binding L.Settings}">
+              <MenuItem Header="{Binding L.Preferences}" InputGesture="Ctrl+Shift+OemComma" Command="{Binding SettingsCommand}"/>
+            </MenuItem>
+            <MenuItem Header="{Binding L.Help}">
+              <MenuItem Header="{Binding L.News}" Command="{Binding NewsCommand}"/>
+              <MenuItem Header="{Binding L.Diagnostics}" Command="{Binding DiagnosticsCommand}"/>
+              <MenuItem Header="{Binding L.About}" Command="{Binding AboutCommand}"/>
+            </MenuItem>
+          </Menu>
+          <Border Width="1" Height="18" Background="{DynamicResource DividerBrush}"
+                  VerticalAlignment="Center"/>
+        </StackPanel>
 
-      <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
-        <TextBox x:Name="SearchBox" Text="{Binding SearchText, Mode=TwoWay}"
-                 KeyDown="OnSearchKeyDown"
-                 PlaceholderText="{Binding L.SearchPackages}" VerticalAlignment="Center"/>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
-          <Button Classes="ghost" Content="✕" Padding="7,2" FontSize="12"
-                  Command="{Binding ClearSearchCommand}"
-                  IsVisible="{Binding HasSearchText}"
-                  ToolTip.Tip="{Binding L.ClearSearch}"/>
-          <Button Classes="ghost" Content="🕘" Padding="7,2" FontSize="12"
-                  Click="OnSearchHistory"
-                  IsVisible="{Binding HasSearchHistory}"
-                  ToolTip.Tip="{Binding L.SearchHistory}"/>
-          <Button Classes="toolbar" Content="{Binding L.SearchOnline}"
+        <!-- Search stays the widest control in the window. -->
+        <Grid Grid.Column="1" MaxWidth="620" HorizontalAlignment="Stretch"
+              VerticalAlignment="Center">
+          <TextBox x:Name="SearchBox" Classes="search" Text="{Binding SearchText, Mode=TwoWay}"
+                   KeyDown="OnSearchKeyDown"
+                   PlaceholderText="{Binding L.SearchPackages}"
+                   Padding="33,5,78,5" VerticalAlignment="Center"/>
+          <Grid Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center"
+                Margin="10,0,0,0" IsHitTestVisible="False">
+            <Ellipse Width="10" Height="10" Stroke="{DynamicResource FaintTextBrush}"
+                     StrokeThickness="1.6" HorizontalAlignment="Left" VerticalAlignment="Top"
+                     Margin="1,1,0,0"/>
+            <Path Data="M10,10 L14,14" Stroke="{DynamicResource FaintTextBrush}"
+                  StrokeThickness="1.6" StrokeLineCap="Round"/>
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="1"
+                      HorizontalAlignment="Right" VerticalAlignment="Center"
+                      Margin="0,0,5,0">
+            <Button Classes="ghost" Content="✕" Padding="4" Width="24" Height="24"
+                    MinHeight="0" FontSize="11"
+                    Command="{Binding ClearSearchCommand}"
+                    IsVisible="{Binding HasSearchText}"
+                    ToolTip.Tip="{Binding L.ClearSearch}"/>
+            <Button Classes="ghost" Content="◷" Padding="4" Width="24" Height="24"
+                    MinHeight="0" FontSize="13"
+                    Click="OnSearchHistory"
+                    IsVisible="{Binding HasSearchHistory}"
+                    ToolTip.Tip="{Binding L.SearchHistory}"/>
+          </StackPanel>
+        </Grid>
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4"
+                    VerticalAlignment="Center">
+          <Button Classes="toolbar"
                   IsVisible="{Binding CanSearchOnline}"
                   IsEnabled="{Binding CanSearchOnline}"
                   ToolTip.Tip="{Binding L.SearchOnlineHint}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <TextBlock Text="{Binding L.SearchOnline}" VerticalAlignment="Center"/>
+              <TextBlock Text="▾" FontSize="9" Classes="faint" VerticalAlignment="Center"/>
+            </StackPanel>
             <Button.Flyout>
               <MenuFlyout>
                 <MenuItem Header="{Binding L.SearchAur}"
@@ -215,87 +247,64 @@
               </MenuFlyout>
             </Button.Flyout>
           </Button>
+          <Button Classes="ghost" Content="↻" FontSize="16" Padding="8,1"
+                  Command="{Binding RefreshCommand}" IsEnabled="{Binding IsNotBusy}"
+                  ToolTip.Tip="{Binding L.RefreshLists}"/>
+          <Button Classes="ghost" Content="⚠" FontSize="13" Padding="8,1"
+                  Command="{Binding DiagnosticsCommand}"
+                  IsVisible="{Binding HasBackendIssues}"
+                  ToolTip.Tip="{Binding BackendIssueText}"/>
+          <ToggleButton Classes="chip" Content="{Binding SelectModeText}"
+                        IsChecked="{Binding IsSelectionMode, Mode=TwoWay}"
+                        ToolTip.Tip="{Binding L.SelectPackagesHint}"/>
         </StackPanel>
       </Grid>
+    </Border>
 
-      <!-- Actions live beside the search field so they never consume list height. -->
-      <WrapPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right"
-                 VerticalAlignment="Center">
+    <!-- Filter / context bar. The main package scope is pacman and AUR;
+         isolated backends show a scope tag and keep their own list. -->
+    <DockPanel Grid.Row="1" Grid.Column="1" Margin="12,8,12,6">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6"
+                  VerticalAlignment="Center">
+        <ComboBox ItemsSource="{Binding SortOptions}"
+                  SelectedItem="{Binding SelectedSortOption, Mode=TwoWay}"
+                  MinWidth="104" FontSize="12" VerticalAlignment="Center"
+                  ToolTip.Tip="{Binding L.SortByHint}"/>
+        <Button Classes="ghost" Content="{Binding SortDirectionText}" FontSize="13"
+                Padding="7,1" Command="{Binding ToggleSortDirectionCommand}"
+                ToolTip.Tip="{Binding L.SortDirectionHint}"/>
+        <ComboBox ItemsSource="{Binding OriginOptions}"
+                  SelectedItem="{Binding SelectedOrigin, Mode=TwoWay}"
+                  MinWidth="120" FontSize="12" VerticalAlignment="Center"
+                  ToolTip.Tip="{Binding L.OriginFilterHint}"/>
         <ComboBox ItemsSource="{Binding ReasonOptions}"
                   SelectedItem="{Binding SelectedReasonOption, Mode=TwoWay}"
                   MinWidth="96" FontSize="12" VerticalAlignment="Center"
-                  Margin="0,0,6,0"
                   IsVisible="{Binding ShowReasonFilter}"
                   ToolTip.Tip="{Binding L.ReasonFilterHint}"/>
-        <Button Classes="ghost" Content="↻" FontSize="15" Padding="7,1" Margin="0,0,4,0"
-                Command="{Binding RefreshCommand}" IsEnabled="{Binding IsNotBusy}"
-                IsVisible="{Binding !ShowActionBar}"
-                ToolTip.Tip="{Binding L.RefreshLists}"/>
-        <Button Classes="ghost" Content="⚠" FontSize="13" Padding="7,1" Margin="0,0,4,0"
-                Command="{Binding DiagnosticsCommand}"
-                IsVisible="{Binding HasBackendIssues}"
-                ToolTip.Tip="{Binding BackendIssueText}"/>
-        <Button Classes="groupfilter" Content="{Binding L.ClearFilters}"
-                Command="{Binding ClearFiltersCommand}" Margin="0,0,6,0"
-                IsVisible="{Binding HasActiveFilters}"
-                ToolTip.Tip="{Binding L.ClearFiltersHint}"/>
-        <ToggleButton Classes="chip" Content="{Binding SelectModeText}"
-                      IsChecked="{Binding IsSelectionMode, Mode=TwoWay}"
-                      ToolTip.Tip="{Binding L.SelectPackagesHint}"/>
-        <TextBlock Text="{Binding ActionBarText}" Classes="subtle" FontSize="12"
-                   VerticalAlignment="Center" Margin="10,0,8,0"
-                   IsVisible="{Binding ShowActionBar}"/>
-        <Button Classes="ghost" Content="{Binding L.SelectAll}"
-                Command="{Binding SelectAllVisibleCommand}"
-                IsVisible="{Binding ShowActionBar}"
-                FontSize="11" Padding="8,2" Margin="0,0,4,0"/>
-        <Button Classes="ghost" Content="{Binding L.ClearSelection}"
-                Command="{Binding ClearSelectedCommand}"
-                IsVisible="{Binding ShowActionBar}"
-                FontSize="11" Padding="8,2" Margin="0,0,8,0"/>
-        <Button Classes="toolbar" Content="{Binding UpdateSelectedText}"
-                Command="{Binding UpdateSelectedCommand}"
-                IsVisible="{Binding ShowUpdateAction}"
-                IsEnabled="{Binding CanBulkUpdate}" Margin="0,0,4,0"/>
-        <Button Classes="toolbar" Content="{Binding RemoveSelectedText}"
-                Command="{Binding RemoveSelectedOrphansCommand}"
-                IsVisible="{Binding ShowOrphanAction}"
-                IsEnabled="{Binding CanBulkUpdate}" Margin="0,0,4,0"/>
-        <Button Classes="toolbar" Content="{Binding InstallSelectedText}"
-                Command="{Binding InstallSelectedCommand}"
-                IsVisible="{Binding ShowBulkInstall}"
-                IsEnabled="{Binding CanBulkInstall}" Margin="0,0,4,0"/>
-        <Button Classes="toolbar danger" Content="{Binding UninstallSelectedText}"
-                Command="{Binding UninstallSelectedCommand}"
-                IsVisible="{Binding ShowBulkUninstall}"
-                IsEnabled="{Binding CanBulkUninstall}"/>
-      </WrapPanel>
-    </Grid>
-
-    <!-- Filter chips: pacman and AUR only. Isolated backends (Flatpak, cargo
-         and the toolchains) show a source tag instead and keep their own list. -->
-    <DockPanel Grid.Row="2" Grid.Column="1" Margin="12,2,12,6">
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8"
-                  VerticalAlignment="Center">
-        <ComboBox ItemsSource="{Binding OriginOptions}"
-                  SelectedItem="{Binding SelectedOrigin, Mode=TwoWay}"
-                  MinWidth="128" FontSize="12" VerticalAlignment="Center"
-                  ToolTip.Tip="{Binding L.OriginFilterHint}"/>
         <Button Classes="groupfilter"
                 Content="{Binding GroupFilterText}"
                 Command="{Binding ClearGroupFilterCommand}"
                 IsVisible="{Binding HasGroupFilter}"
                 ToolTip.Tip="{Binding L.ClearGroupFilter}"/>
+        <Button Classes="filters" Content="{Binding L.ClearFilters}"
+                Command="{Binding ClearFiltersCommand}"
+                IsVisible="{Binding HasActiveFilters}"
+                ToolTip.Tip="{Binding L.ClearFiltersHint}"/>
       </StackPanel>
-      <Border DockPanel.Dock="Left" Classes="pill" Margin="0,0,8,0"
-              Padding="10,2" VerticalAlignment="Center"
-              Background="{DynamicResource ChipCheckedBrush}"
-              BorderThickness="1"
-              BorderBrush="{DynamicResource ChipCheckedBrush}"
-              IsVisible="{Binding ShowBackendScope}">
-        <TextBlock Text="{Binding ActiveBackendName}" FontSize="12"
-                   Foreground="{DynamicResource ChipCheckedTextBrush}"/>
-      </Border>
+
+      <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8"
+                  VerticalAlignment="Center">
+        <Border Classes="pill" Padding="10,2" VerticalAlignment="Center"
+                Background="{DynamicResource AccentBrush}"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource AccentBrush}"
+                IsVisible="{Binding ShowBackendScope}">
+          <TextBlock Text="{Binding ActiveBackendName}" FontSize="12" FontWeight="SemiBold"
+                     Foreground="{DynamicResource AccentTextBrush}"/>
+        </Border>
+      </StackPanel>
+
       <ItemsControl ItemsSource="{Binding Chips}" VerticalAlignment="Center"
                     IsVisible="{Binding ShowSourceChips}">
         <ItemsControl.ItemsPanel>
@@ -315,141 +324,205 @@
       </ItemsControl>
     </DockPanel>
 
-    <!-- Master / detail: 3:2 by default, resizable and remembered. -->
-    <Grid Grid.Row="3" Grid.Column="1" x:Name="ContentSplit" Margin="12,0,12,8">
+    <!-- Master / detail: resizable and remembered between sessions. -->
+    <Grid Grid.Row="2" Grid.Column="1" x:Name="ContentSplit" Margin="12,0,12,8">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="2*" MinWidth="360"/>
         <ColumnDefinition Width="8"/>
         <ColumnDefinition Width="1*" MinWidth="340"/>
       </Grid.ColumnDefinitions>
 
-      <Border Grid.Column="0" Classes="pane">
-        <Grid>
-          <ListBox Classes="packages" x:Name="PackageList"
-                   ItemsSource="{Binding Packages}"
-                   SelectedItem="{Binding SelectedPackage, Mode=TwoWay}"
-                   Padding="2">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:PackageItemViewModel">
-                <Border Classes="card" PointerPressed="OnPackagePointerPressed">
-                  <Border.ContextMenu>
-                    <ContextMenu>
-                      <MenuItem Header="{Binding InstallText}" Command="{Binding InstallCommand}"
-                                CommandParameter="{Binding}" IsVisible="{Binding ShowInstallAction}"/>
-                      <MenuItem Header="{Binding UpdateText}" Command="{Binding UpdateCommand}"
-                                CommandParameter="{Binding}" IsVisible="{Binding ShowInstalledActions}"/>
-                      <MenuItem Header="{Binding UninstallText}" Command="{Binding UninstallCommand}"
-                                CommandParameter="{Binding}" IsVisible="{Binding ShowInstalledActions}"/>
-                      <Separator/>
-                      <MenuItem Header="{Binding FilesText}" Command="{Binding FilesCommand}"
-                                CommandParameter="{Binding}" IsVisible="{Binding ShowFilesAction}"/>
-                      <MenuItem Header="{Binding MakeExplicitText}" Command="{Binding MakeExplicitCommand}"
-                                CommandParameter="{Binding}" IsVisible="{Binding ShowMakeExplicitAction}"/>
-                      <MenuItem Header="{Binding IgnoreText}" Command="{Binding ToggleIgnoreCommand}"
-                                CommandParameter="{Binding}" IsVisible="{Binding ShowInstalledActions}"/>
-                      <MenuItem Header="{Binding DownloadText}" Command="{Binding DownloadCommand}"
-                                CommandParameter="{Binding}" IsVisible="{Binding ShowDownloadAction}"/>
-                      <MenuItem Header="{Binding ReinstallText}" Command="{Binding ReinstallCommand}"
-                                CommandParameter="{Binding}" IsVisible="{Binding ShowReinstallAction}"/>
-                      <MenuItem Header="{Binding DowngradeText}" Command="{Binding DowngradeCommand}"
-                                CommandParameter="{Binding}" IsVisible="{Binding ShowDowngradeAction}"/>
-                      <Separator/>
-                      <MenuItem Header="{Binding CopyNameText}" Command="{Binding CopyNameCommand}"
-                                CommandParameter="{Binding}"/>
-                      <MenuItem Header="{Binding OpenAurText}" Command="{Binding OpenAurCommand}"
-                                CommandParameter="{Binding}" IsVisible="{Binding ShowAurAction}"/>
-                    </ContextMenu>
-                  </Border.ContextMenu>
-                  <Grid ColumnDefinitions="Auto,*,Auto">
-                    <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                              IsVisible="{Binding ShowSelection}"
-                              VerticalAlignment="Center" Margin="0,0,10,0"/>
+      <Border Grid.Column="0" Classes="pane" ClipToBounds="True">
+        <Grid RowDefinitions="Auto,*">
+          <!-- Batch actions stay attached to the list instead of pushing the
+               toolbar around. -->
+          <Border Grid.Row="0" IsVisible="{Binding ShowActionBar}"
+                  Background="{DynamicResource AccentSoftBrush}"
+                  BorderThickness="0,0,0,1"
+                  BorderBrush="{DynamicResource DividerBrush}"
+                  CornerRadius="12,12,0,0" Padding="12,7">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBlock Text="{Binding ActionBarText}" FontWeight="SemiBold" FontSize="12"
+                         Foreground="{DynamicResource AccentBrush}"
+                         VerticalAlignment="Center"/>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                          VerticalAlignment="Center">
+                <Button Classes="ghost" Content="{Binding L.SelectAll}"
+                        Command="{Binding SelectAllVisibleCommand}"
+                        FontSize="11" Padding="8,2"/>
+                <Button Classes="ghost" Content="{Binding L.ClearSelection}"
+                        Command="{Binding ClearSelectedCommand}"
+                        FontSize="11" Padding="8,2"/>
+                <Button Classes="toolbar" Content="{Binding UpdateSelectedText}"
+                        Command="{Binding UpdateSelectedCommand}"
+                        IsVisible="{Binding ShowUpdateAction}"
+                        IsEnabled="{Binding CanBulkUpdate}" FontSize="11"
+                        Padding="9,2" MinHeight="26"/>
+                <Button Classes="toolbar" Content="{Binding RemoveSelectedText}"
+                        Command="{Binding RemoveSelectedOrphansCommand}"
+                        IsVisible="{Binding ShowOrphanAction}"
+                        IsEnabled="{Binding CanBulkUpdate}" FontSize="11"
+                        Padding="9,2" MinHeight="26"/>
+                <Button Classes="toolbar" Content="{Binding InstallSelectedText}"
+                        Command="{Binding InstallSelectedCommand}"
+                        IsVisible="{Binding ShowBulkInstall}"
+                        IsEnabled="{Binding CanBulkInstall}" FontSize="11"
+                        Padding="9,2" MinHeight="26"/>
+                <Button Classes="danger" Content="{Binding UninstallSelectedText}"
+                        Command="{Binding UninstallSelectedCommand}"
+                        IsVisible="{Binding ShowBulkUninstall}"
+                        IsEnabled="{Binding CanBulkUninstall}" FontSize="11"
+                        Padding="9,2" MinHeight="26"/>
+              </StackPanel>
+            </Grid>
+          </Border>
 
-                    <StackPanel Grid.Column="1" Margin="0,0,10,0" Spacing="2" VerticalAlignment="Center">
-                      <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14"
-                                   TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="{Binding VersionText}" Classes="subtle" FontSize="13"
-                                   VerticalAlignment="Center"/>
+          <Grid Grid.Row="1">
+            <ListBox Classes="packages" x:Name="PackageList"
+                     ItemsSource="{Binding Packages}"
+                     SelectedItem="{Binding SelectedPackage, Mode=TwoWay}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:PackageItemViewModel">
+                  <Border Classes="row" PointerPressed="OnPackagePointerPressed">
+                    <Border.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="{Binding InstallText}" Command="{Binding InstallCommand}"
+                                  CommandParameter="{Binding}" IsVisible="{Binding ShowInstallAction}"/>
+                        <MenuItem Header="{Binding UpdateText}" Command="{Binding UpdateCommand}"
+                                  CommandParameter="{Binding}" IsVisible="{Binding ShowInstalledActions}"/>
+                        <MenuItem Header="{Binding UninstallText}" Command="{Binding UninstallCommand}"
+                                  CommandParameter="{Binding}" IsVisible="{Binding ShowInstalledActions}"/>
+                        <Separator/>
+                        <MenuItem Header="{Binding FilesText}" Command="{Binding FilesCommand}"
+                                  CommandParameter="{Binding}" IsVisible="{Binding ShowFilesAction}"/>
+                        <MenuItem Header="{Binding MakeExplicitText}" Command="{Binding MakeExplicitCommand}"
+                                  CommandParameter="{Binding}" IsVisible="{Binding ShowMakeExplicitAction}"/>
+                        <MenuItem Header="{Binding IgnoreText}" Command="{Binding ToggleIgnoreCommand}"
+                                  CommandParameter="{Binding}" IsVisible="{Binding ShowInstalledActions}"/>
+                        <MenuItem Header="{Binding DownloadText}" Command="{Binding DownloadCommand}"
+                                  CommandParameter="{Binding}" IsVisible="{Binding ShowDownloadAction}"/>
+                        <MenuItem Header="{Binding ReinstallText}" Command="{Binding ReinstallCommand}"
+                                  CommandParameter="{Binding}" IsVisible="{Binding ShowReinstallAction}"/>
+                        <MenuItem Header="{Binding DowngradeText}" Command="{Binding DowngradeCommand}"
+                                  CommandParameter="{Binding}" IsVisible="{Binding ShowDowngradeAction}"/>
+                        <Separator/>
+                        <MenuItem Header="{Binding CopyNameText}" Command="{Binding CopyNameCommand}"
+                                  CommandParameter="{Binding}"/>
+                        <MenuItem Header="{Binding OpenAurText}" Command="{Binding OpenAurCommand}"
+                                  CommandParameter="{Binding}" IsVisible="{Binding ShowAurAction}"/>
+                      </ContextMenu>
+                    </Border.ContextMenu>
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                      <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                IsVisible="{Binding ShowSelection}"
+                                VerticalAlignment="Center" Margin="0,0,10,0"/>
+
+                      <StackPanel Grid.Column="1" Margin="0,0,10,0" Spacing="3"
+                                  VerticalAlignment="Center">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5"
+                                     TextTrimming="CharacterEllipsis"/>
+                          <TextBlock Grid.Column="1" Text="{Binding VersionText}" Classes="subtle"
+                                     FontSize="12" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5"
+                                      VerticalAlignment="Center">
+                            <Border Classes="pill tag" IsVisible="{Binding HasOrigin}"
+                                    VerticalAlignment="Center"
+                                    Background="{Binding OriginBackground}"
+                                    BorderBrush="{Binding OriginBorderBrush}">
+                              <TextBlock Text="{Binding OriginText}" FontSize="10.5"
+                                         Foreground="{Binding OriginForeground}"/>
+                            </Border>
+                            <Border Classes="pill tag" IsVisible="{Binding ShowInstallReason}"
+                                    VerticalAlignment="Center"
+                                    Background="{Binding ReasonBackground}"
+                                    BorderBrush="{Binding ReasonBorderBrush}">
+                              <TextBlock Text="{Binding InstallReasonText}" FontSize="10.5"
+                                         Foreground="{Binding ReasonForeground}"/>
+                            </Border>
+                            <Border Classes="pill tag" IsVisible="{Binding ShowOrphan}"
+                                    VerticalAlignment="Center"
+                                    Background="{DynamicResource DangerBackgroundBrush}"
+                                    BorderBrush="{DynamicResource DangerBorderBrush}">
+                              <TextBlock Text="{Binding OrphanText}" FontSize="10.5"
+                                         Foreground="{DynamicResource DangerBrush}"/>
+                            </Border>
+                            <ItemsControl ItemsSource="{Binding GroupChips}"
+                                          IsVisible="{Binding HasGroups}"
+                                          VerticalAlignment="Center">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:DependencyViewModel">
+                                  <Button Classes="groupchip" Content="{Binding Name}"
+                                        Command="{Binding NavigateCommand}"
+                                        CommandParameter="{Binding Name}"/>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                          <TextBlock Grid.Column="1" Text="{Binding Subtitle}" Classes="subtle"
+                                     FontSize="12"
+                                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                     IsVisible="{Binding Subtitle, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}"/>
+                        </Grid>
                       </StackPanel>
-                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6"
-                                    VerticalAlignment="Center">
-                          <Border Classes="pill tag" IsVisible="{Binding HasOrigin}"
-                                  VerticalAlignment="Center"
-                                  Background="{Binding OriginBackground}"
-                                  BorderBrush="{Binding OriginBorderBrush}">
-                            <TextBlock Text="{Binding OriginText}" FontSize="11"
-                                       Foreground="{Binding OriginForeground}"/>
-                          </Border>
-                          <Border Classes="pill tag" IsVisible="{Binding ShowInstallReason}"
-                                  VerticalAlignment="Center"
-                                  Background="{Binding ReasonBackground}"
-                                  BorderBrush="{Binding ReasonBorderBrush}">
-                            <TextBlock Text="{Binding InstallReasonText}" FontSize="11"
-                                       Foreground="{Binding ReasonForeground}"/>
-                          </Border>
-                          <Border Classes="pill tag" IsVisible="{Binding ShowOrphan}"
-                                  VerticalAlignment="Center"
-                                  Background="{DynamicResource DangerBackgroundBrush}"
-                                  BorderBrush="{DynamicResource DangerBorderBrush}">
-                            <TextBlock Text="{Binding OrphanText}" FontSize="11"
-                                       Foreground="{DynamicResource DangerBrush}"/>
-                          </Border>
-                          <ItemsControl ItemsSource="{Binding GroupChips}"
-                                        IsVisible="{Binding HasGroups}"
-                                        VerticalAlignment="Center">
-                            <ItemsControl.ItemsPanel>
-                              <ItemsPanelTemplate>
-                                <WrapPanel/>
-                              </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                              <DataTemplate x:DataType="vm:DependencyViewModel">
-                                <Button Classes="groupchip" Content="{Binding Name}"
-                                      Command="{Binding NavigateCommand}"
-                                      CommandParameter="{Binding Name}"/>
-                              </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                          </ItemsControl>
-                        </StackPanel>
-                        <TextBlock Grid.Column="1" Text="{Binding Subtitle}" Classes="subtle" FontSize="13"
-                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                   IsVisible="{Binding Subtitle, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}"/>
-                      </Grid>
-                    </StackPanel>
 
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                      <Border Classes="pill" Background="{Binding BadgeBackground}" IsVisible="{Binding ShowBadge}">
-                        <TextBlock Text="{Binding BadgeText}" Foreground="{Binding BadgeForeground}" FontSize="12"/>
-                      </Border>
-                      <Border Classes="pill" Background="{Binding TagBackground}">
-                        <TextBlock Text="{Binding TagText}" Foreground="{Binding TagForeground}"
-                                   FontWeight="{Binding TagFontWeight}" FontSize="12"/>
-                      </Border>
-                    </StackPanel>
-                  </Grid>
-                </Border>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
+                      <StackPanel Grid.Column="2" Spacing="4" VerticalAlignment="Center"
+                                  HorizontalAlignment="Right">
+                        <Border Classes="pill" Background="{Binding BadgeBackground}"
+                                IsVisible="{Binding ShowBadge}">
+                          <TextBlock Text="{Binding BadgeText}" Foreground="{Binding BadgeForeground}"
+                                     FontSize="11"/>
+                        </Border>
+                        <Border Classes="pill" Background="{Binding TagBackground}">
+                          <TextBlock Text="{Binding TagText}" Foreground="{Binding TagForeground}"
+                                     FontWeight="{Binding TagFontWeight}" FontSize="11"/>
+                        </Border>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
 
-          <TextBlock Text="{Binding L.BackendsDisabledHint}"
-                     IsVisible="{Binding ShowBackendHint}"
-                     TextWrapping="Wrap" MaxWidth="420"
-                     HorizontalAlignment="Center" VerticalAlignment="Center"
-                     TextAlignment="Center" Classes="subtle"/>
+            <StackPanel IsVisible="{Binding ShowBackendHint}"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Spacing="10" MaxWidth="420">
+              <Border Width="52" Height="52" CornerRadius="16"
+                      Background="{DynamicResource CardHoverBrush}"
+                      HorizontalAlignment="Center">
+                <TextBlock Text="⚙" FontSize="22" Classes="faint"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+              <TextBlock Text="{Binding L.BackendsDisabledHint}"
+                         TextWrapping="Wrap" TextAlignment="Center" Classes="subtle"/>
+            </StackPanel>
 
-          <TextBlock Text="{Binding L.NoMatchingPackages}"
-                     IsVisible="{Binding ShowEmpty}"
-                     HorizontalAlignment="Center" VerticalAlignment="Center"
-                     Classes="subtle"/>
+            <StackPanel IsVisible="{Binding ShowEmpty}"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Spacing="10">
+              <Border Width="52" Height="52" CornerRadius="16"
+                      Background="{DynamicResource CardHoverBrush}"
+                      HorizontalAlignment="Center">
+                <TextBlock Text="◇" FontSize="22" Classes="faint"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+              <TextBlock Text="{Binding L.NoMatchingPackages}"
+                         HorizontalAlignment="Center" Classes="subtle"/>
+            </StackPanel>
+          </Grid>
         </Grid>
       </Border>
 
       <Border Grid.Column="1" Width="1" HorizontalAlignment="Center"
               IsHitTestVisible="False"
-              Background="{DynamicResource CardBorderBrush}"/>
+              Background="{DynamicResource DividerBrush}"/>
       <!-- The splitter must be a direct child of the grid it resizes: Avalonia
            looks up the parent grid, so wrapping it in a Panel silently breaks
            dragging. -->
@@ -463,7 +536,14 @@
       <Border Grid.Column="2" Classes="pane">
         <Grid>
           <StackPanel IsVisible="{Binding !IsPackageSelected}"
-                      HorizontalAlignment="Center" VerticalAlignment="Center">
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Spacing="10" MaxWidth="260">
+            <Border Width="56" Height="56" CornerRadius="18"
+                    Background="{DynamicResource CardHoverBrush}"
+                    HorizontalAlignment="Center">
+              <TextBlock Text="▤" FontSize="24" Classes="faint"
+                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
             <TextBlock Text="{Binding L.SelectPackageHint}" TextWrapping="Wrap"
                        TextAlignment="Center" Classes="subtle"/>
           </StackPanel>
@@ -474,52 +554,68 @@
             <StackPanel Grid.Row="0" Spacing="10">
               <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
                 <Button Classes="toolbar" Command="{Binding GoBackCommand}"
-                        ToolTip.Tip="{Binding L.Back}" Padding="0" Width="30" Height="28"
+                        ToolTip.Tip="{Binding L.Back}" Padding="0" Width="30" Height="30"
+                        MinHeight="0"
                         HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                        VerticalAlignment="Center">
-                  <TextBlock Text="←" FontSize="16" HorizontalAlignment="Center"
+                        VerticalAlignment="Top">
+                  <TextBlock Text="←" FontSize="15" HorizontalAlignment="Center"
                              VerticalAlignment="Center"/>
                 </Button>
                 <Button Grid.Column="1" Classes="toolbar" Command="{Binding GoForwardCommand}"
-                        ToolTip.Tip="{Binding L.Forward}" Padding="0" Width="30" Height="28"
+                        ToolTip.Tip="{Binding L.Forward}" Padding="0" Width="30" Height="30"
+                        MinHeight="0"
                         HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                        VerticalAlignment="Center">
-                  <TextBlock Text="→" FontSize="16" HorizontalAlignment="Center"
+                        VerticalAlignment="Top">
+                  <TextBlock Text="→" FontSize="15" HorizontalAlignment="Center"
                              VerticalAlignment="Center"/>
                 </Button>
-                <TextBlock Grid.Column="2" Text="{Binding SelectedPackage.Name}" Classes="h1"
-                           TextWrapping="Wrap" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                <StackPanel Grid.Column="2" Spacing="1" Margin="4,0,0,0"
+                            VerticalAlignment="Center">
+                  <TextBlock Text="{Binding SelectedPackage.Name}" Classes="h1"
+                             TextWrapping="Wrap"/>
+                  <TextBlock Text="{Binding SelectedPackage.VersionText}" Classes="subtle"
+                             FontSize="12"/>
+                </StackPanel>
                 <Border Grid.Column="3" Classes="pill" Background="{Binding SelectedPackage.TagBackground}"
-                        VerticalAlignment="Center">
+                        VerticalAlignment="Top">
                   <TextBlock Text="{Binding SelectedPackage.TagText}"
                              Foreground="{Binding SelectedPackage.TagForeground}" FontSize="11"/>
                 </Border>
               </Grid>
 
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Button Classes="detail" Content="{Binding L.Install}"
+              <WrapPanel Orientation="Horizontal">
+                <Button Classes="detail primary" Content="{Binding L.Install}"
                         Command="{Binding InstallPackageCommand}"
                         CommandParameter="{Binding SelectedPackage}"
                         IsVisible="{Binding CanInstallSelectedPackage}"
-                        IsEnabled="{Binding CanInstallSelectedPackage}"/>
+                        IsEnabled="{Binding CanInstallSelectedPackage}"
+                        Margin="0,0,6,6"/>
                 <Button Classes="detail primary" Content="{Binding L.UpdateDetail}"
                         Command="{Binding UpdatePackageCommand}"
                         CommandParameter="{Binding SelectedPackage}"
                         IsVisible="{Binding IsInstalledSelectedPackage}"
-                        IsEnabled="{Binding CanUpdateSelectedPackage}"/>
+                        IsEnabled="{Binding CanUpdateSelectedPackage}"
+                        Margin="0,0,6,6"/>
                 <Button Classes="detail danger" Content="{Binding L.UninstallDetail}"
                         Command="{Binding UninstallPackageCommand}"
                         CommandParameter="{Binding SelectedPackage}"
                         IsVisible="{Binding CanUninstallSelectedPackage}"
-                        IsEnabled="{Binding CanUninstallSelectedPackage}"/>
+                        IsEnabled="{Binding CanUninstallSelectedPackage}"
+                        Margin="0,0,6,6"/>
                 <Button Classes="detail" Content="{Binding L.FlatpakPermissions}"
                         Command="{Binding ShowFlatpakPermissionsCommand}"
                         CommandParameter="{Binding SelectedPackage}"
                         IsVisible="{Binding CanShowFlatpakPermissions}"
-                        IsEnabled="{Binding CanShowFlatpakPermissions}"/>
+                        IsEnabled="{Binding CanShowFlatpakPermissions}"
+                        Margin="0,0,6,6"/>
                 <!-- Promotion to explicit is rare, so it lives in a small menu. -->
-                <Button Classes="detail" Content="{Binding L.More}"
-                        IsVisible="{Binding CanMoreActions}">
+                <Button Classes="detail"
+                        IsVisible="{Binding CanMoreActions}"
+                        Margin="0,0,6,6">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="{Binding L.More}" VerticalAlignment="Center"/>
+                    <TextBlock Text="▾" FontSize="9" Classes="faint" VerticalAlignment="Center"/>
+                  </StackPanel>
                   <Button.Flyout>
                     <MenuFlyout>
                       <MenuItem Header="{Binding L.Files}"
@@ -555,82 +651,94 @@
                     </MenuFlyout>
                   </Button.Flyout>
                 </Button>
-              </StackPanel>
+              </WrapPanel>
             </StackPanel>
 
             <ScrollViewer x:Name="DetailScroll" Grid.Row="1"
                           HorizontalScrollBarVisibility="Disabled">
               <StackPanel Spacing="10">
-                <ItemsControl ItemsSource="{Binding DetailFields}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:DetailFieldViewModel">
-                      <Grid ColumnDefinitions="96,*" Margin="0,2">
-                        <TextBlock Text="{Binding Label}" Classes="subtle" FontSize="12"
-                                   VerticalAlignment="Top"/>
-                        <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" FontSize="12"
-                                   IsVisible="{Binding !IsLink}"/>
-                        <HyperlinkButton Grid.Column="1" Content="{Binding Value}" FontSize="12"
-                                         Padding="0" Command="{Binding OpenCommand}"
-                                         IsVisible="{Binding IsLink}"/>
-                        <ItemsControl Grid.Column="1" ItemsSource="{Binding Chips}"
-                                      IsVisible="{Binding IsChips}">
-                          <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                              <WrapPanel/>
-                            </ItemsPanelTemplate>
-                          </ItemsControl.ItemsPanel>
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:DependencyViewModel">
-                              <Button Classes="dependency" Content="{Binding Name}"
-                                      Command="{Binding NavigateCommand}"
-                                      CommandParameter="{Binding Name}"
-                                      IsEnabled="{Binding IsAvailable}"/>
-                            </DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                      </Grid>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-
-                <TextBlock Text="{Binding DetailDescription}" TextWrapping="Wrap" FontSize="12"
-                           IsVisible="{Binding HasDetailDescription}"/>
-
-                <StackPanel Spacing="4" IsVisible="{Binding HasForwardDependencies}">
-                  <TextBlock Text="{Binding L.DependsOnDeps}" Classes="subtle" FontSize="12"/>
-                  <ItemsControl ItemsSource="{Binding ForwardDependencies}">
-                    <ItemsControl.ItemsPanel>
-                      <ItemsPanelTemplate>
-                        <WrapPanel/>
-                      </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
+                <Border Classes="card" Padding="12,6">
+                  <ItemsControl ItemsSource="{Binding DetailFields}">
                     <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:DependencyViewModel">
-                        <Button Classes="dependency" Content="{Binding Name}"
-                                Command="{Binding NavigateCommand}"
-                                IsEnabled="{Binding IsAvailable}"/>
+                      <DataTemplate x:DataType="vm:DetailFieldViewModel">
+                        <Grid ColumnDefinitions="104,*" Margin="0,3">
+                          <TextBlock Text="{Binding Label}" Classes="subtle" FontSize="12"
+                                     TextWrapping="Wrap" VerticalAlignment="Top"/>
+                          <SelectableTextBlock Grid.Column="1" Text="{Binding Value}"
+                                               TextWrapping="Wrap" FontSize="12"
+                                               IsVisible="{Binding !IsLink}"/>
+                          <HyperlinkButton Grid.Column="1" Content="{Binding Value}" FontSize="12"
+                                           Padding="0" Command="{Binding OpenCommand}"
+                                           IsVisible="{Binding IsLink}"/>
+                          <ItemsControl Grid.Column="1" ItemsSource="{Binding Chips}"
+                                        IsVisible="{Binding IsChips}">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate>
+                                <WrapPanel/>
+                              </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:DependencyViewModel">
+                                <Button Classes="dependency" Content="{Binding Name}"
+                                        Command="{Binding NavigateCommand}"
+                                        CommandParameter="{Binding Name}"
+                                        IsEnabled="{Binding IsAvailable}"/>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </Grid>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                </StackPanel>
+                </Border>
 
-                <StackPanel Spacing="4" IsVisible="{Binding HasReverseDependencies}">
-                  <TextBlock Text="{Binding L.RequiredByDeps}" Classes="subtle" FontSize="12"/>
-                  <ItemsControl ItemsSource="{Binding ReverseDependencies}">
-                    <ItemsControl.ItemsPanel>
-                      <ItemsPanelTemplate>
-                        <WrapPanel/>
-                      </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:DependencyViewModel">
-                        <Button Classes="dependency" Content="{Binding Name}"
-                                Command="{Binding NavigateCommand}"
-                                IsEnabled="{Binding IsAvailable}"/>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </StackPanel>
+                <Border Classes="card" IsVisible="{Binding HasDetailDescription}">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="{Binding L.Description}" Classes="section"/>
+                    <SelectableTextBlock Text="{Binding DetailDescription}" TextWrapping="Wrap"
+                                         FontSize="12"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Classes="card" IsVisible="{Binding HasForwardDependencies}">
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="{Binding L.DependsOnDeps}" Classes="section"/>
+                    <ItemsControl ItemsSource="{Binding ForwardDependencies}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel/>
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:DependencyViewModel">
+                          <Button Classes="dependency" Content="{Binding Name}"
+                                  Command="{Binding NavigateCommand}"
+                                  IsEnabled="{Binding IsAvailable}"/>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+
+                <Border Classes="card" IsVisible="{Binding HasReverseDependencies}">
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="{Binding L.RequiredByDeps}" Classes="section"/>
+                    <ItemsControl ItemsSource="{Binding ReverseDependencies}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel/>
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:DependencyViewModel">
+                          <Button Classes="dependency" Content="{Binding Name}"
+                                  Command="{Binding NavigateCommand}"
+                                  IsEnabled="{Binding IsAvailable}"/>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
               </StackPanel>
             </ScrollViewer>
           </Grid>
@@ -639,17 +747,17 @@
     </Grid>
 
     <!-- Activity log body: collapsible and resizable with the handle above it -->
-    <Grid Grid.Row="4" Grid.Column="1" RowDefinitions="Auto,*" IsVisible="{Binding IsLogExpanded}"
+    <Grid Grid.Row="3" Grid.Column="1" RowDefinitions="Auto,*" IsVisible="{Binding IsLogExpanded}"
           Height="{Binding LogPanelHeight}" ClipToBounds="True">
       <Thumb Grid.Row="0" Classes="logresize"
              DragDelta="OnLogResizeDrag" DragCompleted="OnLogResizeCompleted"/>
-      <Border Grid.Row="1" Classes="pane" Margin="12,0,12,4" ClipToBounds="True">
+      <Border Grid.Row="1" Classes="pane" Margin="12,0,12,6" ClipToBounds="True">
         <Grid RowDefinitions="Auto,*">
           <!-- Sticky header: the command that owns the log content at the top. -->
           <Border Grid.Row="0" IsVisible="{Binding ShowLogContext}"
-                  Background="{DynamicResource CardBackgroundBrush}"
-                  BorderThickness="0,0,0,1" BorderBrush="{DynamicResource CardBorderBrush}"
-                  CornerRadius="8,8,0,0" Padding="10,3">
+                  Background="{DynamicResource ToolbarBackgroundBrush}"
+                  BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerBrush}"
+                  CornerRadius="12,12,0,0" Padding="12,4">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
               <TextBlock Text="{Binding LogContext.Header}" Classes="mono" FontSize="11"
                          Foreground="{Binding LogContext.HeaderBrush}" FontWeight="SemiBold"
@@ -659,7 +767,7 @@
             </Grid>
           </Border>
           <ScrollViewer Grid.Row="1" x:Name="LogScroll" HorizontalScrollBarVisibility="Auto"
-                        VerticalScrollBarVisibility="Auto" Padding="10,6"
+                        VerticalScrollBarVisibility="Auto" Padding="12,8"
                         ScrollChanged="OnLogScrollChanged">
             <ItemsControl x:Name="LogList" ItemsSource="{Binding LogItems}">
             <ItemsControl.ItemTemplate>
@@ -684,8 +792,9 @@
     </Grid>
 
     <!-- Slim bottom bar: status/current command plus activity-log controls -->
-    <Border Grid.Row="5" Grid.Column="1" Background="{DynamicResource PaneBrush}" BorderThickness="0,1,0,0"
-            BorderBrush="{DynamicResource CardBorderBrush}" Padding="12,3">
+    <Border Grid.Row="4" Grid.Column="1" Background="{DynamicResource ToolbarBackgroundBrush}"
+            BorderThickness="0,1,0,0"
+            BorderBrush="{DynamicResource DividerBrush}" Padding="12,4">
       <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
         <TextBlock Grid.Column="0" Text="{Binding FooterText}" Classes="subtle" FontSize="12"
                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -693,11 +802,12 @@
                     VerticalAlignment="Center" IsVisible="{Binding IsBusy}">
           <ProgressBar IsIndeterminate="{Binding !HasProgress}"
                        Value="{Binding ProgressPercent}" Maximum="100"
-                       Width="80" Height="4" VerticalAlignment="Center"/>
+                       Width="90" Height="4" VerticalAlignment="Center"/>
           <TextBlock Text="{Binding ProgressText}" Classes="subtle" FontSize="11"
                      VerticalAlignment="Center" IsVisible="{Binding HasProgress}"/>
           <Button Classes="ghost" Content="{Binding L.Stop}" FontSize="11"
-                  Padding="8,1" Foreground="#E5534B" Command="{Binding StopCommand}"
+                  Padding="8,1" Foreground="{DynamicResource DangerBrush}"
+                  Command="{Binding StopCommand}"
                   ToolTip.Tip="{Binding L.Stop}"/>
         </StackPanel>
         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2"
@@ -710,7 +820,7 @@
                     IsChecked="{Binding IsLogDetailed, Mode=OneWay}"
                     Click="OnLogDetailsClick" VerticalAlignment="Center"/>
         </StackPanel>
-        <Button Grid.Column="4" Classes="ghost" Padding="6,1"
+        <Button Grid.Column="4" Classes="ghost" Padding="8,1"
                 Command="{Binding ToggleLogCommand}">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <TextBlock Text="{Binding LogChevron}" FontSize="10" VerticalAlignment="Center"/>

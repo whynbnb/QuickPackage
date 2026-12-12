@@ -23,6 +23,7 @@ public partial class PasswordWindow : Window
         FontStrategy.ApplyTextOptions(this);
         _validate = validate;
         Title = title;
+        TitleText.Text = title;
         MessageText.Text = message;
         OkButton.Content = Loc.T("OK");
         CancelButton.Content = Loc.T("Cancel");

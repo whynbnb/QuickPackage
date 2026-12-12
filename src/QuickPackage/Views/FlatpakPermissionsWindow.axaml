@@ -293,10 +293,10 @@
         <TextBlock Text="{Binding StatusMessage}" Classes="subtle" FontSize="11"
                    TextWrapping="Wrap"/>
         <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding ShowError}"
-                   Foreground="#FF6B6B" FontSize="11" TextWrapping="Wrap"/>
+                   Foreground="{DynamicResource DangerBrush}" FontSize="11" TextWrapping="Wrap"/>
       </StackPanel>
-      <Button Grid.Column="1" Content="{Binding ApplyText}" Click="OnApply"
-              IsEnabled="{Binding CanApply}" MinWidth="100"/>
+      <Button Grid.Column="1" Classes="primary" Content="{Binding ApplyText}" Click="OnApply"
+              IsEnabled="{Binding CanApply}" MinWidth="110"/>
     </Grid>
 
   </Grid>

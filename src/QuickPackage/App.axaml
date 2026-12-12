@@ -10,46 +10,98 @@
       <FontFamily x:Key="ContentControlThemeFontFamily">sans-serif</FontFamily>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F4F5F7"/>
+          <!-- Surfaces -->
+          <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F3F5F8"/>
+          <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#FAFBFC"/>
+          <SolidColorBrush x:Key="ToolbarBackgroundBrush" Color="#FFFFFF"/>
           <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FFFFFF"/>
-          <SolidColorBrush x:Key="CardBorderBrush" Color="#E1E4E9"/>
-          <SolidColorBrush x:Key="CardHoverBrush" Color="#F1F4F8"/>
+          <SolidColorBrush x:Key="CardBorderBrush" Color="#E2E6EC"/>
+          <SolidColorBrush x:Key="CardHoverBrush" Color="#F2F5F9"/>
           <SolidColorBrush x:Key="PaneBrush" Color="#FFFFFF"/>
-          <SolidColorBrush x:Key="SubtleTextBrush" Color="#6B7280"/>
-          <SolidColorBrush x:Key="AccentBrush" Color="#2D7FF9"/>
-          <SolidColorBrush x:Key="ChipCheckedBrush" Color="#2D7FF9"/>
+          <SolidColorBrush x:Key="DividerBrush" Color="#EAEDF2"/>
+          <SolidColorBrush x:Key="SelectedBackgroundBrush" Color="#EDF3FE"/>
+
+          <!-- Text -->
+          <SolidColorBrush x:Key="TextBrush" Color="#1A1F29"/>
+          <SolidColorBrush x:Key="SubtleTextBrush" Color="#667085"/>
+          <SolidColorBrush x:Key="FaintTextBrush" Color="#98A2B3"/>
+
+          <!-- Accent -->
+          <SolidColorBrush x:Key="AccentBrush" Color="#2563EB"/>
+          <SolidColorBrush x:Key="AccentHoverBrush" Color="#1D4ED8"/>
+          <SolidColorBrush x:Key="AccentPressedBrush" Color="#1E40AF"/>
+          <SolidColorBrush x:Key="AccentSoftBrush" Color="#E8F0FE"/>
+          <SolidColorBrush x:Key="AccentBorderBrush" Color="#C3D6FA"/>
+          <SolidColorBrush x:Key="AccentTextBrush" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="ChipCheckedBrush" Color="#2563EB"/>
           <SolidColorBrush x:Key="ChipCheckedTextBrush" Color="#FFFFFF"/>
-          <SolidColorBrush x:Key="DangerBrush" Color="#C63B3B"/>
-          <SolidColorBrush x:Key="DangerBorderBrush" Color="#E0A5A5"/>
-          <SolidColorBrush x:Key="DangerBackgroundBrush" Color="#FDF3F3"/>
-          <SolidColorBrush x:Key="DangerHoverBrush" Color="#FBE3E3"/>
-          <SolidColorBrush x:Key="PrimaryBorderBrush" Color="#B9D3FB"/>
-          <SolidColorBrush x:Key="PrimaryBackgroundBrush" Color="#EAF2FE"/>
-          <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#DCE9FD"/>
-          <SolidColorBrush x:Key="GroupBrush" Color="#2F7A74"/>
-          <SolidColorBrush x:Key="GroupBorderBrush" Color="#B9DCD7"/>
-          <SolidColorBrush x:Key="GroupBackgroundBrush" Color="#EAF6F4"/>
+
+          <!-- Semantic -->
+          <SolidColorBrush x:Key="SuccessBrush" Color="#12805C"/>
+          <SolidColorBrush x:Key="SuccessSoftBrush" Color="#E7F6F0"/>
+          <SolidColorBrush x:Key="WarningBrush" Color="#B54708"/>
+          <SolidColorBrush x:Key="WarningSoftBrush" Color="#FEF4E6"/>
+          <SolidColorBrush x:Key="DangerBrush" Color="#D92D20"/>
+          <SolidColorBrush x:Key="DangerBorderBrush" Color="#F1B5B0"/>
+          <SolidColorBrush x:Key="DangerBackgroundBrush" Color="#FEF3F2"/>
+          <SolidColorBrush x:Key="DangerHoverBrush" Color="#FDE3E0"/>
+          <SolidColorBrush x:Key="DangerSolidBrush" Color="#D92D20"/>
+          <SolidColorBrush x:Key="DangerSolidHoverBrush" Color="#B42318"/>
+
+          <!-- Compatibility / composite tones -->
+          <SolidColorBrush x:Key="PrimaryBorderBrush" Color="#C3D6FA"/>
+          <SolidColorBrush x:Key="PrimaryBackgroundBrush" Color="#E8F0FE"/>
+          <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#D8E6FD"/>
+          <SolidColorBrush x:Key="GroupBrush" Color="#157F74"/>
+          <SolidColorBrush x:Key="GroupBorderBrush" Color="#B8DDD8"/>
+          <SolidColorBrush x:Key="GroupBackgroundBrush" Color="#E8F6F3"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="AppBackgroundBrush" Color="#1B1C1F"/>
-          <SolidColorBrush x:Key="CardBackgroundBrush" Color="#25272B"/>
-          <SolidColorBrush x:Key="CardBorderBrush" Color="#383B41"/>
-          <SolidColorBrush x:Key="CardHoverBrush" Color="#2E3136"/>
-          <SolidColorBrush x:Key="PaneBrush" Color="#222428"/>
-          <SolidColorBrush x:Key="SubtleTextBrush" Color="#9AA0A8"/>
-          <SolidColorBrush x:Key="AccentBrush" Color="#4C8DFF"/>
-          <SolidColorBrush x:Key="ChipCheckedBrush" Color="#3D7DDE"/>
+          <!-- Surfaces -->
+          <SolidColorBrush x:Key="AppBackgroundBrush" Color="#14161A"/>
+          <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#181B1F"/>
+          <SolidColorBrush x:Key="ToolbarBackgroundBrush" Color="#1C1F24"/>
+          <SolidColorBrush x:Key="CardBackgroundBrush" Color="#20242A"/>
+          <SolidColorBrush x:Key="CardBorderBrush" Color="#303641"/>
+          <SolidColorBrush x:Key="CardHoverBrush" Color="#282D35"/>
+          <SolidColorBrush x:Key="PaneBrush" Color="#1E2228"/>
+          <SolidColorBrush x:Key="DividerBrush" Color="#2B3038"/>
+          <SolidColorBrush x:Key="SelectedBackgroundBrush" Color="#1E2B40"/>
+
+          <!-- Text -->
+          <SolidColorBrush x:Key="TextBrush" Color="#E7EAF0"/>
+          <SolidColorBrush x:Key="SubtleTextBrush" Color="#98A2B3"/>
+          <SolidColorBrush x:Key="FaintTextBrush" Color="#6C7684"/>
+
+          <!-- Accent -->
+          <SolidColorBrush x:Key="AccentBrush" Color="#5B8DEF"/>
+          <SolidColorBrush x:Key="AccentHoverBrush" Color="#7AA4F5"/>
+          <SolidColorBrush x:Key="AccentPressedBrush" Color="#4577D4"/>
+          <SolidColorBrush x:Key="AccentSoftBrush" Color="#1B2940"/>
+          <SolidColorBrush x:Key="AccentBorderBrush" Color="#34527D"/>
+          <SolidColorBrush x:Key="AccentTextBrush" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="ChipCheckedBrush" Color="#3B76D9"/>
           <SolidColorBrush x:Key="ChipCheckedTextBrush" Color="#FFFFFF"/>
-          <SolidColorBrush x:Key="DangerBrush" Color="#FF6B6B"/>
-          <SolidColorBrush x:Key="DangerBorderBrush" Color="#8E4040"/>
-          <SolidColorBrush x:Key="DangerBackgroundBrush" Color="#3A2325"/>
-          <SolidColorBrush x:Key="DangerHoverBrush" Color="#4A2A2C"/>
-          <SolidColorBrush x:Key="PrimaryBorderBrush" Color="#3C5A85"/>
-          <SolidColorBrush x:Key="PrimaryBackgroundBrush" Color="#243247"/>
-          <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#2C3D57"/>
-          <SolidColorBrush x:Key="GroupBrush" Color="#8AD4CC"/>
-          <SolidColorBrush x:Key="GroupBorderBrush" Color="#35564F"/>
-          <SolidColorBrush x:Key="GroupBackgroundBrush" Color="#213330"/>
+
+          <!-- Semantic -->
+          <SolidColorBrush x:Key="SuccessBrush" Color="#3CCB9A"/>
+          <SolidColorBrush x:Key="SuccessSoftBrush" Color="#16352C"/>
+          <SolidColorBrush x:Key="WarningBrush" Color="#F5A524"/>
+          <SolidColorBrush x:Key="WarningSoftBrush" Color="#3A2A14"/>
+          <SolidColorBrush x:Key="DangerBrush" Color="#F97066"/>
+          <SolidColorBrush x:Key="DangerBorderBrush" Color="#7A3B36"/>
+          <SolidColorBrush x:Key="DangerBackgroundBrush" Color="#2E1C1B"/>
+          <SolidColorBrush x:Key="DangerHoverBrush" Color="#3B2422"/>
+          <SolidColorBrush x:Key="DangerSolidBrush" Color="#E5484D"/>
+          <SolidColorBrush x:Key="DangerSolidHoverBrush" Color="#C93A3F"/>
+
+          <!-- Compatibility / composite tones -->
+          <SolidColorBrush x:Key="PrimaryBorderBrush" Color="#34527D"/>
+          <SolidColorBrush x:Key="PrimaryBackgroundBrush" Color="#1B2940"/>
+          <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#24375B"/>
+          <SolidColorBrush x:Key="GroupBrush" Color="#7FD8CF"/>
+          <SolidColorBrush x:Key="GroupBorderBrush" Color="#2E524D"/>
+          <SolidColorBrush x:Key="GroupBackgroundBrush" Color="#1B2F2C"/>
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>

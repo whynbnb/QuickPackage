@@ -56,6 +56,7 @@ public sealed class LocStrings : ObservableObject
     public string Remove => Loc.T("Remove");
 
     public string SelectPackageHint => Loc.T("Select a package to see details");
+    public string Description => Loc.T("Description");
     public string UpdateDetail => Loc.T("Update");
     public string UninstallDetail => Loc.T("Uninstall");
     public string MakeExplicit => Loc.T("Make Explicit");

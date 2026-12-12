@@ -1,19 +1,21 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="QuickPackage.Views.MessageWindow"
-        Width="560" MaxHeight="720" SizeToContent="Height"
+        Width="580" MaxHeight="760" SizeToContent="Height"
         CanResize="False" WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
-  <StackPanel Margin="20" Spacing="12">
-    <TextBlock x:Name="MessageText" TextWrapping="Wrap" FontSize="13"/>
-    <TextBox x:Name="DetailsBox" IsVisible="False" IsReadOnly="True"
+  <Grid Margin="22" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="12">
+    <TextBlock x:Name="TitleText" Classes="h1" TextWrapping="Wrap"/>
+    <TextBlock x:Name="MessageText" Grid.Row="1" TextWrapping="Wrap" FontSize="13"/>
+    <TextBox x:Name="DetailsBox" Grid.Row="2" IsVisible="False" IsReadOnly="True"
              AcceptsReturn="True" TextWrapping="NoWrap" Classes="mono" FontSize="11"
-             MaxHeight="360"
+             MaxHeight="380" CornerRadius="8"
              ScrollViewer.VerticalScrollBarVisibility="Auto"
              ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
-    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,4,0,0">
+    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right"
+                Spacing="8" Margin="0,4,0,0">
       <Button x:Name="CancelButton" Content="Cancel" MinWidth="88"/>
-      <Button x:Name="OkButton" Content="OK" MinWidth="88" IsDefault="True"/>
+      <Button x:Name="OkButton" Classes="primary" Content="OK" MinWidth="88" IsDefault="True"/>
     </StackPanel>
-  </StackPanel>
+  </Grid>
 </Window>

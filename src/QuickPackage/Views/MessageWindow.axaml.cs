@@ -27,6 +27,7 @@ public partial class MessageWindow : Window
         : this()
     {
         Title = title;
+        TitleText.Text = title;
         MessageText.Text = message;
         if (!string.IsNullOrEmpty(details))
         {

@@ -128,6 +128,8 @@ public partial class SettingsViewModel : ObservableObject
     public string EnableFvmText => Loc.T("Enable fvm");
     public string OkText => Loc.T("OK");
     public string CancelText => Loc.T("Cancel");
+    public string Title => Loc.T("Settings");
+    public string Subtitle => Loc.T("Interface, package backends, timeouts and proxy settings");
 
     public string AurHelperLabel => Loc.T("AUR helper:");
     public string AurHelperHint => Loc.T("No AUR helper (paru or yay) found");
