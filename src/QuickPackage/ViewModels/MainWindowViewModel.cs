@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
+using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input.Platform;
@@ -24,6 +25,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly OnlineService _online;
     private readonly List<PackageItemViewModel> _all = [];
     private readonly Dictionary<ChipKind, ChipViewModel> _chipByKind = [];
+    private readonly Dictionary<string, SidebarItemViewModel> _sidebarItems = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _descriptionCache = new(StringComparer.Ordinal);
     private readonly bool _checkUpdatesOnStart;
     private readonly ConcurrentQueue<Action> _pendingLog = new();
@@ -80,6 +82,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         _isLogExpanded = _config.GetBool("General", "LogPanelExpanded", false);
         _isLogDetailed = _config.GetBool("General", "LogDetails", true);
+        _isSidebarCollapsed = _config.GetBool("General", "SidebarCollapsed", false);
         _logPanelHeight = Math.Clamp(
             _config.GetInt("General", "LogPanelHeight", 170), (int)MinLogPanelHeight, (int)MaxLogPanelHeight);
         _contentSplitRatio = LoadContentSplitRatio();
@@ -108,6 +111,7 @@ public partial class MainWindowViewModel : ObservableObject
         BuildChips();
         BuildSortOptions();
         BuildReasonOptions();
+        BuildSidebar();
         LoadSearchHistory();
         RefreshModeUi();
         UpdateCounters();
@@ -118,6 +122,10 @@ public partial class MainWindowViewModel : ObservableObject
     public ObservableCollection<PackageItemViewModel> Packages { get; } = [];
 
     public ObservableCollection<ChipViewModel> Chips { get; } = [];
+
+    public ObservableCollection<SidebarItemViewModel> PackageNavItems { get; } = [];
+
+    public ObservableCollection<SidebarItemViewModel> ToolNavItems { get; } = [];
 
     public ObservableCollection<DetailFieldViewModel> DetailFields { get; } = [];
 
@@ -449,6 +457,143 @@ public partial class MainWindowViewModel : ObservableObject
         _suppressReasonChange = false;
         SelectChip(ChipKind.All);
         UpdateActionBar();
+        UpdateSidebarState();
+    }
+
+    [ObservableProperty]
+    private bool _isSidebarCollapsed;
+
+    public bool ShowSidebarLabels => !IsSidebarCollapsed;
+
+    public double SidebarWidth => IsSidebarCollapsed ? 56 : 192;
+
+    public string SidebarToggleText => IsSidebarCollapsed ? "»" : "«";
+
+    public string SidebarToggleTip => IsSidebarCollapsed
+        ? Loc.T("Expand sidebar")
+        : Loc.T("Collapse sidebar");
+
+    partial void OnIsSidebarCollapsedChanged(bool value)
+    {
+        _config.Set("General", "SidebarCollapsed", value);
+        _config.Save();
+        foreach (var item in PackageNavItems)
+            item.ShowLabels = !value;
+        foreach (var item in ToolNavItems)
+            item.ShowLabels = !value;
+        OnPropertyChanged(nameof(ShowSidebarLabels));
+        OnPropertyChanged(nameof(SidebarWidth));
+        OnPropertyChanged(nameof(SidebarToggleText));
+        OnPropertyChanged(nameof(SidebarToggleTip));
+    }
+
+    [RelayCommand]
+    private void ToggleSidebar() => IsSidebarCollapsed = !IsSidebarCollapsed;
+
+    private void BuildSidebar()
+    {
+        AddSidebarItem(PackageNavItems, "all", "▦", "All packages",
+            new RelayCommand(() => SelectPackagesSection("all")));
+        AddSidebarItem(PackageNavItems, "installed", "✓", "Installed",
+            new RelayCommand(() => SelectPackagesSection("installed")));
+        AddSidebarItem(PackageNavItems, "not-installed", "○", "Not installed",
+            new RelayCommand(() => SelectPackagesSection("not-installed")));
+        AddSidebarItem(PackageNavItems, "updates", "↑", "Updates",
+            new RelayCommand(() => SelectPackagesSection("updates")));
+        AddSidebarItem(PackageNavItems, "orphans", "◇", "Orphans",
+            new RelayCommand(() => SelectPackagesSection("orphans")));
+
+        AddSidebarItem(ToolNavItems, "history", "↺", "Package history", HistoryCommand);
+        AddSidebarItem(ToolNavItems, "snapshots", "◈", "Snapshots", SnapshotsCommand);
+        AddSidebarItem(ToolNavItems, "cache", "⌫", "Cache cleanup", CacheCleanupCommand);
+        AddSidebarItem(ToolNavItems, "news", "▤", "Arch news and mirrors", NewsCommand);
+        AddSidebarItem(ToolNavItems, "diagnostics", "⚠", "Diagnose backends", DiagnosticsCommand);
+        UpdateSidebarState();
+    }
+
+    private void AddSidebarItem(ObservableCollection<SidebarItemViewModel> target,
+        string key, string glyph, string labelKey, ICommand? command)
+    {
+        var item = new SidebarItemViewModel(key, glyph, labelKey, command)
+        {
+            ShowLabels = ShowSidebarLabels,
+        };
+        target.Add(item);
+        _sidebarItems[key] = item;
+    }
+
+    /// <summary>Package sections are mutually exclusive navigation entries.</summary>
+    private void SelectPackagesSection(string section)
+    {
+        switch (section)
+        {
+            case "installed":
+                SetInstallState(InstallStateFilter.Installed);
+                if (ShowUpdatesOnly)
+                    ShowUpdatesOnly = false;
+                if (ShowOrphansOnly)
+                    ShowOrphansOnly = false;
+                break;
+            case "not-installed":
+                SetInstallState(InstallStateFilter.NotInstalled);
+                if (ShowUpdatesOnly)
+                    ShowUpdatesOnly = false;
+                if (ShowOrphansOnly)
+                    ShowOrphansOnly = false;
+                break;
+            case "updates":
+                SetInstallState(InstallStateFilter.Installed);
+                if (ShowOrphansOnly)
+                    ShowOrphansOnly = false;
+                ShowUpdatesOnly = !ShowUpdatesOnly;
+                break;
+            case "orphans":
+                SetInstallState(InstallStateFilter.Installed);
+                if (ShowUpdatesOnly)
+                    ShowUpdatesOnly = false;
+                ShowOrphansOnly = !ShowOrphansOnly;
+                break;
+            default:
+                SetInstallState(InstallStateFilter.All);
+                if (ShowUpdatesOnly)
+                    ShowUpdatesOnly = false;
+                if (ShowOrphansOnly)
+                    ShowOrphansOnly = false;
+                break;
+        }
+        UpdateSidebarState();
+    }
+
+    private void UpdateSidebarState()
+    {
+        if (_sidebarItems.Count == 0)
+            return;
+
+        var section = ShowUpdatesOnly ? "updates"
+            : ShowOrphansOnly ? "orphans"
+            : _installState switch
+            {
+                InstallStateFilter.Installed => "installed",
+                InstallStateFilter.NotInstalled => "not-installed",
+                _ => "all",
+            };
+
+        foreach (var item in PackageNavItems)
+            item.IsActive = item.Key == section;
+
+        if (_sidebarItems.TryGetValue("updates", out var updates))
+            updates.IsEnabled = HasUpdates || ShowUpdatesOnly;
+        if (_sidebarItems.TryGetValue("orphans", out var orphans))
+            orphans.IsEnabled = HasOrphans || ShowOrphansOnly;
+    }
+
+    private void RefreshSidebarLabels()
+    {
+        foreach (var item in PackageNavItems)
+            item.RefreshLabel();
+        foreach (var item in ToolNavItems)
+            item.RefreshLabel();
+        OnPropertyChanged(nameof(SidebarToggleTip));
     }
 
     public bool CanGoBack => _navigationIndex > 0;
@@ -701,6 +846,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsNotInstalledFilter));
         OnPropertyChanged(nameof(IsAllPackagesFilter));
         UpdateCounters();
+        UpdateSidebarState();
         NotifyFilterState();
     }
 
@@ -774,6 +920,7 @@ public partial class MainWindowViewModel : ObservableObject
         SyncFilterSelection();
         ApplyFilter();
         UpdateCounters();
+        UpdateSidebarState();
     }
 
     partial void OnShowOrphansOnlyChanged(bool value)
@@ -783,6 +930,7 @@ public partial class MainWindowViewModel : ObservableObject
         SyncFilterSelection();
         ApplyFilter();
         UpdateCounters();
+        UpdateSidebarState();
     }
 
     partial void OnIsSelectionModeChanged(bool value)
@@ -1397,6 +1545,16 @@ public partial class MainWindowViewModel : ObservableObject
         HasOrphans = orphans > 0;
         if (!HasOrphans && ShowOrphansOnly)
             ShowOrphansOnly = false;
+
+        if (_sidebarItems.TryGetValue("updates", out var updatesNav))
+            updatesNav.Badge = scopedUpdates > 0
+                ? scopedUpdates.ToString(CultureInfo.InvariantCulture)
+                : string.Empty;
+        if (_sidebarItems.TryGetValue("orphans", out var orphansNav))
+            orphansNav.Badge = orphans > 0
+                ? orphans.ToString(CultureInfo.InvariantCulture)
+                : string.Empty;
+        UpdateSidebarState();
 
         var anyUpdates = _all.Count(item =>
             MatchesInstallState(item) && item.Model.Status == PackageStatus.NeedsUpdate);
@@ -2861,6 +3019,7 @@ public partial class MainWindowViewModel : ObservableObject
         RefreshBackendHealth();
         foreach (var item in LogItems)
             item.RefreshLocalization();
+        RefreshSidebarLabels();
         UpdateCounters();
         RebuildDetail(SelectedPackage);
         StatusMessage = Loc.T("Ready");

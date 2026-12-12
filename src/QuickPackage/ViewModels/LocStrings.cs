@@ -15,6 +15,9 @@ public sealed class LocStrings : ObservableObject
 
     public string File => Loc.T("File");
     public string Packages => Loc.T("Packages");
+    public string Tools => Loc.T("Tools");
+    public string PackageManager => Loc.T("Package manager");
+    public string CollapseSidebar => Loc.T("Collapse sidebar");
     public string Settings => Loc.T("Settings");
     public string Help => Loc.T("Help");
     public string Quit => Loc.T("Quit");

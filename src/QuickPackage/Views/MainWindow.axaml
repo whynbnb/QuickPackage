@@ -5,8 +5,8 @@
         x:Class="QuickPackage.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="QuickPackage"
-        Width="1240" Height="820"
-        MinWidth="880" MinHeight="560">
+        Width="1320" Height="820"
+        MinWidth="980" MinHeight="560">
 
   <Window.KeyBindings>
     <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}"/>
@@ -16,10 +16,33 @@
     <KeyBinding Gesture="Ctrl+Q" Command="{Binding QuitCommand}"/>
   </Window.KeyBindings>
 
-  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+  <Window.Resources>
+    <DataTemplate x:Key="SidebarItemTemplate" x:DataType="vm:SidebarItemViewModel">
+      <Button Classes="nav" Classes.active="{Binding IsActive}"
+              Classes.rail="{Binding IsRail}"
+              Command="{Binding Command}" IsEnabled="{Binding IsEnabled}"
+              ToolTip.Tip="{Binding ToolTip}">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <TextBlock Text="{Binding Glyph}" FontSize="14"
+                     MinWidth="18" TextAlignment="Center"
+                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="13"
+                     Margin="10,0,0,0"
+                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                     IsVisible="{Binding ShowLabels}"/>
+          <Border Grid.Column="2" Classes="navbadge" Margin="8,0,0,0"
+                  IsVisible="{Binding ShowBadge}">
+            <TextBlock Text="{Binding Badge}" FontSize="10"/>
+          </Border>
+        </Grid>
+      </Button>
+    </DataTemplate>
+  </Window.Resources>
+
+  <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
 
     <!-- Menu -->
-    <Menu Grid.Row="0" Background="Transparent">
+    <Menu Grid.Row="0" Grid.Column="1" Background="Transparent">
       <MenuItem Header="{Binding L.File}">
         <MenuItem Header="{Binding L.Quit}" InputGesture="Ctrl+Q" Command="{Binding QuitCommand}"/>
       </MenuItem>
@@ -49,8 +72,86 @@
       </MenuItem>
     </Menu>
 
+    <!-- Left navigation. Package scopes and tools live here so the filter row
+         stays available for backend and origin filters, and more tools can be
+         added without crowding the main view. -->
+    <Border Grid.RowSpan="6" Grid.Column="0" Width="{Binding SidebarWidth}"
+            Background="{DynamicResource PaneBrush}"
+            BorderThickness="0,0,1,0"
+            BorderBrush="{DynamicResource CardBorderBrush}">
+      <Grid RowDefinitions="Auto,*,Auto" Margin="8,10" RowSpacing="10">
+        <StackPanel Grid.Row="0" Spacing="1" Margin="6,0,6,4">
+          <TextBlock Text="QuickPackage" FontSize="15" FontWeight="Bold"
+                     IsVisible="{Binding ShowSidebarLabels}"/>
+          <TextBlock Text="{Binding L.PackageManager}" Classes="subtle" FontSize="11"
+                     IsVisible="{Binding ShowSidebarLabels}"/>
+          <TextBlock Text="QP" FontSize="14" FontWeight="Bold"
+                     HorizontalAlignment="Center"
+                     IsVisible="{Binding IsSidebarCollapsed}"/>
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="2">
+            <TextBlock Text="{Binding L.Packages}" Classes="sidebarheader"
+                       IsVisible="{Binding ShowSidebarLabels}"/>
+            <ItemsControl ItemsSource="{Binding PackageNavItems}"
+                          ItemTemplate="{StaticResource SidebarItemTemplate}"/>
+
+            <Border Height="1" Background="{DynamicResource CardBorderBrush}"
+                    Margin="6,8" IsVisible="{Binding ShowSidebarLabels}"/>
+
+            <TextBlock Text="{Binding L.Tools}" Classes="sidebarheader"
+                       IsVisible="{Binding ShowSidebarLabels}"/>
+            <ItemsControl ItemsSource="{Binding ToolNavItems}"
+                          ItemTemplate="{StaticResource SidebarItemTemplate}"/>
+          </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="2" Spacing="2">
+          <Button Classes="nav" Classes.rail="{Binding IsSidebarCollapsed}"
+                  Command="{Binding SettingsCommand}"
+                  ToolTip.Tip="{Binding L.Preferences}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <TextBlock Text="⚙" FontSize="14" MinWidth="18" TextAlignment="Center"
+                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Text="{Binding L.Preferences}" FontSize="13"
+                         Margin="10,0,0,0"
+                         VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                         IsVisible="{Binding ShowSidebarLabels}"/>
+            </Grid>
+          </Button>
+          <Button Classes="nav" Classes.rail="{Binding IsSidebarCollapsed}"
+                  Command="{Binding AboutCommand}"
+                  ToolTip.Tip="{Binding L.About}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <TextBlock Text="ⓘ" FontSize="14" MinWidth="18" TextAlignment="Center"
+                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Text="{Binding L.About}" FontSize="13"
+                         Margin="10,0,0,0"
+                         VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                         IsVisible="{Binding ShowSidebarLabels}"/>
+            </Grid>
+          </Button>
+          <Button Classes="nav" Classes.rail="{Binding IsSidebarCollapsed}"
+                  Command="{Binding ToggleSidebarCommand}"
+                  ToolTip.Tip="{Binding SidebarToggleTip}">
+            <Grid ColumnDefinitions="Auto,*">
+              <TextBlock Text="{Binding SidebarToggleText}" FontSize="14"
+                         MinWidth="18" TextAlignment="Center"
+                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Text="{Binding L.CollapseSidebar}" FontSize="13"
+                         Margin="10,0,0,0"
+                         VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                         IsVisible="{Binding ShowSidebarLabels}"/>
+            </Grid>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
     <!-- Top bar: package mode, sort, the long search field and contextual actions. -->
-    <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto" Margin="12,6,12,4" ColumnSpacing="10">
+    <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,Auto,*,Auto" Margin="12,6,12,4" ColumnSpacing="10">
       <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4">
         <ToggleButton Classes="mode" Content="{Binding L.SystemPackages}"
                       IsChecked="{Binding IsSystemMode, Mode=TwoWay}"/>
@@ -158,24 +259,9 @@
       </WrapPanel>
     </Grid>
 
-    <!-- Filter chips -->
-    <DockPanel Grid.Row="2" Margin="12,2,12,6">
-      <StackPanel DockPanel.Dock="Left" Orientation="Horizontal"
-                  Margin="0,0,4,0" VerticalAlignment="Center">
-        <ToggleButton Classes="chip" Content="{Binding L.InstalledOnly}"
-                      Margin="0,0,6,4"
-                      IsChecked="{Binding IsInstalledFilter, Mode=TwoWay}"/>
-        <ToggleButton Classes="chip" Content="{Binding L.NotInstalledOnly}"
-                      Margin="0,0,6,4"
-                      IsChecked="{Binding IsNotInstalledFilter, Mode=TwoWay}"/>
-        <ToggleButton Classes="chip" Content="{Binding L.AllPackages}"
-                      Margin="0,0,0,4"
-                      IsChecked="{Binding IsAllPackagesFilter, Mode=TwoWay}"/>
-      </StackPanel>
-      <Border DockPanel.Dock="Left" Width="1" Height="20"
-              VerticalAlignment="Center"
-              Background="{DynamicResource CardBorderBrush}"
-              Margin="0,0,10,4"/>
+    <!-- Filter chips: package scopes and the updates/orphans toggles now live
+         in the sidebar, leaving this row for the backend and origin filters. -->
+    <DockPanel Grid.Row="2" Grid.Column="1" Margin="12,2,12,6">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8"
                   VerticalAlignment="Center">
         <ComboBox ItemsSource="{Binding OriginOptions}"
@@ -187,16 +273,6 @@
                 Command="{Binding ClearGroupFilterCommand}"
                 IsVisible="{Binding HasGroupFilter}"
                 ToolTip.Tip="{Binding L.ClearGroupFilter}"/>
-        <ToggleButton Classes="chip"
-                      Content="{Binding OrphansChipText}"
-                      IsChecked="{Binding ShowOrphansOnly, Mode=TwoWay}"
-                      IsEnabled="{Binding HasOrphans}"
-                      ToolTip.Tip="{Binding L.ShowOnlyOrphans}"/>
-        <ToggleButton Classes="chip"
-                      Content="{Binding UpdatesChipText}"
-                      IsChecked="{Binding ShowUpdatesOnly, Mode=TwoWay}"
-                      IsEnabled="{Binding HasUpdates}"
-                      ToolTip.Tip="{Binding L.ShowOnlyUpdates}"/>
       </StackPanel>
       <ItemsControl ItemsSource="{Binding Chips}" VerticalAlignment="Center">
         <ItemsControl.ItemsPanel>
@@ -217,7 +293,7 @@
     </DockPanel>
 
     <!-- Master / detail: 3:2 by default, resizable and remembered. -->
-    <Grid Grid.Row="3" x:Name="ContentSplit" Margin="12,0,12,8">
+    <Grid Grid.Row="3" Grid.Column="1" x:Name="ContentSplit" Margin="12,0,12,8">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="2*" MinWidth="360"/>
         <ColumnDefinition Width="8"/>
@@ -530,7 +606,7 @@
     </Grid>
 
     <!-- Activity log body: collapsible and resizable with the handle above it -->
-    <Grid Grid.Row="4" RowDefinitions="Auto,*" IsVisible="{Binding IsLogExpanded}"
+    <Grid Grid.Row="4" Grid.Column="1" RowDefinitions="Auto,*" IsVisible="{Binding IsLogExpanded}"
           Height="{Binding LogPanelHeight}" ClipToBounds="True">
       <Thumb Grid.Row="0" Classes="logresize"
              DragDelta="OnLogResizeDrag" DragCompleted="OnLogResizeCompleted"/>
@@ -575,7 +651,7 @@
     </Grid>
 
     <!-- Slim bottom bar: status/current command plus activity-log controls -->
-    <Border Grid.Row="5" Background="{DynamicResource PaneBrush}" BorderThickness="0,1,0,0"
+    <Border Grid.Row="5" Grid.Column="1" Background="{DynamicResource PaneBrush}" BorderThickness="0,1,0,0"
             BorderBrush="{DynamicResource CardBorderBrush}" Padding="12,3">
       <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
         <TextBlock Grid.Column="0" Text="{Binding FooterText}" Classes="subtle" FontSize="12"
