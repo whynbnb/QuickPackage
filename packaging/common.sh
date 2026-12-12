@@ -4,7 +4,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MAINTAINER="${MAINTAINER:-QuickPackage contributors <quickpackage@users.noreply.github.com>}"
-HOMEPAGE="https://github.com/WHYBBE/QuickPackage"
+HOMEPAGE="https://github.com/whynbnb/QuickPackage"
 LICENSE_ID="GPL-3.0-or-later"
 PRODUCT="QuickPackage"
 PACKAGE="quickpackage"
