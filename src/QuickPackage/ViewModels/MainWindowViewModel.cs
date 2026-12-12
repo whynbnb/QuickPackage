@@ -3639,6 +3639,20 @@ public partial class MainWindowViewModel : ObservableObject
             }
             item.Refresh();
         }
+        var catalogChanged = false;
+        foreach (var entry in _catalog.Packages)
+        {
+            foreach (var key in originKeys)
+            {
+                if (string.Equals(entry.Origin, previousOrigins[key], StringComparison.Ordinal))
+                {
+                    entry.Origin = Loc.T(key);
+                    catalogChanged = true;
+                }
+            }
+        }
+        if (catalogChanged)
+            PackageCatalogStore.Save(_catalog);
         RebuildOriginOptions();
         ApplyFilter();
         SyncFilterSelection();
