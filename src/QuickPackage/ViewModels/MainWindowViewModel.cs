@@ -1736,10 +1736,7 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     private static DateTime ParseDate(string value)
-        => DateTime.TryParse(value, CultureInfo.InvariantCulture,
-            DateTimeStyles.AllowWhiteSpaces, out var date)
-            ? date
-            : DateTime.MinValue;
+        => HumanDate.TryParse(value, out var date) ? date : DateTime.MinValue;
 
     // --------------------------------------------------------- remote search
 
