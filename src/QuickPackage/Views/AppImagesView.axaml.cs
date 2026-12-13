@@ -6,9 +6,13 @@ using QuickPackage.ViewModels;
 
 namespace QuickPackage.Views;
 
-public partial class AppImageWindow : Window
+/// <summary>
+/// Inline AppImage manager. AppImages are a special backend scope, so the
+/// manager lives in the main window instead of a separate window.
+/// </summary>
+public partial class AppImagesView : UserControl
 {
-    public AppImageWindow()
+    public AppImagesView()
     {
         InitializeComponent();
         FontStrategy.ApplyTextOptions(this);
@@ -16,43 +20,20 @@ public partial class AppImageWindow : Window
 
     private AppImagesViewModel? ViewModel => DataContext as AppImagesViewModel;
 
-    protected override void OnOpened(EventArgs e)
-    {
-        base.OnOpened(e);
-        if (ViewModel is { } viewModel)
-            Title = viewModel.Title;
-    }
-
-    protected override void OnClosed(EventArgs e)
-    {
-        base.OnClosed(e);
-        ViewModel?.Dispose();
-    }
-
-    protected override void OnClosing(WindowClosingEventArgs e)
-    {
-        // Keep the owner alive while extraction/copying runs; the buttons
-        // re-enable as soon as the operation finishes.
-        if (ViewModel?.IsBusy == true)
-        {
-            e.Cancel = true;
-            return;
-        }
-        base.OnClosing(e);
-    }
+    private Window? Owner => TopLevel.GetTopLevel(this) as Window;
 
     private async void OnAdd(object? sender, RoutedEventArgs e)
     {
-        if (ViewModel is not { } viewModel)
+        if (Owner is not { } owner || ViewModel is not { } viewModel)
             return;
-        var path = await PickAppImageAsync();
+        var path = await PickAppImageAsync(owner);
         if (path is null)
             return;
 
         var inspection = await viewModel.InspectAsync(path);
         if (!inspection.Ok)
         {
-            await ShowInfoAsync(Loc.T("Could not read the AppImage"), inspection.Error);
+            await ShowInfoAsync(owner, Loc.T("Could not read the AppImage"), inspection.Error);
             return;
         }
 
@@ -62,25 +43,25 @@ public partial class AppImageWindow : Window
         var confirm = new MessageWindow(
             Loc.T("Install AppImage"), message, viewModel.InspectionDetails(inspection),
             Loc.T("Install"), Loc.T("Cancel"));
-        if (!await confirm.ShowDialog<bool>(this))
+        if (!await confirm.ShowDialog<bool>(owner))
             return;
 
         if (!await viewModel.InstallAsync(inspection))
-            await ShowInfoAsync(Loc.T("Install AppImage"), viewModel.StatusMessage);
+            await ShowInfoAsync(owner, Loc.T("Install AppImage"), viewModel.StatusMessage);
     }
 
     private async void OnInspect(object? sender, RoutedEventArgs e)
     {
-        if (ViewModel is not { } viewModel)
+        if (Owner is not { } owner || ViewModel is not { } viewModel)
             return;
-        var path = await PickAppImageAsync();
+        var path = await PickAppImageAsync(owner);
         if (path is null)
             return;
 
         var inspection = await viewModel.InspectAsync(path);
         if (!inspection.Ok)
         {
-            await ShowInfoAsync(Loc.T("Could not read the AppImage"), inspection.Error);
+            await ShowInfoAsync(owner, Loc.T("Could not read the AppImage"), inspection.Error);
             return;
         }
 
@@ -89,24 +70,26 @@ public partial class AppImageWindow : Window
             viewModel.ReadSummary(inspection),
             viewModel.InspectionDetails(inspection),
             Loc.T("OK"), null);
-        await dialog.ShowDialog<bool>(this);
+        await dialog.ShowDialog<bool>(owner);
     }
 
     private void OnRefresh(object? sender, RoutedEventArgs e) => ViewModel?.Load();
 
     private async void OnRemove(object? sender, RoutedEventArgs e)
     {
-        if (ViewModel?.SelectedAppImage is not { } item)
+        if (Owner is not { } owner || ViewModel is not { } viewModel)
+            return;
+        if (viewModel.SelectedAppImage is not { } item)
             return;
         var confirm = new MessageWindow(
             Loc.T("Remove AppImage"),
             Loc.T("Remove %1?", item.Name) + "\n\n"
             + Loc.T("The application-menu entry and the managed copy are deleted."),
             Loc.T("Remove"), Loc.T("Cancel"));
-        if (!await confirm.ShowDialog<bool>(this))
+        if (!await confirm.ShowDialog<bool>(owner))
             return;
-        if (!ViewModel.RemoveSelected())
-            await ShowInfoAsync(Loc.T("Remove AppImage"), ViewModel.StatusMessage);
+        if (!viewModel.RemoveSelected())
+            await ShowInfoAsync(owner, Loc.T("Remove AppImage"), viewModel.StatusMessage);
     }
 
     private void OnRun(object? sender, RoutedEventArgs e) => ViewModel?.RunSelected();
@@ -114,11 +97,9 @@ public partial class AppImageWindow : Window
     private void OnOpenFolder(object? sender, RoutedEventArgs e)
         => ViewModel?.OpenSelectedFolder();
 
-    private void OnClose(object? sender, RoutedEventArgs e) => Close();
-
-    private async Task<string?> PickAppImageAsync()
+    private static async Task<string?> PickAppImageAsync(Window owner)
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = Loc.T("Select an AppImage"),
             AllowMultiple = false,
@@ -137,6 +118,6 @@ public partial class AppImageWindow : Window
         return files.FirstOrDefault()?.TryGetLocalPath();
     }
 
-    private async Task ShowInfoAsync(string title, string message)
-        => await new MessageWindow(title, message, Loc.T("OK"), null).ShowDialog<bool>(this);
+    private static async Task ShowInfoAsync(Window owner, string title, string message)
+        => await new MessageWindow(title, message, Loc.T("OK"), null).ShowDialog<bool>(owner);
 }

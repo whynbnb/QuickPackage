@@ -2790,7 +2790,7 @@ public sealed partial class PackageManager
                 // AppImages appear in snapshots but are not installed or
                 // removed by the package backends.
                 state.Ok = false;
-                state.LastError = Loc.T("AppImages are managed from the AppImage window.");
+                state.LastError = Loc.T("AppImages are managed from the AppImage section.");
                 return null;
 
             case Backend.Aur:

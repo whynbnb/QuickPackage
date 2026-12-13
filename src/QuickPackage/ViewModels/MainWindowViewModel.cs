@@ -122,6 +122,8 @@ public partial class MainWindowViewModel : ObservableObject
         SelectedOrigin = _allOriginsLabel;
         _suppressOriginChange = false;
         StatusMessage = Loc.T("Ready");
+        AppImages = new AppImagesViewModel(new AppImageManager());
+        AppImages.InstalledSetChanged += MergeAppImagesAfterChange;
         BuildChips();
         BuildSortOptions();
         BuildReasonOptions();
@@ -132,6 +134,12 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     public LocStrings L { get; }
+
+    /// <summary>
+    /// Inline AppImage manager. AppImages are a special backend scope with
+    /// their own list instead of the package-manager list.
+    /// </summary>
+    public AppImagesViewModel AppImages { get; }
 
     /// <summary>The system package manager in use on this machine (pacman or APT).</summary>
     public Backend SystemBackend => _manager.SystemBackend;
@@ -577,15 +585,17 @@ public partial class MainWindowViewModel : ObservableObject
 
         BuildBackendNavItems();
 
-        AddSidebarItem(ToolNavItems, "history", "↺", "Package history", HistoryCommand);
+        // Universal tools first; the entries below the divider depend on the
+        // system package manager or the distribution.
         AddSidebarItem(ToolNavItems, "software-history", "◷", "Software history center",
             SoftwareHistoryCommand);
         AddSidebarItem(ToolNavItems, "snapshots", "◈", "Snapshots", SnapshotsCommand);
+        AddSidebarItem(ToolNavItems, "diagnostics", "⚠", "Diagnose backends", DiagnosticsCommand);
+        AddSidebarItem(ToolNavItems, "history", "↺", "Package history", HistoryCommand,
+            separatorBefore: true);
         AddSidebarItem(ToolNavItems, "cache", "⌫", "Cache cleanup", CacheCleanupCommand);
-        AddSidebarItem(ToolNavItems, "appimages", "◉", "AppImages", AppImagesCommand);
         AddSidebarItem(ToolNavItems, "news", "▤", "Arch news", NewsCommand);
         AddSidebarItem(ToolNavItems, "mirrors", "⇄", "Mirror status", MirrorStatusCommand);
-        AddSidebarItem(ToolNavItems, "diagnostics", "⚠", "Diagnose backends", DiagnosticsCommand);
         UpdateSidebarState();
     }
 
@@ -606,6 +616,13 @@ public partial class MainWindowViewModel : ObservableObject
                 new RelayCommand(() => SelectBackendSection(target)),
                 packageBackend: backend);
         }
+
+        // AppImages are not a package manager, but they are managed in the
+        // same place as the other backends: selecting the entry shows the
+        // inline manager instead of opening a separate window.
+        AddSidebarItem(BackendNavItems, BackendKey(Backend.AppImage), "◉",
+            BackendInfo.NameKey(Backend.AppImage),
+            ShowAppImagesCommand, packageBackend: Backend.AppImage);
         OnPropertyChanged(nameof(ShowBackendSources));
         UpdateSidebarState();
     }
@@ -682,6 +699,7 @@ public partial class MainWindowViewModel : ObservableObject
         var stateChanged = _installState != state;
         var scopeChanged = _activeBackend is not null;
         _activeBackend = null;
+        IsAppImageScope = false;
         _suppressSectionEvents = true;
         _installState = state;
         ShowUpdatesOnly = updates;
@@ -715,6 +733,7 @@ public partial class MainWindowViewModel : ObservableObject
         CancelRemoteSearch();
         RemoveAllRemoteResults();
         _activeBackend = backend;
+        IsAppImageScope = false;
         _suppressSectionEvents = true;
         _installState = InstallStateFilter.All;
         ShowUpdatesOnly = false;
@@ -765,6 +784,16 @@ public partial class MainWindowViewModel : ObservableObject
 
     public bool IsCoreScope => _activeBackend is null;
 
+    /// <summary>
+    /// AppImages have their own inline manager instead of the package list,
+    /// so the package scopes hide while this scope is active.
+    /// </summary>
+    [ObservableProperty]
+    private bool _isAppImageScope;
+
+    partial void OnIsAppImageScopeChanged(bool value)
+        => UpdateSidebarState();
+
     public bool ShowSourceChips => _activeBackend is null;
 
     public bool ShowBackendScope => _activeBackend is not null;
@@ -788,9 +817,11 @@ public partial class MainWindowViewModel : ObservableObject
             };
 
         foreach (var item in PackageNavItems)
-            item.IsActive = _activeBackend is null && item.Key == section;
+            item.IsActive = !IsAppImageScope && _activeBackend is null && item.Key == section;
         foreach (var item in BackendNavItems)
-            item.IsActive = item.PackageBackend == _activeBackend;
+            item.IsActive = IsAppImageScope
+                ? item.PackageBackend == Backend.AppImage
+                : item.PackageBackend == _activeBackend;
     }
 
     /// <summary>Menu shortcut for the Updates sidebar section.</summary>
@@ -2141,6 +2172,13 @@ public partial class MainWindowViewModel : ObservableObject
             _catalog, packages, [Backend.AppImage], DateTimeOffset.Now);
     }
 
+    /// <summary>Keeps snapshots in sync after an AppImage is installed or removed.</summary>
+    private void MergeAppImagesAfterChange()
+    {
+        if (MergeAppImagesIntoCatalog())
+            PackageCatalogStore.Save(_catalog);
+    }
+
     [RelayCommand]
     private async Task SyncDatabasesAsync()
     {
@@ -3324,13 +3362,17 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Shows the inline AppImage manager. AppImages are treated as a special
+    /// backend scope, so the package list and its filters step aside.
+    /// </summary>
     [RelayCommand]
-    private async Task AppImagesAsync()
+    private void ShowAppImages()
     {
-        var viewModel = new AppImagesViewModel(new AppImageManager());
-        await _dialogs.ShowAppImagesAsync(viewModel);
-        if (MergeAppImagesIntoCatalog())
-            PackageCatalogStore.Save(_catalog);
+        CancelRemoteSearch();
+        AppImages.Load();
+        IsAppImageScope = true;
+        UpdateSidebarState();
     }
 
     [RelayCommand]

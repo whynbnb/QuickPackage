@@ -351,12 +351,6 @@ public partial class MainWindow : Window, IDialogService
         await dialog.ShowDialog(this);
     }
 
-    public async Task ShowAppImagesAsync(AppImagesViewModel viewModel)
-    {
-        var dialog = new AppImageWindow { DataContext = viewModel };
-        await dialog.ShowDialog(this);
-    }
-
     public async Task ShowFlatpakPermissionsAsync(FlatpakPermissionsViewModel viewModel)
     {
         var dialog = new FlatpakPermissionsWindow { DataContext = viewModel };

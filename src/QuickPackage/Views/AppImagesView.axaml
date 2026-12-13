@@ -1,13 +1,9 @@
-<Window xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:vm="using:QuickPackage.ViewModels"
-        x:Class="QuickPackage.Views.AppImageWindow"
-        x:DataType="vm:AppImagesViewModel"
-        Width="1000" Height="700"
-        MinWidth="820" MinHeight="540"
-        WindowStartupLocation="CenterOwner"
-        ShowInTaskbar="False">
-  <Grid RowDefinitions="Auto,*,Auto" Margin="20" RowSpacing="12">
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:QuickPackage.ViewModels"
+             x:Class="QuickPackage.Views.AppImagesView"
+             x:DataType="vm:AppImagesViewModel">
+  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
 
     <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
       <StackPanel Spacing="2">
@@ -22,14 +18,12 @@
                 Click="OnInspect" IsEnabled="{Binding !IsBusy}"/>
         <Button Content="{Binding RefreshText}"
                 Click="OnRefresh" IsEnabled="{Binding !IsBusy}"/>
-        <Button Content="{Binding CloseText}" Click="OnClose"
-                IsEnabled="{Binding !IsBusy}"/>
       </StackPanel>
     </Grid>
 
     <Grid Grid.Row="1" ColumnDefinitions="340,*" ColumnSpacing="12">
 
-      <Border Classes="pane" ClipToBounds="True">
+      <Border Grid.Column="0" Classes="pane" ClipToBounds="True">
         <Grid>
           <ListBox x:Name="AppImageList"
                    ItemsSource="{Binding Items}"
@@ -133,4 +127,4 @@
     <TextBlock Grid.Row="2" Text="{Binding StatusMessage}" Classes="subtle"
                FontSize="11" TextWrapping="Wrap"/>
   </Grid>
-</Window>
+</UserControl>

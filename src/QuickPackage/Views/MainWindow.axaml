@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:QuickPackage.ViewModels"
+        xmlns:views="using:QuickPackage.Views"
         xmlns:conv="using:Avalonia.Data.Converters"
         x:Class="QuickPackage.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -147,7 +148,7 @@
               <MenuItem Header="{Binding L.History}" Command="{Binding HistoryCommand}"/>
               <MenuItem Header="{Binding L.SoftwareHistory}" Command="{Binding SoftwareHistoryCommand}"/>
               <MenuItem Header="{Binding L.InstallLocalPackage}" Click="OnInstallLocalPackage"/>
-              <MenuItem Header="{Binding L.AppImages}" Command="{Binding AppImagesCommand}"/>
+              <MenuItem Header="{Binding L.AppImages}" Command="{Binding ShowAppImagesCommand}"/>
               <Separator/>
               <MenuItem Header="{Binding UpdatesChipText}"
                         Command="{Binding SelectUpdatesSectionCommand}"/>
@@ -170,7 +171,8 @@
 
         <!-- Search stays the widest control in the window. -->
         <Grid Grid.Column="1" MaxWidth="620" HorizontalAlignment="Stretch"
-              VerticalAlignment="Center">
+              VerticalAlignment="Center"
+              IsVisible="{Binding !IsAppImageScope}">
           <TextBox x:Name="SearchBox" Classes="search" Text="{Binding SearchText, Mode=TwoWay}"
                    KeyDown="OnSearchKeyDown"
                    PlaceholderText="{Binding L.SearchPackages}"
@@ -200,7 +202,8 @@
         </Grid>
 
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4"
-                    VerticalAlignment="Center">
+                    VerticalAlignment="Center"
+                    IsVisible="{Binding !IsAppImageScope}">
           <Button Classes="toolbar"
                   IsVisible="{Binding CanSearchOnline}"
                   IsEnabled="{Binding CanSearchOnline}"
@@ -243,7 +246,8 @@
     <!-- Filter / context bar. The main package scope is the active system
          package manager (pacman/AUR or APT); isolated backends show a scope
          tag and keep their own list. -->
-    <DockPanel Grid.Row="1" Grid.Column="1" Margin="12,8,12,6">
+    <DockPanel Grid.Row="1" Grid.Column="1" Margin="12,8,12,6"
+               IsVisible="{Binding !IsAppImageScope}">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6"
                   VerticalAlignment="Center">
         <ComboBox ItemsSource="{Binding SortOptions}"
@@ -306,7 +310,8 @@
     </DockPanel>
 
     <!-- Master / detail: resizable and remembered between sessions. -->
-    <Grid Grid.Row="2" Grid.Column="1" x:Name="ContentSplit" Margin="12,0,12,8">
+    <Grid Grid.Row="2" Grid.Column="1" x:Name="ContentSplit" Margin="12,0,12,8"
+          IsVisible="{Binding !IsAppImageScope}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="2*" MinWidth="360"/>
         <ColumnDefinition Width="8"/>
@@ -769,6 +774,13 @@
         </Grid>
       </Border>
     </Grid>
+
+    <!-- AppImages are a special backend scope: their manager is embedded in
+         the main window instead of opening a separate window. -->
+    <Panel Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" Margin="12,8,12,8"
+           IsVisible="{Binding IsAppImageScope}">
+      <views:AppImagesView DataContext="{Binding AppImages}"/>
+    </Panel>
 
     <!-- Activity log body: collapsible and resizable with the handle above it -->
     <Grid Grid.Row="3" Grid.Column="1" RowDefinitions="Auto,*" IsVisible="{Binding IsLogExpanded}"

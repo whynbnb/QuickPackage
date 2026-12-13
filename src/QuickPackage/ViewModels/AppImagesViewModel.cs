@@ -75,6 +75,12 @@ public partial class AppImagesViewModel : ObservableObject
 
     public ObservableCollection<DetailFieldViewModel> DetailFields { get; } = [];
 
+    /// <summary>
+    /// Raised after an AppImage is installed or removed, so the shell can
+    /// refresh the catalogue snapshots rely on.
+    /// </summary>
+    public event Action? InstalledSetChanged;
+
     [ObservableProperty]
     private AppImageItemViewModel? _selectedAppImage;
 
@@ -202,6 +208,7 @@ public partial class AppImagesViewModel : ObservableObject
             SelectedAppImage = Items.FirstOrDefault(item => item.Entry.Id == entry.Id)
                 ?? SelectedAppImage;
             StatusMessage = Loc.T("AppImage installed");
+            InstalledSetChanged?.Invoke();
             return true;
         }
         catch (Exception exception)
@@ -224,6 +231,7 @@ public partial class AppImagesViewModel : ObservableObject
             _manager.Remove(item.Entry);
             Load();
             StatusMessage = Loc.T("AppImage removed");
+            InstalledSetChanged?.Invoke();
             return true;
         }
         catch (Exception exception)
