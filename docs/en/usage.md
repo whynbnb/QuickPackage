@@ -2,45 +2,78 @@
 
 ## Window layout
 
-- **Sidebar** — installed packages and the update/orphan views are the home
-  scope. All packages and not-installed browsing sit below a divider. The
-  isolated backends and tools (history, snapshots, software history, cache,
-  AppImages, news, mirror status, diagnostics) follow.
-- **Collapse control** — directly under the sidebar title; the collapsed
-  icon rail state is remembered.
-- **Unified header** — menu, search and global actions.
-- **Filter row** — system/AUR chips, install-state, origin, group, reason,
-  update and orphan filters.
+- **Sidebar** — package scopes first (**All packages**, **Installed**,
+  **Not installed**, **AUR**, **Updates**), then the enabled isolated
+  backends and AppImages, then the tool pages (**System maintenance**,
+  **Software history center**, **Snapshots**).
+- **Resizable sidebar** — drag its right edge; the width is remembered
+  (150–360 px, clamped when the window is small). The collapse control under
+  the sidebar title switches to a 60 px icon rail.
+- **Menus** — **Packages** holds refresh, database sync, update checks,
+  snapshots, cache cleanup, Flatpak cleanup, history, software history, local
+  package installation, AppImages and the updates view. **Help** holds Arch
+  news, mirror status, **Diagnose backends** and About.
+- **Unified header** — menu, search, online search, refresh, diagnostics
+  warning and multi-select.
+- **Filter row** — backend/repository chips and the sort, install-reason,
+  new-package, tag, group and clear-filter controls.
 - **Master/detail split** — package list on the left and details on the
-  right; the split ratio and activity log height are remembered.
+  right. The split ratio, activity log height and window size are remembered.
 - **Activity log** — collapsible, resizable, grouped per command.
+- **Footer** — the number of packages currently visible and the active
+  command or status message.
 
 ## Choosing a scope
 
-1. **Installed** is the default system-package scope.
-2. **All packages** and **Not installed** browse the repository catalogue.
-3. **Flatpak**, **cargo**, **mise**, **rustup** and **fvm** are isolated
-   scopes. They never mix with system packages or with each other.
-4. **Updates**, **orphans**, **history**, **snapshots**, **software
-   history**, **cache**, **AppImages**, **news**, **mirror status** and
-   **diagnostics** are separate entries.
+1. **All packages** browses repository packages only.
+2. **Installed** is the default scope and includes installed AUR packages.
+3. **Not installed** browses repository packages that are not installed; AUR
+   packages are excluded because they have their own scope.
+4. **AUR** browses the complete AUR catalogue when the optional full index is
+   loaded. Without it, the scope shows installed AUR packages only.
+5. **Updates** lists installed packages with pending updates, including AUR.
+6. **Flatpak**, **cargo**, **mise**, **rustup**, **fvm** and **AppImages** are
+   isolated scopes. They never mix with system packages or with each other.
 
-On a pacman system the system chips are pacman and AUR. On an APT system the
-system chip is APT. AUR actions are not offered for APT packages and pacman
-actions are not offered for APT packages.
+On a pacman system the system chips are pacman and AUR. AUR is hidden when
+AUR support is disabled or the system uses APT. AUR actions are not offered
+for APT packages and pacman actions are not offered for APT packages.
 
 ## Finding packages
 
 - Type in the search field or press `Ctrl+F`. Search matches names, package
   ids, descriptions, provides and groups.
 - Use the chips and filter row to restrict by install state, origin, group,
-  install reason, updates or orphans.
+  install reason, tags, updates or orphans.
+- **New in the repository** — on pacman systems, choose **any time**, **last 7
+  days**, **last 30 days** or **last 60 days**. The filter appears in **All
+  packages** and **Not installed**, and is disabled in installed/update
+  scopes. Only official Arch repositories are considered.
+- **AUR first submission** — the AUR scope has the same 7/30/60-day choices,
+  based on `FirstSubmitted`. It appears after the AUR index has loaded and
+  resets when you leave the AUR scope.
+- **Tag filter** — choose **Any tag**, **Desktop app**, a language tag,
+  **No tags** or one of your custom tags.
 - Click a group pill on a row to filter by that group; clear it with the
   removable filter chip.
-- Change the sort key and direction from the sort control; the choice is
-  remembered.
-- **Clear filters** resets search, install state, origin, group,
-  update/orphan filters and exits multi-select.
+- Change the sort key and direction from the sort control. AUR has its own
+  menu (name, popularity, votes, last modified) and starts with popularity
+  descending; leaving AUR restores the repository sort.
+- **Clear filters** resets search, install state, origin, group, reason,
+  new-package, tag and update/orphan filters, and exits multi-select.
+
+## Tags and favourites
+
+- Use **Edit tags…** on a package to add or remove custom tags.
+- Use the favourite action to mark a package with the ★ tag. Favourites and
+  custom tags are keyed by backend-qualified identity and survive
+  uninstallation.
+- **Desktop app**, **Python**, **Haskell**, **Perl** and **Ruby** tags are
+  derived automatically. They can be switched on or off in Preferences.
+- A package built over a year ago shows a build-age pill on pacman/AUR rows
+  when that tag is enabled.
+- Tags can be filtered from the tag control. **No tags** finds packages
+  without any tag.
 
 ## Selecting packages
 
@@ -76,15 +109,17 @@ actions are not offered for APT packages.
 
 The detail pane shows architecture, versions, install reason, origin,
 groups/sections, download and installed size, dates, dependencies,
-reverse dependencies, provides, conflicts, URLs and descriptions. For
-system packages, **Make Explicit** promotes a dependency-installed package to
-explicitly installed. **Files** opens the package file list, including
-modified configuration files and `.pacnew`/`.pacsave` or
+reverse dependencies, provides, conflicts, URLs, tags and descriptions. For
+AUR packages it also shows votes, popularity, maintainer, first submission
+time, last modification time and whether the package is flagged out of date.
+For system packages, **Make Explicit** promotes a dependency-installed
+package to explicitly installed. **Files** opens the package file list,
+including modified configuration files and `.pacnew`/`.pacsave` or
 `.dpkg-dist`/`.dpkg-old` remnants.
 
 ## Snapshots
 
-1. Open **Snapshots** and create a snapshot.
+1. Open **Snapshots**; it is an inline page in the main window.
 2. Enable **Save icons with the snapshot** if you want package/AppImage icons
    copied into the local snapshot store.
 3. Select a snapshot to open **Details**; search and filter by backend,
@@ -100,12 +135,33 @@ modified configuration files and `.pacnew`/`.pacsave` or
 
 ## History
 
-- **Package history** shows transactions from `/var/log/pacman.log` or
-  `/var/log/apt/history.log`, filtered by installed, upgraded, removed,
-  reinstalled or downgraded.
+- **History** is the transaction tab of **System maintenance** and shows
+  transactions from `/var/log/pacman.log` or `/var/log/apt/history.log`,
+  filtered by installed, upgraded, removed, reinstalled or downgraded.
 - **Software history center** lists every package QuickPackage has seen
   installed, including software that has since been removed. It can search,
   filter and sort, and shows version history and install/removal timestamps.
+- Both are inline main-window pages.
+
+## System maintenance
+
+Open **System maintenance** for orphan packages, package caches, transaction
+history, Arch news and mirror status.
+
+- **Orphans** (pacman only) lists dependency packages that nothing requires
+  and can remove the selected rows.
+- **Cache cleanup** shows the system package cache and, when an AUR helper is
+  installed, its clone and package cache. The full cached package lists are
+  visible with a filter box, package/version, size and status. Clean actions
+  cover uninstalled packages, keeping the latest versions (with `paccache`),
+  or the whole cache.
+- **History** is the package transaction log described above.
+- **Arch news** reads the official RSS feed or the Arch Linux CN translation.
+- **Mirror status** matches the configured mirrorlist against the official
+  Arch status feed. It is hidden when the mirrorlist does not use Arch
+  mirrors.
+- Flatpak runtime cleanup is separate: use **Flatpak cleanup** under the
+  **Packages** menu.
 
 ## Flatpak permissions
 
@@ -125,7 +181,8 @@ permission store.
 
 ## AppImages
 
-- Open **AppImages** to inspect or install a file.
+- Open **AppImages** from the sidebar or the Packages menu; it is an inline
+  manager.
 - **Install/Integrate** copies the file into the AppImage store, marks it
   executable, extracts the icon and writes a desktop entry.
 - Installed AppImages can be launched, located and removed from the same
@@ -140,11 +197,13 @@ permission store.
 
 - **Arch news** reads the official Arch RSS feed; in the Chinese UI the Arch
   Linux CN translation source is available and is the default. Use the source
-  selector to switch.
+  selector to switch. Open it from **Help → Arch news** or the maintenance
+  page.
 - **Mirror status** matches the configured pacman mirrorlist against the
   official Arch mirror status JSON and shows country, last sync, completion,
-  delay and score.
-- Both entries are hidden on APT systems. Mirror status is also hidden on
+  delay and score. Open it from **Help → Mirror status** or the maintenance
+  page.
+- Both are hidden on APT systems. Mirror status is also hidden on
   derivatives whose mirrorlist does not use Arch mirrors.
 
 ## Activity log and cancellation

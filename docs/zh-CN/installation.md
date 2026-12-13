@@ -109,7 +109,9 @@ sudo gtk-update-icon-cache -f -t /usr/share/icons/hicolor
 - QuickPackage 先加载已安装软件包；未安装和全部视图会加载仓库目录。
 - 全新配置下会自动启用当前系统实际存在的系统包管理器。pacman 与 APT 是
   互斥替代关系，普通机器只会启用其中一个。
-- 如果工具栏提示缺少工具，打开**诊断后端**查看。详见[故障排查](troubleshooting.md)。
+- 首次打开 **AUR** 作用域时才会下载完整 AUR 索引；首次选择仓库 7/30/60 天
+  新增过滤时才会下载历史基线。
+- 如果工具栏提示缺少工具，打开 **帮助 → 后端诊断** 查看。详见[故障排查](troubleshooting.md)。
 - 在 APT 系统上，如果本地包列表从未刷新过，请先点击**同步数据库**，再检查更新。
 
 ## 卸载
@@ -129,7 +131,8 @@ rm -rf ~/.config/me.whynbnb.QuickPackage
 rm -rf ~/.local/share/me.whynbnb.QuickPackage
 ```
 
-这些目录包含用户配置、快照、软件历史目录和已管理的 AppImage。删除前请备份。
+这些目录包含用户配置、快照、软件历史目录、自定义标签、已管理的 AppImage 以及
+可选的 AUR/仓库缓存。删除前请备份。
 
 系统级安装则删除 `/opt/quickpackage`、`/usr/local/bin` 中的启动器、桌面入口和
 图标文件。

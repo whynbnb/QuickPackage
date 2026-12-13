@@ -50,6 +50,39 @@ The AUR helper is chosen in Preferences. Only installed helpers are offered;
 `paru` and `yay` are supported. Ignored pacman/AUR packages are passed to
 pacman and the helper as `--ignore`.
 
+### AUR catalogue and metadata
+
+The AUR scope reads the official AUR metadata archive,
+`https://aur.archlinux.org/packages-meta-v1.json.gz`, rather than issuing
+broad RPC search requests. The archive is about 11 MB compressed and expands
+to about 58 MB of JSON; QuickPackage streams it into a compact one-line-per-
+package TSV cache (about 22 MB) and reuses that cache for 24 hours. A failed
+download falls back to the previous cache.
+
+Each entry provides the package name, version, description, URL, maintainer,
+votes, popularity, out-of-date timestamp, `FirstSubmitted` and
+`LastModified`. The AUR scope uses these values for its rows, details, sort
+menu and 7/30/60-day first-submission filter. Installed AUR packages inherit
+the same metadata when the archive is merged.
+
+When **Load the complete AUR index** is disabled, the archive is not
+downloaded and the AUR scope contains installed AUR packages only.
+
+### Repository new-package baseline
+
+pacman's local database has no package-addition date. The **new in repository**
+filter compares today's sync catalogue with an Arch Linux Archive repository
+database from 60 days ago. Only official repositories are compared (`core`,
+`extra`, `multilib`, `community`, their testing variants and
+`gnome-unstable`/`kde-unstable`); derivative and third-party repositories are
+never included.
+
+The baseline is cached under the data directory and reused until an official
+package name appears that it does not know, or until the cache is seven days
+old. A local first-seen index provides the offline fallback and the build-date
+proxy for the 7- and 30-day windows. Disabling the filter prevents these
+downloads and index updates.
+
 pacman must never be partially updated. Update operations use one full
 `-Syu`; the app warns about the partial-upgrade risk before syncing databases
 without upgrading.
@@ -140,6 +173,9 @@ overwrite a foreign desktop file.
 ## Isolation rules
 
 - The main list contains only the active system backend.
+- **All packages** and **Not installed** list repository packages only;
+  **Installed** and **Updates** include installed AUR packages; **AUR** has
+  its own catalogue scope.
 - Each isolated backend has its own query, filters, actions and update badge.
 - Dependency resolution, file lists and install-reason actions only run for
   the backends that support them.

@@ -11,11 +11,26 @@ src/QuickPackage/Views/        AXAML windows and views
 src/QuickPackage/Assets/       embedded application assets
 data/                          desktop entry, AppStream metadata and icons
 docs/en, docs/zh-CN            detailed bilingual documentation
+packaging/                     release channels and package builders
 ```
 
 The application targets .NET 10 with C# 14 and Avalonia 12. Package actions
 are orchestrated by `PackageManager`; the APT-side queries and helpers live in
 `PackageManager.Apt.cs`, and distribution facts live in `SystemInfo`.
+
+Feature-specific components worth knowing:
+
+- `Core/AurIndexStore.cs` downloads, streams and caches the complete AUR
+  metadata archive into a compact TSV.
+- `Core/RepoBaseline.cs` and `Core/RepoPackageIndex.cs` implement the official
+  repository new-package filter and its offline fallback.
+- `Core/PackageTags.cs`, `Core/PackageLanguages.cs` and
+  `Core/DesktopAppIndex.cs` provide custom tags, language prefixes and the
+  derived desktop-app tag.
+- `ViewModels/MainWindowViewModel.Maintenance.cs`, `SoftwareHistoryView` and
+  `SnapshotsView` back the inline maintenance, history and snapshot pages.
+- `ViewModels/BulkObservableCollection.cs` replaces the package list in one
+  reset so the 100k+ AUR rows do not trigger per-item change storms.
 
 ## Build and publish
 
@@ -149,6 +164,45 @@ entry from an older install may need to be unpinned and pinned once more.
    characters in its name and confirm that the generated file uses a cleaned
    basename (or `quickpackage-<id>.desktop`) and still contains
    `StartupWMClass`.
+
+## Manual verification: AUR and new-package filters
+
+1. Enable **Load the complete AUR index**, open the **AUR** scope and confirm
+   the first visit downloads the archive and the list contains the complete
+   catalogue. Reopen the scope within 24 hours and confirm the local cache is
+   used instead of a new download.
+2. Check that AUR rows show votes/popularity and an out-of-date pill where
+   applicable, and that the details pane shows votes, popularity, maintainer,
+   first submission and last modification.
+3. Confirm the AUR scope starts sorted by popularity descending, and that
+   leaving it restores the previous repository sort.
+4. Apply the AUR 7/30/60-day first-submission filter and compare the row
+   counts with the cached TSV.
+5. On a pacman system, use **All packages → new in the repository** and
+   confirm the first use downloads the historical archive baseline. Verify
+   that packages from derivative repositories are never included.
+6. Disable **Show newly added repository packages filter**, restart, and
+   confirm the filter is hidden and no baseline download is attempted.
+7. Disable **Load the complete AUR index** and confirm the AUR scope falls
+   back to installed AUR packages without downloading the archive.
+
+## Manual verification: tags and layout memory
+
+1. Add a custom tag and a favourite to an installed package, then uninstall
+   it. Confirm the tags remain in the software history and tag filter, and
+   that `package-tags.json` contains the entry.
+2. Enable and disable **Tag desktop applications**, **Tag language packages**
+   and **Tag packages built over a year ago** in Preferences and confirm the
+   tags disappear and reappear without a restart.
+3. Confirm a `python-*` package gets the Python tag while the `python`
+   runtime does not, and that `yt-dlp` does not get a guessed language tag.
+4. Resize the window, the sidebar and the activity log, restart, and confirm
+   all three sizes are restored.
+5. Turn off **Remember window size**, restart, and confirm the default
+   1320×820 size. Restore the setting afterwards.
+6. Move the saved window size outside the current work area (or disconnect a
+   monitor) and confirm the app falls back to the default instead of opening
+   off screen.
 
 ## Manual verification: APT and pacman
 

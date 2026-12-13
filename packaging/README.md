@@ -138,8 +138,15 @@ $XDG_CONFIG_HOME/me.whynbnb.QuickPackage/quickpackage-snapshots.json
 $XDG_CONFIG_HOME/me.whynbnb.QuickPackage/quickpackage-snapshot-prefs.json
 $XDG_DATA_HOME/me.whynbnb.QuickPackage/appimages
 $XDG_DATA_HOME/me.whynbnb.QuickPackage/package-catalog.json
+$XDG_DATA_HOME/me.whynbnb.QuickPackage/package-tags.json
 $XDG_DATA_HOME/me.whynbnb.QuickPackage/snapshot-icons
+$XDG_DATA_HOME/me.whynbnb.QuickPackage/aur-index
+$XDG_DATA_HOME/me.whynbnb.QuickPackage/repo-baseline
+$XDG_DATA_HOME/me.whynbnb.QuickPackage/repo-package-first-seen.tsv
 ```
+
+The tag file and the AUR/repository caches are recreated as needed; copying
+`package-tags.json` preserves custom tags and favourites.
 
 The application intentionally does not contain migration code. A one-time
 helper moves a local profile and rewrites the absolute paths stored in the

@@ -36,21 +36,35 @@ uses one system manager: pacman **or** APT, never both.
 
 ## Highlights
 
-- **Unified package browsing** — installed, not installed and all packages,
-  search, origin/group/reason filters, update and orphan views.
+- **Unified package browsing** — all, installed and not-installed views,
+  search, origin/group/reason/tag filters and an update view.
+- **Complete AUR catalogue** — a dedicated AUR scope browses the full AUR
+  metadata index, with votes, popularity, out-of-date state and AUR-specific
+  sorting. The index is optional, cached for a day and loaded on first use.
+- **New-package discovery** — 7/30/60-day filters for packages newly added to
+  the official Arch repositories and for newly submitted AUR packages.
+  Derivative and third-party repositories are never included.
+- **Tags and favourites** — persistent custom tags, a favourite marker,
+  automatic desktop-app and language-package tags, and a filter for untagged
+  packages.
 - **Safe transactions** — pacman `--print` and `apt-get -s` previews show
   dependencies, removals, download size and disk change before you confirm.
 - **Install, remove, update, reinstall, download-only, downgrade and local
   packages** — `.pkg.tar.*` on pacman systems and `.deb` on APT systems.
 - **Isolated backends** — Flatpak, cargo, mise, rustup and fvm each have
   their own list, update badge and actions.
-- **Snapshots and history** — capture installed sets, compare versions, and
-  restore missing packages; the software history centre remembers software
-  even after it is uninstalled.
+- **Maintenance centre** — orphan removal, package-cache cleanup with the full
+  cached lists, transaction history, Arch news and mirror status in one page;
+  Flatpak cleanup stays a separate action.
+- **Snapshots and history** — inline pages for capturing installed sets,
+  comparing versions, restoring missing packages and remembering software
+  after it is uninstalled.
 - **Flatpak permission editing** — a dedicated window for the per-application
   user override layer and dynamic portal permissions.
 - **AppImage manager** — inspect and integrate AppImages, with embedded
   metadata used for versions and desktop entries.
+- **Remembered layout** — window size, sidebar width, master/detail split and
+  activity log height are restored safely between sessions.
 - **Desktop integration** — HTTP/SOCKS5 proxies per backend, sudo prompts in
   the app, retries and timeouts, activity log, light/dark themes, Wayland and
   X11, English and Simplified Chinese UI.
@@ -120,6 +134,7 @@ full text.
 QuickPackage.slnx              solution
 src/QuickPackage/              Avalonia application
 data/                          desktop entry, AppStream metadata and icons
+packaging/                     release channels and package builders
 docs/en, docs/zh-CN            detailed bilingual documentation
 ```
 

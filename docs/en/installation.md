@@ -115,7 +115,10 @@ sudo gtk-update-icon-cache -f -t /usr/share/icons/hicolor
 - On a fresh configuration it enables the system manager that is actually
   present. pacman and APT are alternatives, so a normal machine enables only
   one of them.
-- Open **Diagnose backends** if the toolbar reports missing tools. See
+- The complete AUR index is downloaded lazily the first time the **AUR**
+  scope is opened. The repository new-package filter downloads its historical
+  baseline the first time a 7/30/60-day window is selected.
+- Open **Help → Diagnose backends** if the toolbar reports missing tools. See
   [Troubleshooting](troubleshooting.md).
 - On APT systems, press **Sync databases** before checking for updates if the
   local package lists have never been refreshed.
@@ -138,7 +141,8 @@ rm -rf ~/.local/share/me.whynbnb.QuickPackage
 ```
 
 These directories contain user configuration, snapshots, the software
-history catalogue and managed AppImages. Back them up before deleting.
+history catalogue, custom tags, managed AppImages and optional AUR/repository
+caches. Back them up before deleting.
 
 For a system-wide install, remove `/opt/quickpackage`, the launcher in
 `/usr/local/bin`, the desktop entry and the icon files instead.

@@ -11,11 +11,24 @@ src/QuickPackage/Views/        AXAML 窗口和视图
 src/QuickPackage/Assets/       嵌入的应用资源
 data/                          桌面入口、AppStream 元数据和图标
 docs/en, docs/zh-CN            双语详细文档
+packaging/                     发布通道和打包脚本
 ```
 
 应用目标为 .NET 10、C# 14 和 Avalonia 12。软件包操作由 `PackageManager`
 协调；APT 侧查询和辅助方法位于 `PackageManager.Apt.cs`，发行版信息位于
 `SystemInfo`。
+
+值得了解的功能组件：
+
+- `Core/AurIndexStore.cs` 下载、流式解析并缓存完整 AUR 元数据快照为紧凑 TSV。
+- `Core/RepoBaseline.cs` 和 `Core/RepoPackageIndex.cs` 实现官方仓库新增过滤器
+  及其离线回退。
+- `Core/PackageTags.cs`、`Core/PackageLanguages.cs` 和
+  `Core/DesktopAppIndex.cs` 提供自定义标签、语言前缀和派生桌面应用标签。
+- `ViewModels/MainWindowViewModel.Maintenance.cs`、`SoftwareHistoryView` 和
+  `SnapshotsView` 支撑内嵌的维护、历史和快照页面。
+- `ViewModels/BulkObservableCollection.cs` 一次性替换软件包列表，避免 10 万+
+  AUR 行逐项触发变更通知。
 
 ## 构建与发布
 
@@ -123,6 +136,33 @@ QuickPackage 的桌面文件绝不会被覆盖。
 8. 检查内嵌 desktop 文件名包含空格或其他不安全字符的 AppImage，确认生成文件
    使用清理后的 basename（或 `quickpackage-<id>.desktop`），且仍包含
    `StartupWMClass`。
+
+## 手动验证：AUR 与新增软件包过滤
+
+1. 开启**加载完整 AUR 索引**，打开 **AUR** 作用域，确认首次访问会下载快照，
+   并列出完整目录。24 小时内再次进入，确认使用本地缓存而不重新下载。
+2. 确认 AUR 行显示投票数/热度，适用时显示过期标签；详情页显示投票数、热度、
+   维护者、提交时间和最后更新时间。
+3. 确认 AUR 作用域默认按热度降序；离开后恢复之前的仓库排序。
+4. 应用 AUR 7/30/60 天首次提交过滤，并与缓存 TSV 的行数比较。
+5. 在 pacman 系统上打开**全部包 → 新增软件包**，确认首次使用会下载历史基线；
+   确认衍生仓库中的包永远不会出现。
+6. 关闭**显示仓库新增软件包过滤**并重启，确认过滤器隐藏且不会尝试下载基线。
+7. 关闭**加载完整 AUR 索引**，确认 AUR 作用域回退为已安装的 AUR 包，并且不
+   下载快照。
+
+## 手动验证：标签与布局记忆
+
+1. 给已安装包添加自定义标签和收藏，然后卸载它。确认标签仍出现在软件历史、
+   标签过滤器和 `package-tags.json` 中。
+2. 在设置中分别开关**标记桌面应用**、**标记语言包**和
+   **为构建超过 1 年的软件包显示标签**，确认标签无需重启即可消失和恢复。
+3. 确认 `python-*` 包获得 Python 标签，而 `python` 运行时不会；`yt-dlp`
+   不会获得猜测的语言标签。
+4. 调整窗口、侧边栏和活动日志大小，重启后确认三者都恢复。
+5. 关闭**记住窗口大小**并重启，确认使用默认 1320×820；随后恢复设置。
+6. 把保存的窗口尺寸移到当前工作区之外（或断开显示器），确认应用回退到默认
+   大小而不是打开在屏幕之外。
 
 ## 手动验证：APT 与 pacman
 

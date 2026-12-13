@@ -2,8 +2,8 @@
 
 ## 先看诊断
 
-从侧边栏或帮助菜单打开**诊断后端**。它会列出所有已启用后端需要的工具、
-是否必需以及是否找到。缺少必需工具时工具栏也会显示警告图标。
+从 **帮助 → 后端诊断** 打开。它会列出所有已启用后端需要的工具、是否必需以及
+是否找到。缺少必需工具时工具栏也会显示警告图标。
 
 常见要求：
 
@@ -26,6 +26,32 @@ Debian/Ubuntu 仓库里有一个二进制也叫 `pacman` 的游戏。QuickPackag
 `/etc/pacman.conf` 和 `/var/lib/pacman` 同时存在，因此游戏不会误选 pacman 后端。
 
 只提供 `apt-get` 而没有 dpkg 的 apt-rpm 系统不受支持，诊断会提示缺失 dpkg 工具。
+
+## AUR 作用域为空或不完整
+
+完整 AUR 目录是可选项，会在首次进入 AUR 作用域时延迟加载。
+
+1. 检查设置中的**加载完整 AUR 索引**。关闭时，AUR 作用域会有意只显示已安装的
+   AUR 包。
+2. 首次访问会下载官方元数据快照（约 11 MB，缓存 24 小时）并转换为本地缓存；
+   慢网络下可能需要几秒钟。
+3. 下载失败时活动日志会显示失败的 URL；有旧缓存时会继续使用。
+4. 删除 `$XDG_DATA_HOME/me.whynbnb.QuickPackage/aur-index` 可强制重新下载。
+5. AUR 新增过滤器只在索引加载后显示，离开 AUR 作用域时会重置。
+
+## 新增软件包过滤器为空或结果不对
+
+在 pacman 系统上，**新增软件包**会把当前同步目录与 60 天前的 Arch Linux
+Archive 仓库数据库比较。
+
+- 只考虑 Arch 官方仓库。`endeavouros`、`chaotic-aur` 等衍生或第三方仓库中的包
+  永远不会匹配。
+- 首次使用会下载历史索引并缓存。网络较慢或被屏蔽时，下载完成前列表会保持为空。
+- 出现之前未知的官方包名或超过 7 天后，缓存会刷新。
+- 删除 `$XDG_DATA_HOME/me.whynbnb.QuickPackage/repo-baseline` 和
+  `repo-package-first-seen.tsv` 可重置过滤器。
+- 关闭**显示仓库新增软件包过滤**会停止下载和本地索引更新。
+- 该过滤器只在**全部包**和**未安装**中提供；切换到已安装或更新作用域时会重置。
 
 ## sudo 密码或权限问题
 
@@ -55,9 +81,41 @@ APT 升级只对选中的包执行 `apt-get install --only-upgrade`，不会升�
 如果 `pacman -Qu` 结果为空或过旧，先点击**同步数据库**，再检查更新。同步数据库
 后应执行完整的 `pacman -Syu`，避免部分升级。
 
+## 缓存清理没有释放空间
+
+打开**系统维护 → 缓存清理**。该标签页显示系统缓存大小；安装了 `paru` 或 `yay`
+时还显示 AUR 助手缓存。
+
+- **清理未安装包**删除已不再安装的缓存包。
+- **保留最新版本**在有 `paccache` 时使用它。
+- **全部清理**清空包缓存，包括 AUR 助手的克隆目录和构建包。
+- Flatpak 运行时清理是独立动作：使用**软件包 → Flatpak 清理**。
+- 包管理器或助手可能持有锁；先结束正在运行的事务再重试。
+
+## 窗口大小或侧边栏宽度没有恢复
+
+窗口大小记忆是一个设置项（**记住窗口大小**，默认开启）。
+
+- 保存的尺寸不再适合当前工作区时会放弃恢复，改用默认的 1320×820。更换显示器
+  或缩放比例后出现这种情况是正常的。
+- 关闭该设置会清除已保存的尺寸。
+- 从 `quickpackagerc` 删除 `WindowWidth`、`WindowHeight` 或 `SidebarWidth`
+  可重置几何信息。
+- 侧边栏宽度限制在 150–360 px，窗口很窄时会自动收紧。
+
+## 标签缺失或不符合预期
+
+- **桌面应用**来自已安装包的 `.desktop` 入口，不会应用到未安装包。
+- 语言标签只覆盖 `python-`、`haskell-`、`perl-`、`ruby-` 包名前缀。它们标识
+  语言包，而不是应用是用哪种语言编写的；语言运行时本身不标记。
+- 构建时间警告只用于构建超过一年的 pacman/AUR 包。
+- 自定义标签和收藏保存在 `package-tags.json`，卸载后仍然保留。删除该文件可
+  重置它们。
+
 ## 镜像状态隐藏或为空
 
-镜像状态会把 pacman mirrorlist 与 Arch 官方镜像状态源匹配。
+镜像状态会把 pacman mirrorlist 与 Arch 官方镜像状态源匹配。可从
+**帮助 → 镜像状态** 和维护页面打开。
 
 - APT 系统上 Arch news 和镜像状态都会隐藏。
 - Manjaro、CachyOS 等使用自己镜像集的衍生版，如果 mirrorlist 不包含 Arch
@@ -68,7 +126,8 @@ APT 升级只对选中的包执行 `apt-get install --only-upgrade`，不会升�
 ## 没有 Arch news
 
 Arch news 和镜像状态是 Arch 专属入口，在 APT 系统上隐藏。在 pacman 系统上，
-检查来源选择器（官方英文或 Arch Linux CN 中文）以及代理设置。
+检查来源选择器（官方英文或 Arch Linux CN 中文）以及代理设置。它们位于
+**帮助**菜单和维护页面中。
 
 ## 超时和网络失败
 
@@ -109,7 +168,7 @@ Arch news 和镜像状态是 Arch 专属入口，在 APT 系统上隐藏。在 p
 - pacman 事务：`/var/log/pacman.log`。
 - APT 事务：`/var/log/apt/history.log`。
 - 配置：`$XDG_CONFIG_HOME/me.whynbnb.QuickPackage/quickpackagerc`。
-- 数据与快照：见[配置参考](configuration.md)。
+- 数据、标签和缓存：见[配置参考](configuration.md)。
 
 ## 重置损坏的配置
 
@@ -118,4 +177,8 @@ Arch news 和镜像状态是 Arch 专属入口，在 APT 系统上隐藏。在 p
 - 设置：`quickpackagerc`；
 - 快照：`quickpackage-snapshots.json`；
 - 快照偏好：`quickpackage-snapshot-prefs.json`；
-- 软件历史：`$XDG_DATA_HOME/me.whynbnb.QuickPackage/package-catalog.json`。
+- 软件历史：`$XDG_DATA_HOME/me.whynbnb.QuickPackage/package-catalog.json`；
+- 标签与收藏：`$XDG_DATA_HOME/me.whynbnb.QuickPackage/package-tags.json`；
+- AUR 缓存：`$XDG_DATA_HOME/me.whynbnb.QuickPackage/aur-index`；
+- 新增软件包缓存：`$XDG_DATA_HOME/me.whynbnb.QuickPackage/repo-baseline`
+  和 `repo-package-first-seen.tsv`。

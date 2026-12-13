@@ -2,10 +2,9 @@
 
 ## Start with diagnostics
 
-Open **Diagnose backends** from the sidebar or the Help menu. It lists every
-tool the enabled backends need, whether it is required or optional, and
-whether it was found. The toolbar also shows a warning icon when a required
-tool is missing.
+Open **Help → Diagnose backends**. It lists every tool the enabled backends
+need, whether it is required or optional, and whether it was found. The
+toolbar also shows a warning icon when a required tool is missing.
 
 Common requirements:
 
@@ -31,6 +30,41 @@ cannot select the pacman backend.
 
 apt-rpm systems that provide `apt-get` without dpkg are not supported; the
 diagnostics will report the missing dpkg tools.
+
+## The AUR scope is empty or incomplete
+
+The complete AUR catalogue is optional and lazily loaded on the first visit
+to the AUR scope.
+
+1. Check **Load the complete AUR index** in Preferences. When it is off, the
+   AUR scope intentionally shows installed AUR packages only.
+2. The first visit downloads the official metadata archive (about 11 MB,
+   cached for 24 hours) and converts it to a local cache. It can take a few
+   seconds on a slow connection.
+3. The activity log reports the failing URL if the download fails. A stale
+   cache is reused when available.
+4. Delete `$XDG_DATA_HOME/me.whynbnb.QuickPackage/aur-index` to force a new
+   download.
+5. The AUR new-package filter appears only after the index has loaded and
+   resets whenever you leave the AUR scope.
+
+## The new-package filter is empty or wrong
+
+On pacman systems, **new in repository** compares the current sync catalogue
+with an Arch Linux Archive repository database from 60 days ago.
+
+- Only official Arch repositories are considered. Packages from derivative or
+  third-party repositories such as `endeavouros` or `chaotic-aur` never match.
+- The first use downloads the historical index and caches it. A slow or
+  blocked network leaves the list empty until the download completes.
+- The cache is refreshed when a previously unknown official package name
+  appears or after seven days.
+- Delete `$XDG_DATA_HOME/me.whynbnb.QuickPackage/repo-baseline` and
+  `repo-package-first-seen.tsv` to reset the filter.
+- Disabling **Show newly added repository packages filter** stops the
+  downloads and local index updates.
+- The filter is only available in **All packages** and **Not installed**; it
+  resets when you move to an installed or update scope.
 
 ## sudo password or permission problems
 
@@ -66,10 +100,50 @@ If `pacman -Qu` reports an outdated or empty result, sync the databases first
 (**Sync databases**), then check for updates again. A full `pacman -Syu`
 should follow a database sync to avoid a partial upgrade.
 
+## Cache cleanup does not free space
+
+Open **System maintenance → Cache cleanup**. The tab reports the system cache
+size and the AUR helper cache when `paru` or `yay` is installed.
+
+- **Clean uninstalled packages** removes cached packages that are no longer
+  installed.
+- **Keep the latest versions** uses `paccache` when available.
+- **Clean all** empties the package cache, including the AUR helper's clone
+  directories and built packages.
+- Flatpak runtime cleanup is separate: use **Packages → Flatpak cleanup**.
+- A package manager or helper can hold its lock; close a running transaction
+  and retry.
+
+## Window size or sidebar width is not restored
+
+Window size memory is a setting (**Remember window size**, default on).
+
+- A saved size that no longer fits the current work area is discarded and the
+  default 1320×820 is used. This is expected after changing monitors or
+  scaling.
+- Turning the setting off clears the saved size.
+- Delete `WindowWidth`, `WindowHeight` or `SidebarWidth` from
+  `quickpackagerc` to reset the geometry.
+- The sidebar width is clamped to 150–360 px and shrinks on very narrow
+  windows.
+
+## Tags are missing or unexpected
+
+- **Desktop app** is derived from installed packages' `.desktop` entries and
+  is never applied to uninstalled packages.
+- Language tags only cover `python-`, `haskell-`, `perl-` and `ruby-`
+  package-name prefixes. They identify language packages, not the language an
+  application is written in; the runtime itself is excluded.
+- The build-age pill only applies to pacman/AUR packages built over a year
+  ago.
+- Custom tags and favourites live in `package-tags.json` and survive
+  uninstallation. Delete that file to reset them.
+
 ## Mirror status is hidden or empty
 
 Mirror status matches the configured pacman mirrorlist against the official
-Arch mirror status feed.
+Arch mirror status feed. It is available from **Help → Mirror status** and
+the maintenance page.
 
 - On APT systems both Arch news and mirror status are hidden.
 - On Manjaro, CachyOS and other derivatives that maintain their own mirror
@@ -83,7 +157,8 @@ Arch mirror status feed.
 
 Arch news and mirror status are Arch-only entries and are hidden on APT
 systems. On pacman systems, check the source selector (official English or
-Arch Linux CN Chinese) and the proxy settings.
+Arch Linux CN Chinese) and the proxy settings. They are available under
+**Help** and in the maintenance page.
 
 ## Timeouts and network failures
 
@@ -129,7 +204,7 @@ behavior. Only the affected backends are reloaded and no update check is run.
 - pacman transactions: `/var/log/pacman.log`.
 - APT transactions: `/var/log/apt/history.log`.
 - Configuration: `$XDG_CONFIG_HOME/me.whynbnb.QuickPackage/quickpackagerc`.
-- Data and snapshots: see [Configuration](configuration.md).
+- Data, tags and caches: see [Configuration](configuration.md).
 
 ## Reset a broken configuration
 
@@ -138,4 +213,9 @@ Back up the files first, then remove the relevant one:
 - settings: `quickpackagerc`;
 - snapshots: `quickpackage-snapshots.json`;
 - snapshot preference: `quickpackage-snapshot-prefs.json`;
-- software history: `$XDG_DATA_HOME/me.whynbnb.QuickPackage/package-catalog.json`.
+- software history: `$XDG_DATA_HOME/me.whynbnb.QuickPackage/package-catalog.json`;
+- tags and favourites:
+  `$XDG_DATA_HOME/me.whynbnb.QuickPackage/package-tags.json`;
+- AUR cache: `$XDG_DATA_HOME/me.whynbnb.QuickPackage/aur-index`;
+- new-package caches: `$XDG_DATA_HOME/me.whynbnb.QuickPackage/repo-baseline`
+  and `repo-package-first-seen.tsv`.

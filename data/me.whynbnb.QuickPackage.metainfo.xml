@@ -11,6 +11,9 @@
     <ul>
       <li>pacman, APT (Debian/Ubuntu), AUR (paru/yay), Flatpak and cargo backends</li>
       <li>the active system package manager (pacman/AUR or APT) in the main view, with isolated Flatpak, cargo, mise, rustup and fvm views in the sidebar</li>
+      <li>complete AUR catalogue with votes, popularity and 7/30/60-day new-package filters</li>
+      <li>safe transaction previews, snapshots, package/software history and a maintenance centre</li>
+      <li>custom tags, favourites and automatic desktop-app/language tags</li>
       <li>Update detection with available versions</li>
       <li>HTTP/SOCKS5 proxy support, light/dark themes and English/Chinese UI</li>
     </ul>
