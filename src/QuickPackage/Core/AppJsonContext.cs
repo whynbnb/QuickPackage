@@ -14,4 +14,5 @@ namespace QuickPackage.Core;
 [JsonSerializable(typeof(PackageTagStore))]
 [JsonSerializable(typeof(List<PackageSnapshot>))]
 [JsonSerializable(typeof(List<AppImageEntry>))]
+[JsonSerializable(typeof(AurMetaJson))]
 internal sealed partial class AppJsonContext : JsonSerializerContext;

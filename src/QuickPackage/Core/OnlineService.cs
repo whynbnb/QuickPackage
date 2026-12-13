@@ -18,7 +18,7 @@ public sealed class OnlineService
 
     public void SetProxy(ProxySettings proxy) => _proxy = proxy;
 
-    private HttpClient CreateClient(Backend backend, TimeSpan timeout)
+    internal HttpClient CreateClient(Backend backend, TimeSpan timeout)
     {
         var handler = new HttpClientHandler();
         var url = _proxy.Url;

@@ -74,6 +74,9 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _showDesktopAppTag = true;
     private bool _showLanguageTags = true;
     private bool _enableRepoNewFilter = true;
+    private bool _enableFullAur = true;
+    private IReadOnlyList<AurIndexEntry> _aurIndexEntries = [];
+    private Task? _aurIndexTask;
     private DesktopAppIndex _desktopApps = DesktopAppIndex.Empty;
     private readonly RepoPackageIndex _repoNewIndex;
     private HashSet<string>? _repoBaselineNames;
@@ -112,6 +115,7 @@ public partial class MainWindowViewModel : ObservableObject
         _showDesktopAppTag = _config.GetBool("General", "ShowDesktopAppTag", true);
         _showLanguageTags = _config.GetBool("General", "ShowLanguageTags", true);
         _enableRepoNewFilter = _config.GetBool("General", "EnableRepoNewFilter", true);
+        _enableFullAur = _config.GetBool("General", "EnableFullAur", true);
         _languageSetting = _config.GetString("General", "Language", "system");
         LoadBackendSettings();
         LoadIgnoredPackages();
@@ -207,7 +211,7 @@ public partial class MainWindowViewModel : ObservableObject
     /// <summary>File picker patterns for the active system package manager.</summary>
     public bool UsesDebPackages => IsAptSystem;
 
-    public ObservableCollection<PackageItemViewModel> Packages { get; } = [];
+    public BulkObservableCollection<PackageItemViewModel> Packages { get; } = [];
 
     public ObservableCollection<ChipViewModel> Chips { get; } = [];
 
@@ -272,7 +276,8 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private bool _isSearchingRemote;
 
-    private bool SearchAurInScope => _aurEnabled && _activeBackend is null
+    private bool SearchAurInScope => _aurEnabled
+        && _activeBackend == Backend.Aur
         && SystemBackend == Backend.Pacman;
     private bool SearchFlatpakInScope => _flatpakEnabled && _activeBackend == Backend.Flatpak;
 
@@ -286,7 +291,6 @@ public partial class MainWindowViewModel : ObservableObject
 
     public bool CanSearchAur =>
         SearchAurInScope && !IsBusy && !IsSearchingRemote
-        && _selectedChip is ChipKind.Aur or ChipKind.All
         && SearchText.Trim().Length >= 2;
 
     public bool CanSearchFlatpak =>
@@ -712,6 +716,10 @@ public partial class MainWindowViewModel : ObservableObject
             new RelayCommand(() => SelectPackagesSection("installed")));
         AddSidebarItem(PackageNavItems, "not-installed", "○", "Not installed",
             new RelayCommand(() => SelectPackagesSection("not-installed")));
+        // AUR is its own browse scope: the repository scopes above are pacman
+        // only, while Installed still includes installed AUR packages.
+        AddSidebarItem(PackageNavItems, "aur", "◍", "AUR",
+            new RelayCommand(SelectAurSection), packageBackend: Backend.Aur);
         AddSidebarItem(PackageNavItems, "updates", "↑", "Updates",
             new RelayCommand(() => SelectPackagesSection("updates")));
 
@@ -769,6 +777,9 @@ public partial class MainWindowViewModel : ObservableObject
 
     private bool IsOtherBackendEnabled(Backend backend) => backend switch
     {
+        // AUR is an isolated browse scope too, but it lives with the package
+        // scopes instead of the other-backends group.
+        Backend.Aur => _aurEnabled && SystemBackend == Backend.Pacman,
         Backend.Flatpak => _flatpakEnabled,
         Backend.Cargo => _cargoEnabled,
         Backend.Mise => _miseEnabled,
@@ -796,6 +807,13 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _suppressSectionEvents;
     private Backend? _chipSystem;
     private bool _chipAur;
+
+    /// <summary>Opens the AUR scope and starts loading the full index if needed.</summary>
+    private void SelectAurSection()
+    {
+        SelectBackendSection(Backend.Aur);
+        _ = EnsureAurIndexAsync();
+    }
 
     /// <summary>
     /// Sidebar sections are exclusive navigation entries, never toggles:
@@ -1004,7 +1022,9 @@ public partial class MainWindowViewModel : ObservableObject
         var toolScope = IsMaintenanceScope || IsSoftwareHistoryScope || IsSnapshotsScope;
         foreach (var item in PackageNavItems)
             item.IsActive = !toolScope && !IsAppImageScope
-                && _activeBackend is null && item.Key == section;
+                && (_activeBackend is null
+                    ? item.Key == section
+                    : item.PackageBackend == _activeBackend);
         foreach (var item in BackendNavItems)
             item.IsActive = !toolScope
                 && (IsAppImageScope
@@ -1320,6 +1340,121 @@ public partial class MainWindowViewModel : ObservableObject
             UpdateCounters();
             NotifyFilterState();
         }
+    }
+
+    // --------------------------------------------------------------- AUR index
+
+    /// <summary>
+    /// Starts the full AUR index download once per session. The index powers
+    /// the isolated AUR scope; installed AUR rows keep working without it.
+    /// </summary>
+    private Task EnsureAurIndexAsync()
+    {
+        if (!_enableFullAur || !_aurEnabled || SystemBackend != Backend.Pacman)
+            return Task.CompletedTask;
+        return _aurIndexTask ??= LoadAurIndexAsync();
+    }
+
+    private async Task LoadAurIndexAsync()
+    {
+        var announce = _activeBackend == Backend.Aur;
+        if (announce)
+            StatusMessage = Loc.T("Loading the AUR index…");
+        try
+        {
+            // The archive download and the JSON/TSV parsing are CPU and disk
+            // work; keep them off the UI thread and merge the finished list once.
+            var entries = await Task.Run(
+                () => AurIndexStore.LoadOrFetchAsync(
+                    _online, CancellationToken.None));
+            // The feature or the backend may have been switched off while the
+            // archive was downloading; in that case discard the result.
+            if (!_enableFullAur || !_aurEnabled || SystemBackend != Backend.Pacman)
+            {
+                _aurIndexTask = null;
+                return;
+            }
+            if (entries.Count == 0)
+            {
+                _aurIndexTask = null;
+                if (announce || _activeBackend == Backend.Aur)
+                    StatusMessage = Loc.T("Could not load the AUR index");
+                return;
+            }
+            _aurIndexEntries = entries;
+            MergeFullAurEntries();
+            ApplyFilter();
+            SyncFilterSelection();
+            UpdateCounters();
+            UpdateSidebarState();
+            NotifyFilterState();
+            if (SelectedPackage is { Model.Backend: Backend.Aur })
+                RebuildDetail(SelectedPackage);
+            if (announce || _activeBackend == Backend.Aur)
+                StatusMessage = Loc.T("Loaded %1 AUR packages", entries.Count);
+        }
+        catch (Exception exception)
+        {
+            _aurIndexTask = null;
+            if (announce || _activeBackend == Backend.Aur)
+                StatusMessage = exception.Message;
+        }
+    }
+
+    /// <summary>
+    /// Adds the uninstalled AUR index rows to the shared package list. Installed
+    /// AUR rows are kept as-is, but gain the votes/popularity metadata that only
+    /// the AUR archive carries.
+    /// </summary>
+    private void MergeFullAurEntries()
+    {
+        if (!_enableFullAur || !_aurEnabled || _aurIndexEntries.Count == 0)
+            return;
+
+        var existing = new Dictionary<string, PackageItemViewModel>(
+            StringComparer.Ordinal);
+        foreach (var item in _all)
+        {
+            if (item.Model.Backend == Backend.Aur)
+                existing[item.Model.Name] = item;
+        }
+
+        foreach (var entry in _aurIndexEntries)
+        {
+            if (existing.TryGetValue(entry.Name, out var item))
+            {
+                if (!item.Model.Installed)
+                    continue;
+                var model = item.Model;
+                model.Votes = entry.Votes;
+                model.Popularity = entry.Popularity;
+                if (model.Maintainer.Length == 0)
+                    model.Maintainer = entry.Maintainer;
+                if (model.Url.Length == 0)
+                    model.Url = entry.Url;
+                continue;
+            }
+            var row = CreatePackageItem(entry.ToPackage());
+            row.PropertyChanged += OnPackagePropertyChanged;
+            _all.Add(row);
+            existing[entry.Name] = row;
+        }
+    }
+
+    private void RemoveFullAurEntries()
+    {
+        for (var i = _all.Count - 1; i >= 0; --i)
+        {
+            var model = _all[i].Model;
+            if (model.Backend != Backend.Aur || model.Installed || model.RemoteSearch)
+                continue;
+            _all[i].PropertyChanged -= OnPackagePropertyChanged;
+            _all.RemoveAt(i);
+        }
+        _aurIndexEntries = [];
+        _aurIndexTask = null;
+        if (SelectedPackage is not null && !_all.Contains(SelectedPackage))
+            SelectedPackage = null;
     }
 
     // -------------------------------------------------------------- tag filter
@@ -1849,6 +1984,8 @@ public partial class MainWindowViewModel : ObservableObject
 
         await Task.Delay(350);
         await RefreshAsync();
+        // The AUR archive is only loaded when the AUR scope is first opened;
+        // users who never browse it pay neither the download nor the memory.
         if (_checkUpdatesOnStart)
             await CheckUpdatesAsync();
     }
@@ -1890,6 +2027,8 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(UsesDebPackages));
         OnPropertyChanged(nameof(ShowBackendHint));
         OnPropertyChanged(nameof(ShowEmpty));
+        if (_sidebarItems.TryGetValue("aur", out var aurNav))
+            aurNav.IsVisible = _aurEnabled && SystemBackend == Backend.Pacman;
         NotifyScopeUi();
     }
 
@@ -1911,9 +2050,9 @@ public partial class MainWindowViewModel : ObservableObject
         }
         else
         {
+            // AUR has its own sidebar scope, so the main chips only describe
+            // the system repository packages.
             AddChip(ChipKind.Pacman, BackendInfo.DisplayName(Backend.Pacman));
-            if (_aurEnabled)
-                AddChip(ChipKind.Aur, Loc.T("AUR"));
         }
         SelectChip(ChipKind.All);
         _chipSystem = SystemBackend;
@@ -2174,7 +2313,14 @@ public partial class MainWindowViewModel : ObservableObject
         };
 
         filtered.Sort((left, right) => ComparePackages(key, numericKeys, dateKeys, left, right));
-        SynchronizePackages(filtered);
+        // The complete AUR scope holds six figures of rows. Synchronizing that
+        // item by item would raise one notification per row; replace it once.
+        // The current list matters too: narrowing 130,000 rows to 10,000 would
+        // otherwise remove 120,000 items one notification at a time.
+        if (filtered.Count > 20_000 || Packages.Count > 20_000)
+            Packages.ReplaceAll(filtered);
+        else
+            SynchronizePackages(filtered);
         OnPropertyChanged(nameof(ShowEmpty));
     }
 
@@ -2409,6 +2555,15 @@ public partial class MainWindowViewModel : ObservableObject
             if (!IsCoreBackend(backend))
                 return false;
 
+            // "All packages" and "Not installed" describe repository packages.
+            // AUR has its own scope; only installed AUR rows join Installed and
+            // Updates, where the user expects to see everything installed.
+            if (backend == Backend.Aur
+                && _installState != InstallStateFilter.Installed)
+            {
+                return false;
+            }
+
             if (!MatchesReason(item))
                 return false;
 
@@ -2461,7 +2616,13 @@ public partial class MainWindowViewModel : ObservableObject
             var model = item.Model;
             // The system-backend chips describe the rows the current install-
             // state filter can show, so the default view keeps installed counts.
-            if (MatchesInstallState(item) && IsCoreBackend(model.Backend))
+            // Uninstalled AUR rows belong to the separate AUR scope and must
+            // not inflate the repository counters.
+            var countedByMainChips = _activeBackend is not null
+                || model.Backend != Backend.Aur
+                || _installState == InstallStateFilter.Installed;
+            if (MatchesInstallState(item) && IsCoreBackend(model.Backend)
+                && countedByMainChips)
             {
                 if (model.Backend == Backend.Aur)
                 {
@@ -2520,7 +2681,6 @@ public partial class MainWindowViewModel : ObservableObject
         {
             SetChipLabel(ChipKind.Pacman,
                 ChipText(Loc.T("Pacman"), system, systemUpdates));
-            SetChipLabel(ChipKind.Aur, ChipText(Loc.T("AUR"), aur, aurUpdates));
         }
 
         // Origin chips sit in the same row and count the rows their own filter
@@ -2532,6 +2692,10 @@ public partial class MainWindowViewModel : ObservableObject
             var model = item.Model;
             if (!IsCoreBackend(model.Backend) || !MatchesChip(item)
                 || !MatchesInstallState(item) || model.Origin.Length == 0)
+                continue;
+            // The origin chips live in the main scope; the AUR scope hides them.
+            if (_activeBackend is null && model.Backend == Backend.Aur
+                && _installState != InstallStateFilter.Installed)
                 continue;
             originTotals.TryGetValue(model.Origin, out var totals);
             originTotals[model.Origin] = (
@@ -2686,6 +2850,7 @@ public partial class MainWindowViewModel : ObservableObject
             // than leaving the list silently empty.
             if (GroupFilter.Length > 0 && !_all.Any(item => item.HasGroup(GroupFilter)))
                 GroupFilter = string.Empty;
+            MergeFullAurEntries();
             RebuildOriginChips();
             EnsureRepoBaseline();
             ApplyFilter();
@@ -2785,6 +2950,7 @@ public partial class MainWindowViewModel : ObservableObject
                 ApplyUpdatesToModels();
             if (GroupFilter.Length > 0 && !_all.Any(item => item.HasGroup(GroupFilter)))
                 GroupFilter = string.Empty;
+            MergeFullAurEntries();
             RebuildOriginChips();
             EnsureRepoBaseline();
             ApplyFilter();
@@ -3162,7 +3328,9 @@ public partial class MainWindowViewModel : ObservableObject
         var backend = item.Model.Backend;
         if (_activeBackend != backend)
         {
-            if (IsCoreBackend(backend))
+            if (backend == Backend.Aur && !item.Model.Installed)
+                SelectAurSection();
+            else if (IsCoreBackend(backend))
                 SelectPackagesSection(item.Model.Installed ? "installed" : "not-installed");
             else
                 SelectBackendSection(backend);
@@ -4192,6 +4360,26 @@ public partial class MainWindowViewModel : ObservableObject
             UpdateCounters();
             NotifyFilterState();
             RebuildDetail(SelectedPackage);
+        }
+
+        var enableFullAur = _config.GetBool("General", "EnableFullAur", true);
+        if (enableFullAur != _enableFullAur)
+        {
+            _enableFullAur = enableFullAur;
+            if (!enableFullAur)
+            {
+                RemoveFullAurEntries();
+                ApplyFilter();
+                SyncFilterSelection();
+                UpdateCounters();
+                UpdateSidebarState();
+                NotifyFilterState();
+                RebuildDetail(SelectedPackage);
+            }
+            else
+            {
+                _ = EnsureAurIndexAsync();
+            }
         }
 
         var enableRepoNew = _config.GetBool("General", "EnableRepoNewFilter", true);

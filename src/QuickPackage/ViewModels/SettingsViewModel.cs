@@ -76,6 +76,7 @@ public partial class SettingsViewModel : ObservableObject
         ShowLanguageTags = config.GetBool("General", "ShowLanguageTags", true);
         RememberWindowSize = config.GetBool("General", "RememberWindowSize", true);
         EnableRepoNewFilter = config.GetBool("General", "EnableRepoNewFilter", true);
+        EnableFullAur = config.GetBool("General", "EnableFullAur", true);
         QueryTimeout = Math.Clamp(config.GetInt("General", "CommandTimeout", 30), 5, 600);
         DownloadTimeout = Math.Clamp(
             config.GetInt("General", "DownloadTimeout", 3600), 60, 86_400);
@@ -133,6 +134,10 @@ public partial class SettingsViewModel : ObservableObject
     public string BuildAgeHint => Loc.T(
         "pacman and AUR only; the tag shows the concrete build date.");
     public bool ShowRepoNewSetting => SystemInfo.HasPacmanManager;
+    public bool ShowFullAurSetting => SystemInfo.HasPacmanManager;
+    public string FullAurText => Loc.T("Load the complete AUR index");
+    public string FullAurHint => Loc.T(
+        "Downloads the AUR metadata archive (about 11 MB, at most once a day) so the AUR sidebar scope can list and search every package, not only installed ones. Disabling it keeps only installed AUR packages.");
     public string RepoNewText => Loc.T("Show newly added repository packages filter");
     public string RepoNewHint => Loc.T(
         "Adds the 7/30/60-day “new in repository” filter. The first use downloads a historical Arch Linux Archive index and caches it; disabling prevents the download.");
@@ -212,6 +217,9 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _rememberWindowSize = true;
+
+    [ObservableProperty]
+    private bool _enableFullAur = true;
 
     [ObservableProperty]
     private bool _enableRepoNewFilter = true;
@@ -365,6 +373,7 @@ public partial class SettingsViewModel : ObservableObject
             _config.Set("General", "WindowHeight", 0);
         }
         _config.Set("General", "EnableRepoNewFilter", EnableRepoNewFilter);
+        _config.Set("General", "EnableFullAur", EnableFullAur);
         _config.Set("General", "CommandTimeout", Math.Clamp((int)QueryTimeout, 5, 600));
         _config.Set("General", "DownloadTimeout", Math.Clamp((int)DownloadTimeout, 60, 86_400));
         _config.Set("General", "NetworkRetries", Math.Clamp((int)NetworkRetries, 0, 10));
