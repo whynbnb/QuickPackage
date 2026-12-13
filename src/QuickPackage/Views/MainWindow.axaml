@@ -967,10 +967,14 @@
     <Border Grid.Row="4" Grid.Column="1" Background="{DynamicResource ToolbarBackgroundBrush}"
             BorderThickness="0,1,0,0"
             BorderBrush="{DynamicResource DividerBrush}" Padding="12,4">
-      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
-        <TextBlock Grid.Column="0" Text="{Binding FooterText}" Classes="subtle" FontSize="12"
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+        <!-- The visible-row count makes the effect of every filter obvious. -->
+        <TextBlock Grid.Column="0" Text="{Binding VisibleCountText}" Classes="subtle"
+                   FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"
+                   IsVisible="{Binding ShowPackageUi}"/>
+        <TextBlock Grid.Column="1" Text="{Binding FooterText}" Classes="subtle" FontSize="12"
                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6"
                     VerticalAlignment="Center" IsVisible="{Binding IsBusy}">
           <ProgressBar IsIndeterminate="{Binding !HasProgress}"
                        Value="{Binding ProgressPercent}" Maximum="100"
@@ -982,7 +986,7 @@
                   Command="{Binding StopCommand}"
                   ToolTip.Tip="{Binding L.Stop}"/>
         </StackPanel>
-        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2"
+        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2"
                     VerticalAlignment="Center" IsVisible="{Binding IsLogExpanded}">
           <Button Classes="ghost" Content="{Binding L.CopyLog}" FontSize="11"
                   Padding="8,1" Command="{Binding CopyLogCommand}"/>
@@ -992,7 +996,7 @@
                     IsChecked="{Binding IsLogDetailed, Mode=OneWay}"
                     Click="OnLogDetailsClick" VerticalAlignment="Center"/>
         </StackPanel>
-        <Button Grid.Column="4" Classes="ghost" Padding="8,1"
+        <Button Grid.Column="5" Classes="ghost" Padding="8,1"
                 Command="{Binding ToggleLogCommand}">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <TextBlock Text="{Binding LogChevron}" FontSize="10" VerticalAlignment="Center"/>

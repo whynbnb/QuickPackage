@@ -160,6 +160,10 @@ public partial class MainWindowViewModel : ObservableObject
         LoadSearchHistory();
         RefreshBackendUi();
         UpdateCounters();
+        // The footer mirrors the visible rows, so keep it in sync even when a
+        // batch operation removes rows without re-running the full filter.
+        Packages.CollectionChanged += (_, _) =>
+            OnPropertyChanged(nameof(VisibleCountText));
     }
 
     public LocStrings L { get; }
@@ -977,6 +981,9 @@ public partial class MainWindowViewModel : ObservableObject
         && !_miseEnabled && !_rustupEnabled && !_fvmEnabled;
 
     public bool ShowEmpty => Packages.Count == 0 && !ShowBackendHint;
+
+    /// <summary>The number of rows the current filters leave visible.</summary>
+    public string VisibleCountText => Loc.T("%1 packages", Packages.Count);
 
     // ------------------------------------------------------- install / origin
 
@@ -4710,6 +4717,7 @@ public partial class MainWindowViewModel : ObservableObject
             item.RefreshLocalization();
         RefreshSidebarLabels();
         UpdateCounters();
+        OnPropertyChanged(nameof(VisibleCountText));
         RebuildDetail(SelectedPackage);
         StatusMessage = Loc.T("Ready");
     }
