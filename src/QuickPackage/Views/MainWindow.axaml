@@ -256,6 +256,7 @@
         <ComboBox ItemsSource="{Binding OriginOptions}"
                   SelectedItem="{Binding SelectedOrigin, Mode=TwoWay}"
                   MinWidth="120" FontSize="12" VerticalAlignment="Center"
+                  IsVisible="{Binding ShowOriginFilter}"
                   ToolTip.Tip="{Binding L.OriginFilterHint}"/>
         <ComboBox ItemsSource="{Binding ReasonOptions}"
                   SelectedItem="{Binding SelectedReasonOption, Mode=TwoWay}"

@@ -102,7 +102,17 @@ public partial class PackageItemViewModel : ObservableObject
         ? Model.Version
         : $"{(Model.Version.Length == 0 ? "—" : Model.Version)} → {Model.NewVersion}";
 
-    public bool HasOrigin => Model.Origin.Length > 0;
+    public bool HasOrigin => !HideOrigin && Model.Origin.Length > 0;
+
+    /// <summary>
+    /// Isolated backend scopes only list one backend, so every row shares the
+    /// same origin and repeating it on each row adds no information.
+    /// </summary>
+    [ObservableProperty]
+    private bool _hideOrigin;
+
+    partial void OnHideOriginChanged(bool value)
+        => OnPropertyChanged(nameof(HasOrigin));
 
     public string OriginText => Model.Origin;
 

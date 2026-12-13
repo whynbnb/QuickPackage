@@ -757,6 +757,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ActiveBackendName));
         OnPropertyChanged(nameof(ShowBackendHint));
         OnPropertyChanged(nameof(ShowReasonFilter));
+        OnPropertyChanged(nameof(ShowOriginFilter));
         OnPropertyChanged(nameof(ShowEmpty));
         OnPropertyChanged(nameof(HasActiveFilters));
         NotifySearchAvailability();
@@ -845,6 +846,12 @@ public partial class MainWindowViewModel : ObservableObject
     public bool ShowReasonFilter =>
         _activeBackend is null
         && _selectedChip is ChipKind.Pacman or ChipKind.Aur or ChipKind.Apt;
+
+    /// <summary>
+    /// An isolated backend scope lists a single origin, so the origin filter
+    /// cannot narrow anything and would only take up toolbar space.
+    /// </summary>
+    public bool ShowOriginFilter => _activeBackend is null;
 
     public string ReasonFilterValue => SelectedReasonOption?.Value ?? "any";
 
@@ -1472,6 +1479,9 @@ public partial class MainWindowViewModel : ObservableObject
             item.IsExactMatch = query.Length > 0
                 && string.Equals(item.Model.Name, query, StringComparison.OrdinalIgnoreCase);
             item.LabelInstalledOnly = labelInstalledOnly;
+            // A single-backend scope has one origin; the main scope mixes
+            // repositories, so it keeps the per-row origin.
+            item.HideOrigin = _activeBackend is not null;
             // The list only shows one backend at a time, so repeating it on
             // every row is noise. The main scope hides its system backend but
             // keeps AUR rows labelled because those are mixed in.
