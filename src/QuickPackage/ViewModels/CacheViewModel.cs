@@ -24,14 +24,19 @@ public partial class CacheViewModel : ObservableObject
     private readonly List<CacheEntryViewModel> _systemAll = [];
     private string _nativeArchitecture = string.Empty;
 
-    public CacheViewModel(PackageManager manager, bool refreshOnCreate = true)
+    public CacheViewModel(
+        PackageManager manager, bool refreshOnCreate = true, bool flatpakOnly = false)
     {
         _manager = manager;
+        FlatpakOnly = flatpakOnly;
         IsAptSystem = manager.SystemBackend == Backend.Apt;
         SystemPath = IsAptSystem ? "/var/cache/apt/archives" : "/var/cache/pacman/pkg";
         if (refreshOnCreate)
             _ = RefreshAsync();
     }
+
+    /// <summary>The standalone Flatpak cleanup window only shows Flatpak.</summary>
+    public bool FlatpakOnly { get; }
 
     [ObservableProperty]
     private bool _isBusy;
@@ -85,14 +90,20 @@ public partial class CacheViewModel : ObservableObject
 
     public ObservableCollection<CacheEntryViewModel> AurEntries { get; } = [];
 
-    public string Title => Loc.T("Cache cleanup");
-    public string Subtitle => IsAptSystem
-        ? Loc.T("Clean the local package cache used by APT.")
-        : Loc.T("Clean the local package caches used by pacman and the AUR helper.");
+    public string Title => FlatpakOnly
+        ? Loc.T("Flatpak cleanup")
+        : Loc.T("Cache cleanup");
+    public string Subtitle => FlatpakOnly
+        ? Loc.T("Reclaim disk space by removing unused Flatpak runtimes.")
+        : IsAptSystem
+            ? Loc.T("Clean the local package cache used by APT.")
+            : Loc.T("Clean the local package caches used by pacman and the AUR helper.");
     public string SystemSection => IsAptSystem ? Loc.T("APT cache") : Loc.T("pacman cache");
     public string AurSection => Loc.T("AUR helper cache");
     public string FlatpakSection => Loc.T("Flatpak runtimes");
     public string FlatpakHint => Loc.T("Remove runtimes that are no longer needed by any installed Flatpak application.");
+    public string FlatpakMissingText => Loc.T("Flatpak is not installed");
+    public bool CanCleanFlatpak => HasFlatpak && !IsBusy;
     public string CleanFlatpakText => Loc.T("Remove unused runtimes");
     public string CleanUninstalledText => IsAptSystem
         ? Loc.T("Clean obsolete packages")
@@ -117,6 +128,10 @@ public partial class CacheViewModel : ObservableObject
 
     partial void OnSystemSearchTextChanged(string value) => ApplySystemFilter();
 
+    partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(CanCleanFlatpak));
+
+    partial void OnHasFlatpakChanged(bool value) => OnPropertyChanged(nameof(CanCleanFlatpak));
+
     partial void OnIsAptSystemChanged(bool value)
     {
         OnPropertyChanged(nameof(Subtitle));
@@ -132,6 +147,12 @@ public partial class CacheViewModel : ObservableObject
         IsBusy = true;
         try
         {
+            if (FlatpakOnly)
+            {
+                HasFlatpak = CommandRunner.HasExecutable("flatpak");
+                return;
+            }
+
             var usage = await _manager.GetCacheUsageAsync(CancellationToken.None);
             IsAptSystem = usage.SystemBackend == Backend.Apt;
             SystemPath = usage.SystemPath;
@@ -178,9 +199,12 @@ public partial class CacheViewModel : ObservableObject
         => RunAsync(() => _manager.CleanAurCacheAsync(all, CancellationToken.None));
 
     public Task CleanFlatpakAsync()
-        => RunAsync(() => _manager.CleanFlatpakUnusedAsync(CancellationToken.None));
+        => RunAsync(
+            () => _manager.CleanFlatpakUnusedAsync(CancellationToken.None),
+            Loc.T("Flatpak runtimes cleaned"));
 
-    private async Task RunAsync(Func<Task<CommandRunner.Result>> action)
+    private async Task RunAsync(
+        Func<Task<CommandRunner.Result>> action, string? successText = null)
     {
         if (IsBusy)
             return;
@@ -190,7 +214,7 @@ public partial class CacheViewModel : ObservableObject
         {
             var run = await action();
             StatusMessage = run.Ok
-                ? Loc.T("Cache cleaned")
+                ? successText ?? Loc.T("Cache cleaned")
                 : Loc.T("Failed: %1", Tail(run.Output));
         }
         catch (Exception exception)

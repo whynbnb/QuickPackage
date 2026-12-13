@@ -18,7 +18,7 @@ public interface IDialogService
 
     Task ShowFlatpakPermissionsAsync(FlatpakPermissionsViewModel viewModel);
 
-    Task ShowCacheCleanupAsync(CacheViewModel viewModel);
+    Task ShowFlatpakCleanupAsync(CacheViewModel viewModel);
 
     Task ShowDiagnosticsAsync(DiagnosticsViewModel viewModel);
 

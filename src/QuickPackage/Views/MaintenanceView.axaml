@@ -5,16 +5,11 @@
              x:DataType="vm:MainWindowViewModel">
   <Grid RowDefinitions="Auto,*" RowSpacing="8">
 
-    <Grid ColumnDefinitions="*,Auto" Margin="4,0,4,0">
-      <StackPanel Spacing="2" VerticalAlignment="Center">
-        <TextBlock Text="{Binding L.SystemMaintenance}" Classes="h1"/>
-        <TextBlock Text="{Binding MaintenanceSubtitle}" Classes="subtle" FontSize="12"
-                   TextWrapping="Wrap"/>
-      </StackPanel>
-      <Button Grid.Column="1" Classes="toolbar" Content="{Binding L.FullCacheCleanup}"
-              Command="{Binding CacheCleanupCommand}" VerticalAlignment="Center"
-              ToolTip.Tip="{Binding L.FullCacheCleanupHint}"/>
-    </Grid>
+    <StackPanel Spacing="2" Margin="4,0,4,0" VerticalAlignment="Center">
+      <TextBlock Text="{Binding L.SystemMaintenance}" Classes="h1"/>
+      <TextBlock Text="{Binding MaintenanceSubtitle}" Classes="subtle" FontSize="12"
+                 TextWrapping="Wrap"/>
+    </StackPanel>
 
     <TabControl Grid.Row="1" SelectedIndex="{Binding MaintenanceTabIndex, Mode=TwoWay}">
 
@@ -69,8 +64,8 @@
         </Grid>
       </TabItem>
 
-      <!-- pacman/APT cache and AUR helper cache. Flatpak stays in the full
-           cache cleanup window opened from the header button. -->
+      <!-- pacman/APT cache and AUR helper cache, including the full cached
+           package lists. Flatpak cleanup is a separate menu action. -->
       <TabItem Header="{Binding L.CacheCleanup}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="4">
           <StackPanel Spacing="12">
@@ -109,6 +104,56 @@
                 </StackPanel>
                 <TextBlock Text="{Binding MaintenanceCache.PaccacheHint}" Classes="subtle"
                            FontSize="11" TextWrapping="Wrap"/>
+
+                <Expander Margin="0,4,0,0" IsExpanded="True"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                  <Expander.Header>
+                    <TextBlock Text="{Binding MaintenanceCache.SystemContentsHeader}"
+                               FontSize="12"/>
+                  </Expander.Header>
+                  <Grid RowDefinitions="Auto,Auto,*" RowSpacing="6" Height="260"
+                        Margin="0,6,0,0">
+                    <TextBox Text="{Binding MaintenanceCache.SystemSearchText, Mode=TwoWay}"
+                             PlaceholderText="{Binding MaintenanceCache.FilterPlaceholder}"/>
+                    <Grid Grid.Row="1" ColumnDefinitions="*,90,90" ColumnSpacing="8">
+                      <TextBlock Text="{Binding MaintenanceCache.PackageVersionHeader}"
+                                 Classes="subtle" FontSize="11"/>
+                      <TextBlock Grid.Column="1" Text="{Binding MaintenanceCache.SizeHeader}"
+                                 Classes="subtle" FontSize="11"/>
+                      <TextBlock Grid.Column="2" Text="{Binding MaintenanceCache.StatusHeader}"
+                                 Classes="subtle" FontSize="11"/>
+                    </Grid>
+                    <ListBox Grid.Row="2" ItemsSource="{Binding MaintenanceCache.SystemEntries}"
+                             BorderThickness="0" Background="Transparent"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             IsVisible="{Binding MaintenanceCache.HasSystemEntries}">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CacheEntryViewModel">
+                          <Grid ColumnDefinitions="*,90,90" ColumnSpacing="8" Margin="0,1">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <TextBlock Text="{Binding Name}" FontSize="12"
+                                         TextTrimming="CharacterEllipsis" MaxWidth="360"/>
+                              <TextBlock Text="{Binding Version}" Classes="subtle"
+                                         FontSize="11" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="{Binding Size}" Classes="subtle"
+                                       FontSize="11" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="2" Text="{Binding Status}"
+                                       Foreground="{Binding StatusForeground}" FontSize="11"
+                                       VerticalAlignment="Center"/>
+                          </Grid>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Grid.Row="2"
+                               Text="{Binding MaintenanceCache.NoSystemEntriesText}"
+                               Classes="subtle"
+                               IsVisible="{Binding !MaintenanceCache.HasSystemEntries}"
+                               FontSize="12" HorizontalAlignment="Center"
+                               VerticalAlignment="Center"/>
+                  </Grid>
+                </Expander>
               </StackPanel>
             </Border>
 
@@ -150,6 +195,33 @@
                 <TextBlock Text="{Binding MaintenanceCache.NoAurHelperText}" Classes="subtle"
                            FontSize="12"
                            IsVisible="{Binding !MaintenanceCache.HasAurHelper}"/>
+
+                <Expander Margin="0,4,0,0" IsExpanded="True"
+                          IsVisible="{Binding MaintenanceCache.HasAurHelper}"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                  <Expander.Header>
+                    <TextBlock Text="{Binding MaintenanceCache.AurContentsHeader}"
+                               FontSize="12"/>
+                  </Expander.Header>
+                  <Grid RowDefinitions="*,Auto" Height="200" Margin="0,6,0,0">
+                    <ListBox ItemsSource="{Binding MaintenanceCache.AurEntries}"
+                             BorderThickness="0" Background="Transparent"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             IsVisible="{Binding MaintenanceCache.HasAurEntries}">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CacheEntryViewModel">
+                          <TextBlock Text="{Binding Name}" FontSize="12" Margin="0,1"/>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Text="{Binding MaintenanceCache.NoAurEntriesText}"
+                               Classes="subtle"
+                               IsVisible="{Binding !MaintenanceCache.HasAurEntries}"
+                               FontSize="12" HorizontalAlignment="Center"
+                               VerticalAlignment="Center"/>
+                  </Grid>
+                </Expander>
               </StackPanel>
             </Border>
 

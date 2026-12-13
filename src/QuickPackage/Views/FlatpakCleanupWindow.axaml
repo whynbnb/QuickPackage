@@ -1,0 +1,39 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:QuickPackage.ViewModels"
+        x:Class="QuickPackage.Views.FlatpakCleanupWindow"
+        x:DataType="vm:CacheViewModel"
+        Width="560" SizeToContent="Height"
+        CanResize="False" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+  <Grid Margin="20" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="12">
+
+    <StackPanel Spacing="2">
+      <TextBlock Text="{Binding Title}" Classes="h1"/>
+      <TextBlock Text="{Binding Subtitle}" Classes="subtle" FontSize="12"
+                 TextWrapping="Wrap"/>
+    </StackPanel>
+
+    <Border Grid.Row="1" Classes="pane" Padding="14"
+            IsVisible="{Binding HasFlatpak}">
+      <StackPanel Spacing="8">
+        <TextBlock Text="{Binding FlatpakSection}" FontWeight="SemiBold" FontSize="14"/>
+        <TextBlock Text="{Binding FlatpakHint}" Classes="subtle" FontSize="11"
+                   TextWrapping="Wrap"/>
+      </StackPanel>
+    </Border>
+
+    <TextBlock Grid.Row="2" Text="{Binding FlatpakMissingText}" Classes="subtle"
+               FontSize="12" TextWrapping="Wrap"
+               IsVisible="{Binding !HasFlatpak}"/>
+
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <TextBlock Text="{Binding StatusMessage}" Classes="subtle" FontSize="11"
+                 VerticalAlignment="Center" TextWrapping="Wrap"/>
+      <Button Grid.Column="1" Classes="toolbar" Content="{Binding CleanFlatpakText}"
+              Click="OnClean" IsEnabled="{Binding CanCleanFlatpak}"/>
+      <Button Grid.Column="2" Classes="toolbar" Content="{Binding CloseText}"
+              Click="OnClose"/>
+    </Grid>
+  </Grid>
+</Window>

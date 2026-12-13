@@ -364,9 +364,9 @@ public partial class MainWindow : Window, IDialogService
         await dialog.ShowDialog(this);
     }
 
-    public async Task ShowCacheCleanupAsync(CacheViewModel viewModel)
+    public async Task ShowFlatpakCleanupAsync(CacheViewModel viewModel)
     {
-        var dialog = new CacheWindow { DataContext = viewModel };
+        var dialog = new FlatpakCleanupWindow { DataContext = viewModel };
         await dialog.ShowDialog(this);
     }
 

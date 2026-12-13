@@ -3838,10 +3838,10 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task CacheCleanupAsync()
+    private async Task FlatpakCleanupAsync()
     {
-        var viewModel = new CacheViewModel(_manager);
-        await _dialogs.ShowCacheCleanupAsync(viewModel);
+        var viewModel = new CacheViewModel(_manager, flatpakOnly: true);
+        await _dialogs.ShowFlatpakCleanupAsync(viewModel);
     }
 
     [RelayCommand]

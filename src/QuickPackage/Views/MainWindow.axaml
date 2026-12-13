@@ -175,7 +175,8 @@
                         IsEnabled="{Binding HasAnyUpdates}"/>
               <Separator/>
               <MenuItem Header="{Binding L.Snapshots}" Command="{Binding SnapshotsCommand}"/>
-              <MenuItem Header="{Binding L.CacheCleanup}" Command="{Binding CacheCleanupCommand}"/>
+              <MenuItem Header="{Binding L.CacheCleanup}" Command="{Binding ShowMaintenanceCacheCommand}"/>
+              <MenuItem Header="{Binding L.FlatpakCleanup}" Command="{Binding FlatpakCleanupCommand}"/>
               <MenuItem Header="{Binding L.History}" Command="{Binding ShowMaintenanceHistoryCommand}"/>
               <MenuItem Header="{Binding L.SoftwareHistory}" Command="{Binding SoftwareHistoryCommand}"/>
               <MenuItem Header="{Binding L.InstallLocalPackage}" Click="OnInstallLocalPackage"/>

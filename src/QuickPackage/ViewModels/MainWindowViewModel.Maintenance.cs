@@ -7,9 +7,9 @@ using QuickPackage.Core;
 namespace QuickPackage.ViewModels;
 
 /// <summary>
-/// Inline maintenance page: orphan packages, system/AUR cache cleanup and the
-/// package transaction history in one place. Flatpak cache cleanup stays in
-/// the standalone cache window, reachable through the navigation button.
+/// Inline maintenance page: orphan packages, system/AUR cache cleanup with the
+/// full cached package lists, and the package transaction history in one
+/// place. Flatpak runtime cleanup is a separate menu action.
 /// </summary>
 public partial class MainWindowViewModel
 {
@@ -106,6 +106,14 @@ public partial class MainWindowViewModel
         else if (MaintenanceTabIndex == 4)
             EnsureMaintenanceMirrorsLoaded();
         _ = LoadMaintenanceAsync();
+    }
+
+    /// <summary>Menu shortcut that opens the maintenance page on its cache tab.</summary>
+    [RelayCommand]
+    private void ShowMaintenanceCache()
+    {
+        ShowMaintenance();
+        MaintenanceTabIndex = 1;
     }
 
     /// <summary>Menu shortcut that opens the maintenance page on its history tab.</summary>
