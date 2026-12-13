@@ -314,6 +314,8 @@ internal static class TranslationsZh
         ["pacman and AUR only; the tag shows the concrete build date."] = "仅适用于 pacman 和 AUR；标签显示具体构建日期。",
         ["Tag desktop applications"] = "标记桌面应用",
         ["Tag language packages"] = "标记语言包",
+        ["Remember window size"] = "记住窗口大小",
+        ["Saves the window width and height on exit and restores them on the next start. The saved size is dropped when it no longer fits the current screen."] = "退出时保存窗口宽高，下次启动时还原；如果保存的尺寸不再适合当前屏幕则放弃还原。",
         ["Uses repository name prefixes such as python-, haskell-, perl- and ruby- to tag language-ecosystem packages. This does not guess the language an application is written in."] = "根据 python-、haskell-、perl-、ruby- 等仓库命名前缀标记语言生态包；不会推断某个软件是用哪种语言编写的。",
         ["Show newly added repository packages filter"] = "显示仓库新增软件包过滤",
         ["Adds the 7/30/60-day “new in repository” filter. The first use downloads a historical Arch Linux Archive index and caches it; disabling prevents the download."] = "启用「7/30/60 天内新增」过滤器。首次使用会下载 Arch Linux Archive 的历史仓库索引并缓存；关闭后不会下载。",

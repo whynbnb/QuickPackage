@@ -74,6 +74,7 @@ public partial class SettingsViewModel : ObservableObject
         ShowBuildAgeTag = config.GetBool("General", "ShowBuildAgeTag", true);
         ShowDesktopAppTag = config.GetBool("General", "ShowDesktopAppTag", true);
         ShowLanguageTags = config.GetBool("General", "ShowLanguageTags", true);
+        RememberWindowSize = config.GetBool("General", "RememberWindowSize", true);
         EnableRepoNewFilter = config.GetBool("General", "EnableRepoNewFilter", true);
         QueryTimeout = Math.Clamp(config.GetInt("General", "CommandTimeout", 30), 5, 600);
         DownloadTimeout = Math.Clamp(
@@ -141,6 +142,9 @@ public partial class SettingsViewModel : ObservableObject
     public string LanguageTagsText => Loc.T("Tag language packages");
     public string LanguageTagsHint => Loc.T(
         "Uses repository name prefixes such as python-, haskell-, perl- and ruby- to tag language-ecosystem packages. This does not guess the language an application is written in.");
+    public string RememberWindowText => Loc.T("Remember window size");
+    public string RememberWindowHint => Loc.T(
+        "Saves the window width and height on exit and restores them on the next start. The saved size is dropped when it no longer fits the current screen.");
     public string QueryTimeoutLabel => Loc.T("Query timeout (s):");
     public string QueryTimeoutHint => Loc.T("Local package listings and metadata queries.");
     public string DownloadTimeoutLabel => Loc.T("Download/update timeout (s):");
@@ -205,6 +209,9 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _showLanguageTags = true;
+
+    [ObservableProperty]
+    private bool _rememberWindowSize = true;
 
     [ObservableProperty]
     private bool _enableRepoNewFilter = true;
@@ -349,6 +356,14 @@ public partial class SettingsViewModel : ObservableObject
         _config.Set("General", "ShowBuildAgeTag", ShowBuildAgeTag);
         _config.Set("General", "ShowDesktopAppTag", ShowDesktopAppTag);
         _config.Set("General", "ShowLanguageTags", ShowLanguageTags);
+        _config.Set("General", "RememberWindowSize", RememberWindowSize);
+        if (!RememberWindowSize)
+        {
+            // Turning the feature off also discards the old size, so enabling
+            // it again starts from the current window instead of a stale one.
+            _config.Set("General", "WindowWidth", 0);
+            _config.Set("General", "WindowHeight", 0);
+        }
         _config.Set("General", "EnableRepoNewFilter", EnableRepoNewFilter);
         _config.Set("General", "CommandTimeout", Math.Clamp((int)QueryTimeout, 5, 600));
         _config.Set("General", "DownloadTimeout", Math.Clamp((int)DownloadTimeout, 60, 86_400));

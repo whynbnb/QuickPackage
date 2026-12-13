@@ -561,6 +561,17 @@
     <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
   </Style>
 
+  <Style Selector="Thumb.sidebarresize">
+    <Setter Property="Width" Value="5"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Cursor" Value="SizeWestEast"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="Transparent"/>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+
   <Style Selector="Thumb.logresize">
     <Setter Property="Height" Value="7"/>
     <Setter Property="Background" Value="Transparent"/>

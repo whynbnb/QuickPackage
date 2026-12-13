@@ -157,6 +157,13 @@
       </Grid>
     </Border>
 
+    <!-- Drag handle on the sidebar edge; its width is remembered. -->
+    <Thumb Grid.RowSpan="5" Grid.Column="0" Classes="sidebarresize"
+           HorizontalAlignment="Right" VerticalAlignment="Stretch"
+           IsVisible="{Binding ShowSidebarResize}"
+           DragDelta="OnSidebarResizeDrag"
+           DragCompleted="OnSidebarResizeCompleted"/>
+
     <!-- Unified header: menu, search and the handful of global actions. -->
     <Border Grid.Row="0" Grid.Column="1"
             Background="{DynamicResource ToolbarBackgroundBrush}"

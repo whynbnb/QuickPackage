@@ -15,6 +15,8 @@ namespace QuickPackage.Views;
 public partial class MainWindow : Window, IDialogService
 {
     private readonly MainWindowViewModel _viewModel;
+    private const double DefaultWindowWidth = 1320;
+    private const double DefaultWindowHeight = 820;
     private bool _closeConfirmed;
     private bool _logScrollQueued;
     private bool _packageScrollQueued;
@@ -26,6 +28,7 @@ public partial class MainWindow : Window, IDialogService
         Core.FontStrategy.ApplyTextOptions(this);
         _viewModel = new MainWindowViewModel(this);
         DataContext = _viewModel;
+        ApplySavedWindowSize();
         ApplyContentSplitRatio();
         _viewModel.LogUpdated += ScrollLogToEnd;
         _viewModel.PackageNavigationRequested += RequestPackageScroll;
@@ -219,6 +222,12 @@ public partial class MainWindow : Window, IDialogService
     private void OnLogResizeDrag(object? sender, VectorEventArgs e)
         => _viewModel.ResizeLogPanel(-e.Vector.Y, Bounds.Height);
 
+    private void OnSidebarResizeDrag(object? sender, VectorEventArgs e)
+        => _viewModel.ResizeSidebar(e.Vector.X, Bounds.Width);
+
+    private void OnSidebarResizeCompleted(object? sender, VectorEventArgs e)
+        => _viewModel.SaveSidebarWidth();
+
     private void OnLogResizeCompleted(object? sender, VectorEventArgs e)
         => _viewModel.SaveLogPanelState();
 
@@ -290,6 +299,9 @@ public partial class MainWindow : Window, IDialogService
 
     private async void OnOpened(object? sender, EventArgs e)
     {
+        // Screen information is only available after the window has been
+        // shown on Wayland, so validate the restored size in the background.
+        Dispatcher.UIThread.Post(ValidateWindowSize, DispatcherPriority.Background);
         try
         {
             await _viewModel.InitializeAsync();
@@ -303,9 +315,11 @@ public partial class MainWindow : Window, IDialogService
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
-        // Persist the splitter positions even if a drag ended unexpectedly.
+        // Persist the layout even if a drag ended unexpectedly.
         _viewModel.SaveLogPanelState();
         SaveContentSplitRatio();
+        _viewModel.SaveSidebarWidth();
+        SaveWindowSize();
 
         if (!_viewModel.IsBusy || _closeConfirmed)
         {
@@ -322,6 +336,69 @@ public partial class MainWindow : Window, IDialogService
         _closeConfirmed = true;
         _viewModel.CancelCurrentOperation();
         Close();
+    }
+
+    /// <summary>
+    /// Applies a saved size before the window is shown. Only impossible
+    /// values are rejected here; the work area is checked after opening.
+    /// </summary>
+    private void ApplySavedWindowSize()
+    {
+        if (!_viewModel.RememberWindowSize)
+            return;
+        var (width, height) = _viewModel.LoadWindowSize();
+        if (width < MinWidth || height < MinHeight)
+            return;
+        Width = width;
+        Height = height;
+        _viewModel.ClampSidebarWidth(width);
+    }
+
+    /// <summary>
+    /// Keeps the restored size only when it still fits the current work area.
+    /// A size saved on a larger monitor is dropped in favor of the default.
+    /// </summary>
+    private void ValidateWindowSize()
+    {
+        if (!_viewModel.RememberWindowSize)
+            return;
+        var (width, height) = _viewModel.LoadWindowSize();
+        if (width < MinWidth || height < MinHeight)
+            return;
+        // Wayland can report no primary screen; the window's own screen (or
+        // the first known screen) still gives the work area to validate against.
+        var screen = Screens.ScreenFromWindow(this)
+            ?? (Screens.All.Count > 0 ? Screens.All[0] : null);
+        if (screen is null)
+            return;
+        var scaling = screen.Scaling > 0 ? screen.Scaling : 1;
+        var availableWidth = screen.WorkingArea.Width / scaling;
+        var availableHeight = screen.WorkingArea.Height / scaling;
+        if (width <= availableWidth && height <= availableHeight)
+            return;
+        Width = Math.Max(MinWidth, Math.Min(DefaultWindowWidth, availableWidth));
+        Height = Math.Max(MinHeight, Math.Min(DefaultWindowHeight, availableHeight));
+        _viewModel.ClampSidebarWidth(Width);
+    }
+
+    private void SaveWindowSize()
+    {
+        if (!_viewModel.RememberWindowSize)
+            return;
+        // While maximized, Width/Height keep the last normal size, which is
+        // what should be restored on the next start.
+        var width = WindowState == Avalonia.Controls.WindowState.Normal
+            ? Bounds.Width
+            : Width;
+        var height = WindowState == Avalonia.Controls.WindowState.Normal
+            ? Bounds.Height
+            : Height;
+        if (!double.IsFinite(width) || !double.IsFinite(height)
+            || width < MinWidth || height < MinHeight)
+        {
+            return;
+        }
+        _viewModel.SaveWindowSize(width, height);
     }
 
     public async Task<bool> ConfirmAsync(string title, string message, string okText, string cancelText)

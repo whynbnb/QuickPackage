@@ -124,6 +124,7 @@ public partial class MainWindowViewModel : ObservableObject
         _logPanelHeight = Math.Clamp(
             _config.GetInt("General", "LogPanelHeight", 170), (int)MinLogPanelHeight, (int)MaxLogPanelHeight);
         _contentSplitRatio = LoadContentSplitRatio();
+        _sidebarWidth = LoadSidebarWidth();
 
         _manager.Message += message =>
         {
@@ -469,6 +470,35 @@ public partial class MainWindowViewModel : ObservableObject
     private double _logPanelHeight = 170;
 
     private double _contentSplitRatio = 2.0 / 3.0;
+    private const double MinSidebarWidth = 150;
+    private const double MaxSidebarWidth = 360;
+    private double _sidebarWidth = 208;
+
+    public bool RememberWindowSize
+        => _config.GetBool("General", "RememberWindowSize", true);
+
+    /// <summary>
+    /// Reads the last normal window size. Zero means no usable saved size;
+    /// the view falls back to its default when the value cannot be restored.
+    /// </summary>
+    public (int Width, int Height) LoadWindowSize()
+        => (_config.GetInt("General", "WindowWidth", 0),
+            _config.GetInt("General", "WindowHeight", 0));
+
+    public void SaveWindowSize(double width, double height)
+    {
+        _config.Set("General", "WindowWidth", (int)Math.Round(width));
+        _config.Set("General", "WindowHeight", (int)Math.Round(height));
+        _config.Save();
+    }
+
+    private double LoadSidebarWidth()
+    {
+        var width = _config.GetInt("General", "SidebarWidth", 208);
+        return width is >= (int)MinSidebarWidth and <= (int)MaxSidebarWidth
+            ? width
+            : 208;
+    }
 
     /// <summary>Fraction of the master/detail width given to the package list.</summary>
     public double ContentSplitRatio => _contentSplitRatio;
@@ -607,7 +637,9 @@ public partial class MainWindowViewModel : ObservableObject
 
     public bool ShowSidebarLabels => !IsSidebarCollapsed;
 
-    public double SidebarWidth => IsSidebarCollapsed ? 60 : 208;
+    public bool ShowSidebarResize => !IsSidebarCollapsed;
+
+    public double SidebarWidth => IsSidebarCollapsed ? 60 : _sidebarWidth;
 
     public string SidebarToggleText => IsSidebarCollapsed ? "»" : "«";
 
@@ -626,6 +658,7 @@ public partial class MainWindowViewModel : ObservableObject
         foreach (var item in ToolNavItems)
             item.ShowLabels = !value;
         OnPropertyChanged(nameof(ShowSidebarLabels));
+        OnPropertyChanged(nameof(ShowSidebarResize));
         OnPropertyChanged(nameof(SidebarWidth));
         OnPropertyChanged(nameof(SidebarToggleText));
         OnPropertyChanged(nameof(SidebarToggleTip));
@@ -633,6 +666,40 @@ public partial class MainWindowViewModel : ObservableObject
 
     [RelayCommand]
     private void ToggleSidebar() => IsSidebarCollapsed = !IsSidebarCollapsed;
+
+    /// <summary>Drags the sidebar edge while keeping enough room for content.</summary>
+    public void ResizeSidebar(double delta, double windowWidth)
+    {
+        var width = Math.Clamp(
+            _sidebarWidth + delta, MinSidebarWidth, MaximumSidebarWidth(windowWidth));
+        if (Math.Abs(width - _sidebarWidth) < 0.5)
+            return;
+        _sidebarWidth = width;
+        OnPropertyChanged(nameof(SidebarWidth));
+    }
+
+    /// <summary>
+    /// Keeps a saved sidebar width from squeezing the package list below its
+    /// minimum after the window was restored at a smaller size.
+    /// </summary>
+    public void ClampSidebarWidth(double windowWidth)
+    {
+        var maximum = MaximumSidebarWidth(windowWidth);
+        if (_sidebarWidth <= maximum)
+            return;
+        _sidebarWidth = maximum;
+        OnPropertyChanged(nameof(SidebarWidth));
+    }
+
+    private static double MaximumSidebarWidth(double windowWidth)
+        => Math.Min(
+            MaxSidebarWidth, Math.Max(MinSidebarWidth, windowWidth - 740));
+
+    public void SaveSidebarWidth()
+    {
+        _config.Set("General", "SidebarWidth", (int)Math.Round(_sidebarWidth));
+        _config.Save();
+    }
 
     private void BuildSidebar()
     {
