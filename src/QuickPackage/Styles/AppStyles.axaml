@@ -348,6 +348,14 @@
     <Setter Property="Opacity" Value="0.55"/>
   </Style>
 
+  <!-- Installed state inside optional dependency chips. -->
+  <Style Selector="TextBlock.depstate">
+    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+  </Style>
+  <Style Selector="TextBlock.depstate.installed">
+    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+  </Style>
+
   <Style Selector="Button.groupchip">
     <Setter Property="CornerRadius" Value="9"/>
     <Setter Property="Padding" Value="8,1"/>

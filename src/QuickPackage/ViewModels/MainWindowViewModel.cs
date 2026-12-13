@@ -2593,6 +2593,27 @@ public partial class MainWindowViewModel : ObservableObject
             ShowPackage(target, record: true);
     }
 
+    /// <summary>
+    /// Optional dependencies jump straight to the installed package, and open
+    /// the full "All packages" list when the dependency is not installed so it
+    /// can be found and installed from there.
+    /// </summary>
+    private void NavigateToOptionalDependency(string name)
+    {
+        var target = FindCorePackage(name);
+        if (target is null)
+            return;
+        ShowPackage(target, record: true);
+        if (!target.Model.Installed)
+        {
+            // ShowPackage normalizes the section to "Not installed" for a
+            // missing optional dependency. The request is to browse the full
+            // list instead, where the package can be found without losing
+            // sight of the installed packages around it.
+            SelectPackagesSection("all");
+        }
+    }
+
     private void ShowPackage(PackageItemViewModel item, bool record)
     {
         EnsurePackageVisible(item);
@@ -3739,7 +3760,17 @@ public partial class MainWindowViewModel : ObservableObject
         if (licenses.Count > 0)
             DetailFields.Add(DetailFieldViewModel.PillList(Loc.T("Licenses:"), licenses));
         Add(Loc.T("Provides:"), model.Provides);
-        Add(Loc.T("Optional deps:"), model.OptionalDeps);
+        if (model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt)
+        {
+            var optionalDependencies = CreateOptionalDependencyChips(model.OptionalDeps);
+            if (optionalDependencies.Count > 0)
+                DetailFields.Add(DetailFieldViewModel.ChipList(
+                    Loc.T("Optional deps:"), optionalDependencies));
+        }
+        else
+        {
+            Add(Loc.T("Optional deps:"), model.OptionalDeps);
+        }
         Add(Loc.T("Conflicts:"), model.Conflicts);
         Add(Loc.T("Binaries:"), model.Binaries);
         if (model.Backend == Backend.Flatpak && model.Flatpak is { } permissions)
@@ -3853,6 +3884,55 @@ public partial class MainWindowViewModel : ObservableObject
                 NavigateCommand = new RelayCommand(() => NavigateToDependency(name)),
             });
         }
+    }
+
+    /// <summary>
+    /// Turns the newline-separated "name: description [installed]" optional
+    /// dependency entries into clickable package chips.
+    /// </summary>
+    private List<DependencyViewModel> CreateOptionalDependencyChips(string raw)
+    {
+        var chips = new List<DependencyViewModel>();
+        if (raw.Length == 0)
+            return chips;
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rawLine in raw.Split(
+                     '\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var line = rawLine;
+            var markedInstalled = line.EndsWith("[installed]", StringComparison.OrdinalIgnoreCase);
+            if (markedInstalled)
+                line = line[..^"[installed]".Length].TrimEnd();
+
+            var separator = line.IndexOf(':');
+            var namePart = (separator >= 0 ? line[..separator] : line).Trim();
+            var description = separator >= 0 ? line[(separator + 1)..].Trim() : string.Empty;
+
+            // Optional dependencies can carry a version constraint.
+            var cut = namePart.IndexOfAny(['<', '>', '=']);
+            var name = (cut >= 0 ? namePart[..cut] : namePart).Trim();
+            if (name.Length == 0
+                || name.Equals("None", StringComparison.OrdinalIgnoreCase)
+                || !seen.Add(name))
+            {
+                continue;
+            }
+
+            var target = FindCorePackage(name);
+            var installed = target?.Model.Installed == true || markedInstalled;
+            chips.Add(new DependencyViewModel
+            {
+                Name = name,
+                Description = description.Length > 0 ? description : null,
+                StateText = installed ? Loc.T("Installed") : Loc.T("Not installed"),
+                StateGlyph = installed ? "✓" : "✕",
+                IsInstalled = installed,
+                IsAvailable = target is not null,
+                NavigateCommand = new RelayCommand(() => NavigateToOptionalDependency(name)),
+            });
+        }
+        return chips;
     }
 
     private async Task LoadFlatpakDetailsAsync(Package package)

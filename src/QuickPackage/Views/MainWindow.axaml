@@ -715,10 +715,23 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                               <DataTemplate x:DataType="vm:DependencyViewModel">
-                                <Button Classes="dependency" Content="{Binding Name}"
+                                <Button Classes="dependency"
                                         Command="{Binding NavigateCommand}"
                                         CommandParameter="{Binding Name}"
-                                        IsEnabled="{Binding IsAvailable}"/>
+                                        IsEnabled="{Binding IsAvailable}"
+                                        ToolTip.Tip="{Binding Description}">
+                                  <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding StateGlyph}" FontSize="11"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center"
+                                               Classes="depstate"
+                                               Classes.installed="{Binding IsInstalled}"
+                                               ToolTip.Tip="{Binding StateText}"
+                                               IsVisible="{Binding StateGlyph,
+                                                   Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}"/>
+                                  </StackPanel>
+                                </Button>
                               </DataTemplate>
                             </ItemsControl.ItemTemplate>
                           </ItemsControl>

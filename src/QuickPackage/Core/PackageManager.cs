@@ -939,7 +939,14 @@ public sealed partial class PackageManager
                 case "architecture": package.Architecture += " " + value; break;
                 case "groups": package.Groups += " " + value; break;
                 case "provides": package.Provides += " " + value; break;
-                case "optionaldeps": package.OptionalDeps += " " + value; break;
+                case "optionaldeps":
+                    // Optional dependencies are "name: description" entries
+                    // that may contain spaces, so keep one entry per line
+                    // instead of joining them with spaces.
+                    package.OptionalDeps = package.OptionalDeps.Length == 0
+                        ? value
+                        : package.OptionalDeps + "\n" + value;
+                    break;
                 case "conflicts": package.Conflicts += " " + value; break;
                 case "depends": package.Depends += " " + value; break;
                 case "requiredby": package.RequiredBy += " " + value; break;
