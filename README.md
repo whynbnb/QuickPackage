@@ -22,6 +22,11 @@ pacman plus AUR on Arch and its derivatives, or APT/dpkg on Debian, Ubuntu
 and their derivatives — and keeps Flatpak, cargo, mise, rustup, fvm and
 AppImages in separate scopes that never mix with system packages.
 
+<p align="center">
+  <img src="docs/screenshots/main-en.png" width="1000"
+       alt="QuickPackage main window showing installed packages and package details">
+</p>
+
 ## Supported package managers
 
 | Role | Backends |

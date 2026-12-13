@@ -21,6 +21,11 @@ Qt 包管理器的替代。它会使用当前系统真正拥有的包管理器�
 pacman + AUR，或 Debian、Ubuntu 及衍生版上的 APT/dpkg；Flatpak、cargo、
 mise、rustup、fvm 和 AppImage 则各自位于独立作用域，不会与系统软件包混在一起。
 
+<p align="center">
+  <img src="docs/screenshots/main-zh-CN.png" width="1000"
+       alt="QuickPackage 中文主界面，显示已安装软件包列表和软件包详情">
+</p>
+
 ## 支持的包管理器
 
 | 作用 | 后端 |
