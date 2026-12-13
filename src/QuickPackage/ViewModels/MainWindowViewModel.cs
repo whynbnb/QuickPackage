@@ -627,7 +627,6 @@ public partial class MainWindowViewModel : ObservableObject
         AddSidebarItem(ToolNavItems, "software-history", "◷", "Software history center",
             SoftwareHistoryCommand);
         AddSidebarItem(ToolNavItems, "snapshots", "◈", "Snapshots", SnapshotsCommand);
-        AddSidebarItem(ToolNavItems, "diagnostics", "⚠", "Diagnose backends", DiagnosticsCommand);
         UpdateSidebarState();
     }
 
