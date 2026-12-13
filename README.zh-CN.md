@@ -16,10 +16,10 @@
 
 > Vibe Coding 而成（DeepSeek V4.1 Flash 1017 / OpenCode / HITL）
 
-QuickPackage 是一个使用 C# 14 和 Avalonia 编写的 Linux 包管理器，可作为
-Qt 包管理器的替代。它会使用当前系统真正拥有的包管理器：Arch 及衍生版上的
-pacman + AUR，或 Debian、Ubuntu 及衍生版上的 APT/dpkg；Flatpak、cargo、
-mise、rustup、fvm 和 AppImage 则各自位于独立作用域，不会与系统软件包混在一起。
+QuickPackage 是一个使用 C# 14 和 Avalonia 编写的 Linux 包管理器。它会使用
+当前系统真正拥有的包管理器：Arch 及衍生版上的 pacman + AUR，或 Debian、
+Ubuntu 及衍生版上的 APT/dpkg；Flatpak、cargo、mise、rustup、fvm 和 AppImage
+则各自位于独立作用域，不会与系统软件包混在一起。
 
 <p align="center">
   <img src="docs/screenshots/main-zh-CN.png" width="1000"

@@ -16,11 +16,11 @@
 
 > Made with vibe coding (DeepSeek V4.1 Flash 1017 / OpenCode / HITL)
 
-QuickPackage is a Qt-replacement package manager for Linux, built with C# 14
-and Avalonia. It uses the package manager that actually owns the machine —
-pacman plus AUR on Arch and its derivatives, or APT/dpkg on Debian, Ubuntu
-and their derivatives — and keeps Flatpak, cargo, mise, rustup, fvm and
-AppImages in separate scopes that never mix with system packages.
+QuickPackage is a package manager for Linux, built with C# 14 and Avalonia.
+It uses the package manager that actually owns the machine — pacman plus AUR
+on Arch and its derivatives, or APT/dpkg on Debian, Ubuntu and their
+derivatives — and keeps Flatpak, cargo, mise, rustup, fvm and AppImages in
+separate scopes that never mix with system packages.
 
 <p align="center">
   <img src="docs/screenshots/main-en.png" width="1000"
