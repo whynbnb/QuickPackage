@@ -337,6 +337,9 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _canMakeExplicit;
 
     [ObservableProperty]
+    private bool _canMakeDependency;
+
+    [ObservableProperty]
     private bool _canShowPackageFiles;
 
     [ObservableProperty]
@@ -361,11 +364,14 @@ public partial class MainWindowViewModel : ObservableObject
     private string _ignoreMenuText = string.Empty;
 
     public bool CanMoreActions =>
-        CanMakeExplicit || CanShowPackageFiles || CanToggleIgnore
+        CanMakeExplicit || CanMakeDependency || CanShowPackageFiles || CanToggleIgnore
         || CanDownload || CanReinstall || CanDowngrade || CanShowDependencyTree
         || CanShowFlatpakPermissions;
 
     partial void OnCanMakeExplicitChanged(bool value)
+        => OnPropertyChanged(nameof(CanMoreActions));
+
+    partial void OnCanMakeDependencyChanged(bool value)
         => OnPropertyChanged(nameof(CanMoreActions));
 
     partial void OnCanShowPackageFilesChanged(bool value)
@@ -2784,6 +2790,7 @@ public partial class MainWindowViewModel : ObservableObject
             UpdateCommand = UpdatePackageCommand,
             FilesCommand = ShowPackageFilesCommand,
             MakeExplicitCommand = MakeExplicitCommand,
+            MakeDependencyCommand = MarkDependencyCommand,
             ToggleIgnoreCommand = ToggleIgnoreCommand,
             CopyNameCommand = CopyPackageNameCommand,
             OpenAurCommand = OpenAurPageCommand,
@@ -3318,14 +3325,23 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task MakeExplicitAsync(PackageItemViewModel? item)
+    private Task MakeExplicitAsync(PackageItemViewModel? item)
+        => SetInstallReasonAsync(item, makeExplicit: true);
+
+    [RelayCommand]
+    private Task MarkDependencyAsync(PackageItemViewModel? item)
+        => SetInstallReasonAsync(item, makeExplicit: false);
+
+    private async Task SetInstallReasonAsync(PackageItemViewModel? item, bool makeExplicit)
     {
         if (item is null || IsBusy
             || item.Model.Backend is not (Backend.Pacman or Backend.Aur or Backend.Apt))
             return;
         var confirmed = await _dialogs.ConfirmAsync(
-            Loc.T("Mark Explicitly Installed"),
-            Loc.T("Mark %1 as explicitly installed?", item.Name),
+            Loc.T(makeExplicit ? "Mark Explicitly Installed" : "Mark as Dependency"),
+            Loc.T(makeExplicit
+                ? "Mark %1 as explicitly installed?"
+                : "Mark %1 as a dependency?", item.Name),
             Loc.T("OK"), Loc.T("Cancel"));
         if (!confirmed)
             return;
@@ -3336,8 +3352,12 @@ public partial class MainWindowViewModel : ObservableObject
         _operationCts = cts;
         try
         {
-            StatusMessage = Loc.T("Marking %1 as explicitly installed…", item.Name);
-            var run = await _manager.MarkExplicitAsync(item.Model, cts.Token);
+            StatusMessage = Loc.T(makeExplicit
+                ? "Marking %1 as explicitly installed…"
+                : "Marking %1 as a dependency…", item.Name);
+            var run = makeExplicit
+                ? await _manager.MarkExplicitAsync(item.Model, cts.Token)
+                : await _manager.MarkDependencyAsync(item.Model, cts.Token);
             ok = run.Ok;
         }
         catch (OperationCanceledException)
@@ -3355,7 +3375,9 @@ public partial class MainWindowViewModel : ObservableObject
 
         await RefreshAsync();
         StatusMessage = ok
-            ? Loc.T("%1 is now explicitly installed", item.Name)
+            ? Loc.T(makeExplicit
+                ? "%1 is now explicitly installed"
+                : "%1 is now a dependency", item.Name)
             : Loc.T("Failed: %1", item.Name);
     }
 
@@ -3689,6 +3711,7 @@ public partial class MainWindowViewModel : ObservableObject
             CanUninstallSelectedPackage = false;
             IsInstalledSelectedPackage = false;
             CanMakeExplicit = false;
+            CanMakeDependency = false;
             CanShowPackageFiles = false;
             CanShowFlatpakPermissions = false;
             CanToggleIgnore = false;
@@ -3813,6 +3836,9 @@ public partial class MainWindowViewModel : ObservableObject
         CanMakeExplicit = model.Installed
             && model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt
             && !model.Explicit;
+        CanMakeDependency = model.Installed
+            && model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt
+            && model.Explicit;
         CanShowPackageFiles = model.Installed
             && model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt;
         CanShowFlatpakPermissions = model.Installed

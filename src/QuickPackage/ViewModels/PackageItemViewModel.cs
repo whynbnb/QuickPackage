@@ -23,6 +23,7 @@ public partial class PackageItemViewModel : ObservableObject
     public ICommand? UpdateCommand { get; init; }
     public ICommand? FilesCommand { get; init; }
     public ICommand? MakeExplicitCommand { get; init; }
+    public ICommand? MakeDependencyCommand { get; init; }
     public ICommand? ToggleIgnoreCommand { get; init; }
     public ICommand? CopyNameCommand { get; init; }
     public ICommand? OpenAurCommand { get; init; }
@@ -35,6 +36,7 @@ public partial class PackageItemViewModel : ObservableObject
     public string UpdateText => Loc.T("Update");
     public string FilesText => Loc.T("Files");
     public string MakeExplicitText => Loc.T("Make Explicit");
+    public string MakeDependencyText => Loc.T("Mark as Dependency");
     public string IgnoreText => Model.Ignored ? Loc.T("Cancel ignored updates") : Loc.T("Ignore updates");
     public string CopyNameText => Loc.T("Copy package name");
     public string OpenAurText => Loc.T("Open AUR page");
@@ -57,6 +59,9 @@ public partial class PackageItemViewModel : ObservableObject
     public bool ShowMakeExplicitAction => Model.Installed
         && Model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt
         && !Model.Explicit;
+    public bool ShowMakeDependencyAction => Model.Installed
+        && Model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt
+        && Model.Explicit;
     /// <summary>
     /// Ignoring is honoured per package for pacman/AUR (--ignore), APT
     /// (explicit upgrade list) and for backends whose upgrades are per package
@@ -460,6 +465,7 @@ public partial class PackageItemViewModel : ObservableObject
         OnPropertyChanged(nameof(UpdateText));
         OnPropertyChanged(nameof(FilesText));
         OnPropertyChanged(nameof(MakeExplicitText));
+        OnPropertyChanged(nameof(MakeDependencyText));
         OnPropertyChanged(nameof(CopyNameText));
         OnPropertyChanged(nameof(OpenAurText));
         OnPropertyChanged(nameof(DownloadText));
@@ -473,6 +479,7 @@ public partial class PackageItemViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowAurAction));
         OnPropertyChanged(nameof(ShowFilesAction));
         OnPropertyChanged(nameof(ShowMakeExplicitAction));
+        OnPropertyChanged(nameof(ShowMakeDependencyAction));
         OnPropertyChanged(nameof(ShowIgnoreAction));
         OnPropertyChanged(nameof(ShowDownloadAction));
         OnPropertyChanged(nameof(ShowReinstallAction));

@@ -417,6 +417,8 @@
                                   CommandParameter="{Binding}" IsVisible="{Binding ShowFilesAction}"/>
                         <MenuItem Header="{Binding MakeExplicitText}" Command="{Binding MakeExplicitCommand}"
                                   CommandParameter="{Binding}" IsVisible="{Binding ShowMakeExplicitAction}"/>
+                        <MenuItem Header="{Binding MakeDependencyText}" Command="{Binding MakeDependencyCommand}"
+                                  CommandParameter="{Binding}" IsVisible="{Binding ShowMakeDependencyAction}"/>
                         <MenuItem Header="{Binding IgnoreText}" Command="{Binding ToggleIgnoreCommand}"
                                   CommandParameter="{Binding}" IsVisible="{Binding ShowIgnoreAction}"/>
                         <MenuItem Header="{Binding DownloadText}" Command="{Binding DownloadCommand}"
@@ -678,6 +680,10 @@
                                 Command="{Binding MakeExplicitCommand}"
                                 CommandParameter="{Binding SelectedPackage}"
                                 IsVisible="{Binding CanMakeExplicit}"/>
+                      <MenuItem Header="{Binding L.MakeDependency}"
+                                Command="{Binding MarkDependencyCommand}"
+                                CommandParameter="{Binding SelectedPackage}"
+                                IsVisible="{Binding CanMakeDependency}"/>
                     </MenuFlyout>
                   </Button.Flyout>
                 </Button>

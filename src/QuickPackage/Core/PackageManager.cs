@@ -2720,8 +2720,17 @@ public sealed partial class PackageManager
     }
 
     /// <summary>Promotes a dependency-installed package to explicitly installed.</summary>
-    public async Task<CommandRunner.Result> MarkExplicitAsync(
+    public Task<CommandRunner.Result> MarkExplicitAsync(
         Package package, CancellationToken cancellationToken)
+        => SetInstallReasonAsync(package, makeExplicit: true, cancellationToken);
+
+    /// <summary>Demotes an explicitly installed package to a dependency.</summary>
+    public Task<CommandRunner.Result> MarkDependencyAsync(
+        Package package, CancellationToken cancellationToken)
+        => SetInstallReasonAsync(package, makeExplicit: false, cancellationToken);
+
+    private async Task<CommandRunner.Result> SetInstallReasonAsync(
+        Package package, bool makeExplicit, CancellationToken cancellationToken)
     {
         // pacman and APT both track an install reason; every other backend
         // does not have that concept.
@@ -2732,10 +2741,13 @@ public sealed partial class PackageManager
         if (!(await EnsureSudoAsync(cancellationToken).ConfigureAwait(false)).Ok)
             return new CommandRunner.Result(false, Loc.T("Authentication failed"));
 
-        Report(Loc.T("Marking %1 as explicitly installed…", package.Name));
-        var aptArguments = AptSudo("apt-mark", "manual", package.EffectiveId);
+        Report(makeExplicit
+            ? Loc.T("Marking %1 as explicitly installed…", package.Name)
+            : Loc.T("Marking %1 as a dependency…", package.Name));
+        var aptArguments = AptSudo(
+            "apt-mark", makeExplicit ? "manual" : "auto", package.EffectiveId);
         var pacmanArguments = PacmanSudo(
-            "pacman", "-D", "--asexplicit", package.EffectiveId);
+            "pacman", "-D", makeExplicit ? "--asexplicit" : "--asdeps", package.EffectiveId);
         var run = package.Backend == Backend.Apt
             ? await CommandRunner.RunAsync(
                 aptArguments[0], aptArguments.Skip(1), 300_000,

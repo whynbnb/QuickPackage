@@ -62,6 +62,7 @@ public sealed class LocStrings : ObservableObject
     public string UpdateDetail => Loc.T("Update");
     public string UninstallDetail => Loc.T("Uninstall");
     public string MakeExplicit => Loc.T("Make Explicit");
+    public string MakeDependency => Loc.T("Mark as Dependency");
     public string More => Loc.T("More");
     public string Files => Loc.T("Files");
     public string FlatpakPermissions => Loc.T("Permissions…");
