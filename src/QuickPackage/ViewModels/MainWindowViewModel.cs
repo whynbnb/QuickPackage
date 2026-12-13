@@ -2650,11 +2650,12 @@ public partial class MainWindowViewModel : ObservableObject
             SelectedOrigin = _allOriginsLabel;
         if (!MatchesReason(item))
         {
-            _suppressReasonChange = true;
+            // Reset through the normal setter: the list must be re-filtered
+            // immediately, otherwise the target is absent from Packages and
+            // the ListBox drops the selection we make right afterwards.
             SelectedReasonOption = ReasonOptions.FirstOrDefault(
                     option => option.Value == "any")
                 ?? ReasonOptions[0];
-            _suppressReasonChange = false;
         }
 
         if (SearchText.Length > 0)
@@ -2672,6 +2673,12 @@ public partial class MainWindowViewModel : ObservableObject
             if (_selectedChip != ChipKind.All && _selectedChip != chip)
                 SelectChip(chip);
         }
+
+        // Safety net: a filter reset that runs with notifications suppressed
+        // would leave Packages stale, and the ListBox would then discard the
+        // selection made by ShowPackage.
+        if (!Packages.Contains(item))
+            ApplyFilter();
     }
 
     /// <summary>
