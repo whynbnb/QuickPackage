@@ -509,6 +509,22 @@
                               <TextBlock Text="{Binding BuildAgeText}" FontSize="10.5"
                                          Foreground="{DynamicResource WarningBrush}"/>
                             </Border>
+                            <!-- AUR quality signals: votes and popularity. -->
+                            <Border Classes="pill tag" IsVisible="{Binding ShowAurMetrics}"
+                                    VerticalAlignment="Center"
+                                    Background="{DynamicResource CardHoverBrush}"
+                                    BorderBrush="{DynamicResource DividerBrush}"
+                                    ToolTip.Tip="{Binding AurMetricsTooltip}">
+                              <TextBlock Text="{Binding AurMetricsText}" FontSize="10.5"
+                                         Classes="subtle"/>
+                            </Border>
+                            <Border Classes="pill tag" IsVisible="{Binding IsOutOfDate}"
+                                    VerticalAlignment="Center"
+                                    Background="{DynamicResource DangerBackgroundBrush}"
+                                    BorderBrush="{DynamicResource DangerBorderBrush}">
+                              <TextBlock Text="{Binding OutOfDateText}" FontSize="10.5"
+                                         Foreground="{DynamicResource DangerBrush}"/>
+                            </Border>
                             <ItemsControl ItemsSource="{Binding GroupChips}"
                                           IsVisible="{Binding HasGroups}"
                                           VerticalAlignment="Center">

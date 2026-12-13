@@ -844,8 +844,14 @@ public partial class MainWindowViewModel : ObservableObject
         RemoveAllRemoteResults();
         var stateChanged = _installState != state;
         var scopeChanged = _activeBackend is not null;
+        var leavingAur = _activeBackend == Backend.Aur;
         _activeBackend = null;
         ClearInlineScopes();
+        if (leavingAur)
+        {
+            RefreshSortOptionLabels();
+            ApplySortSuppressed(_sortBeforeAur, _sortDescendingBeforeAur);
+        }
         _suppressSectionEvents = true;
         _installState = state;
         // "New in repository" is about discovering packages that are not
@@ -884,6 +890,14 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (!IsOtherBackendEnabled(backend))
             return;
+
+        var enteringAur = backend == Backend.Aur && _activeBackend != Backend.Aur;
+        var leavingAur = _activeBackend == Backend.Aur && backend != Backend.Aur;
+        if (enteringAur)
+        {
+            _sortBeforeAur = SelectedSortOption?.Value ?? "name";
+            _sortDescendingBeforeAur = SortDescending;
+        }
 
         CancelRemoteSearch();
         RemoveAllRemoteResults();
@@ -924,6 +938,11 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsInstalledFilter));
         OnPropertyChanged(nameof(IsNotInstalledFilter));
         OnPropertyChanged(nameof(IsAllPackagesFilter));
+        RefreshSortOptionLabels();
+        if (enteringAur)
+            ApplySortSuppressed("popularity", descending: true);
+        else if (leavingAur)
+            ApplySortSuppressed(_sortBeforeAur, _sortDescendingBeforeAur);
         RebuildOriginChips();
         SyncFilterSelection();
         ApplyFilter();
@@ -1428,10 +1447,14 @@ public partial class MainWindowViewModel : ObservableObject
                 var model = item.Model;
                 model.Votes = entry.Votes;
                 model.Popularity = entry.Popularity;
+                model.FirstSubmitted = entry.FirstSubmitted;
+                model.LastModified = entry.LastModified;
+                model.OutOfDate = entry.OutOfDate > 0;
                 if (model.Maintainer.Length == 0)
                     model.Maintainer = entry.Maintainer;
                 if (model.Url.Length == 0)
                     model.Url = entry.Url;
+                item.RefreshAurMetadata();
                 continue;
             }
             var row = CreatePackageItem(entry.ToPackage());
@@ -1635,12 +1658,34 @@ public partial class MainWindowViewModel : ObservableObject
     private void AddSortOptions()
     {
         SortOptions.Add(new OptionItem { Value = "name", Label = Loc.T("Name") });
+        if (_activeBackend == Backend.Aur)
+        {
+            // AUR rows have no repository size or install date. Votes,
+            // popularity and age are the useful ordering signals instead.
+            SortOptions.Add(new OptionItem { Value = "popularity", Label = Loc.T("Popularity") });
+            SortOptions.Add(new OptionItem { Value = "votes", Label = Loc.T("Votes") });
+            SortOptions.Add(new OptionItem { Value = "lastmodified", Label = Loc.T("Last modified") });
+            return;
+        }
         SortOptions.Add(new OptionItem { Value = "size", Label = Loc.T("Installed size") });
         SortOptions.Add(new OptionItem { Value = "download", Label = Loc.T("Download size") });
         SortOptions.Add(new OptionItem { Value = "installdate", Label = Loc.T("Install date") });
         SortOptions.Add(new OptionItem { Value = "builddate", Label = Loc.T("Build date") });
         SortOptions.Add(new OptionItem { Value = "origin", Label = Loc.T("Origin") });
         SortOptions.Add(new OptionItem { Value = "updates", Label = Loc.T("Update status") });
+    }
+
+    private string _sortBeforeAur = "name";
+    private bool _sortDescendingBeforeAur;
+
+    /// <summary>Applies a scope-specific sort without saving it to the config.</summary>
+    private void ApplySortSuppressed(string key, bool descending)
+    {
+        _suppressSortChange = true;
+        SelectedSortOption = SortOptions.FirstOrDefault(option => option.Value == key)
+            ?? SortOptions[0];
+        SortDescending = descending;
+        _suppressSortChange = false;
     }
 
     private void RefreshSortOptionLabels()
@@ -1658,6 +1703,10 @@ public partial class MainWindowViewModel : ObservableObject
 
     private void SaveSort()
     {
+        // AUR sorting is a view of the AUR scope; keep the main scope's saved
+        // preference instead of persisting a key that does not exist there.
+        if (_activeBackend == Backend.Aur)
+            return;
         _config.Set("General", "SortKey", SelectedSortOption?.Value ?? "name");
         _config.Set("General", "SortDescending", SortDescending);
         _config.Save();
@@ -2368,6 +2417,9 @@ public partial class MainWindowViewModel : ObservableObject
             "origin" => string.Compare(a.Origin, b.Origin, StringComparison.OrdinalIgnoreCase),
             "updates" => (a.Status == PackageStatus.NeedsUpdate ? 1 : 0)
                 .CompareTo(b.Status == PackageStatus.NeedsUpdate ? 1 : 0),
+            "popularity" => a.Popularity.CompareTo(b.Popularity),
+            "votes" => a.Votes.CompareTo(b.Votes),
+            "lastmodified" => a.LastModified.CompareTo(b.LastModified),
             _ => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase),
         };
         if (result == 0)
@@ -4530,6 +4582,12 @@ public partial class MainWindowViewModel : ObservableObject
 
     // ---------------------------------------------------------------- details
 
+    private static string FormatAurTime(long seconds)
+        => seconds > 0
+            ? DateTimeOffset.FromUnixTimeSeconds(seconds).LocalDateTime
+                .ToString("G", CultureInfo.CurrentCulture)
+            : string.Empty;
+
     private void RebuildDetail(PackageItemViewModel? item)
     {
         DetailFields.Clear();
@@ -4623,16 +4681,17 @@ public partial class MainWindowViewModel : ObservableObject
         {
             DetailFields.Add(DetailFieldViewModel.Link(
                 Loc.T("AUR page:"), "https://aur.archlinux.org/packages/" + Uri.EscapeDataString(model.Name)));
-            if (model.RemoteSearch)
-            {
-                DetailFields.Add(DetailFieldViewModel.Plain(Loc.T("Votes:"), model.Votes.ToString()));
+            DetailFields.Add(DetailFieldViewModel.Plain(
+                Loc.T("Votes:"), model.Votes.ToString(CultureInfo.InvariantCulture)));
+            DetailFields.Add(DetailFieldViewModel.Plain(
+                Loc.T("Popularity:"),
+                model.Popularity.ToString("0.##", CultureInfo.InvariantCulture)));
+            Add(Loc.T("Maintainer:"), model.Maintainer);
+            Add(Loc.T("Submitted:"), FormatAurTime(model.FirstSubmitted));
+            Add(Loc.T("Last modified:"), FormatAurTime(model.LastModified));
+            if (model.OutOfDate)
                 DetailFields.Add(DetailFieldViewModel.Plain(
-                    Loc.T("Popularity:"), model.Popularity.ToString("0.##", CultureInfo.InvariantCulture)));
-                Add(Loc.T("Maintainer:"), model.Maintainer);
-                if (model.OutOfDate)
-                    DetailFields.Add(DetailFieldViewModel.Plain(
-                        Loc.T("Status:"), Loc.T("Flagged out of date")));
-            }
+                    Loc.T("Status:"), Loc.T("Flagged out of date")));
         }
         var licenses = SplitLicenses(model.Licenses);
         if (licenses.Count > 0)

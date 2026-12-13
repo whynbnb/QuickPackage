@@ -35,6 +35,8 @@ public sealed class AurIndexEntry
         Votes = Votes,
         Popularity = Popularity,
         OutOfDate = OutOfDate > 0,
+        FirstSubmitted = FirstSubmitted,
+        LastModified = LastModified,
     };
 }
 

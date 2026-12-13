@@ -79,6 +79,8 @@ public sealed class Package
     public int Votes { get; set; }
     public double Popularity { get; set; }
     public bool OutOfDate { get; set; }
+    public long FirstSubmitted { get; set; }
+    public long LastModified { get; set; }
 
     /// <summary>Excluded from update operations (stored in the config file).</summary>
     public bool Ignored { get; set; }

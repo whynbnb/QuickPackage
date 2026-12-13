@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows.Input;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -341,6 +342,31 @@ public partial class PackageItemViewModel : ObservableObject
         }
     }
 
+    /// <summary>AUR votes and popularity are useful quality signals in the AUR list.</summary>
+    public bool ShowAurMetrics => Model.Backend == Backend.Aur
+        && (Model.Votes > 0 || Model.Popularity > 0);
+
+    public string AurMetricsText =>
+        $"▲ {Model.Votes}   ★ {Model.Popularity.ToString("0.##", CultureInfo.InvariantCulture)}";
+
+    public string AurMetricsTooltip => Loc.T(
+        "Votes: %1 · Popularity: %2", Model.Votes,
+        Model.Popularity.ToString("0.##", CultureInfo.InvariantCulture));
+
+    public bool IsOutOfDate => Model.Backend == Backend.Aur && Model.OutOfDate;
+
+    public string OutOfDateText => Loc.T("Out of date");
+
+    /// <summary>Refreshes the AUR-only values after the archive metadata is merged.</summary>
+    public void RefreshAurMetadata()
+    {
+        OnPropertyChanged(nameof(ShowAurMetrics));
+        OnPropertyChanged(nameof(AurMetricsText));
+        OnPropertyChanged(nameof(AurMetricsTooltip));
+        OnPropertyChanged(nameof(IsOutOfDate));
+        OnPropertyChanged(nameof(OutOfDateText));
+    }
+
     public string TagText => Model.Foreign ? Loc.T("AUR") : BackendInfo.DisplayName(Model.Backend);
 
     /// <summary>
@@ -551,6 +577,7 @@ public partial class PackageItemViewModel : ObservableObject
         OnPropertyChanged(nameof(TagForeground));
         OnPropertyChanged(nameof(BuildAgeText));
         OnPropertyChanged(nameof(BuildAgeTooltip));
+        RefreshAurMetadata();
         OnPropertyChanged(nameof(ShowBadge));
         OnPropertyChanged(nameof(BadgeText));
         RefreshTags();
