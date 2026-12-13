@@ -117,7 +117,6 @@ public partial class MainWindowViewModel : ObservableObject
 
         L = new LocStrings();
         _allOriginsLabel = Loc.T("All origins");
-        OriginOptions.Add(_allOriginsLabel);
         _suppressOriginChange = true;
         SelectedOrigin = _allOriginsLabel;
         _suppressOriginChange = false;
@@ -481,7 +480,7 @@ public partial class MainWindowViewModel : ObservableObject
         || IsSelectionMode
         || (_activeBackend is null && _installState != InstallStateFilter.Installed)
         || ReasonFilterValue != "any"
-        || !string.Equals(SelectedOrigin, _allOriginsLabel, StringComparison.Ordinal);
+        || HasOriginFilter;
 
     [ObservableProperty]
     private string _actionBarText = string.Empty;
@@ -710,7 +709,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsNotInstalledFilter));
         OnPropertyChanged(nameof(IsAllPackagesFilter));
         if (stateChanged || scopeChanged)
-            RebuildOriginOptions();
+            RebuildOriginChips();
         SyncFilterSelection();
         ApplyFilter();
         UpdateCounters();
@@ -742,9 +741,11 @@ public partial class MainWindowViewModel : ObservableObject
 
         _suppressChipEvents = true;
         _selectedChip = ChipKind.All;
-        foreach (var chip in Chips)
-            chip.IsChecked = chip.Kind == ChipKind.All;
+        _suppressOriginChange = true;
+        SelectedOrigin = _allOriginsLabel;
+        _suppressOriginChange = false;
         _suppressChipEvents = false;
+        SyncChipSelection();
 
         if (GroupFilter.Length > 0)
             GroupFilter = string.Empty;
@@ -759,7 +760,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsInstalledFilter));
         OnPropertyChanged(nameof(IsNotInstalledFilter));
         OnPropertyChanged(nameof(IsAllPackagesFilter));
-        RebuildOriginOptions();
+        RebuildOriginChips();
         SyncFilterSelection();
         ApplyFilter();
         UpdateCounters();
@@ -776,7 +777,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ActiveBackendName));
         OnPropertyChanged(nameof(ShowBackendHint));
         OnPropertyChanged(nameof(ShowReasonFilter));
-        OnPropertyChanged(nameof(ShowOriginFilter));
+        OnPropertyChanged(nameof(HasOriginFilter));
         OnPropertyChanged(nameof(ShowEmpty));
         OnPropertyChanged(nameof(HasActiveFilters));
         NotifySearchAvailability();
@@ -863,8 +864,6 @@ public partial class MainWindowViewModel : ObservableObject
     private string _allOriginsLabel = "All origins";
     private bool _suppressOriginChange;
 
-    public ObservableCollection<string> OriginOptions { get; } = [];
-
     public ObservableCollection<OptionItem> SortOptions { get; } = [];
 
     public ObservableCollection<OptionItem> ReasonOptions { get; } = [];
@@ -879,10 +878,12 @@ public partial class MainWindowViewModel : ObservableObject
         && _selectedChip is ChipKind.Pacman or ChipKind.Aur or ChipKind.Apt;
 
     /// <summary>
-    /// An isolated backend scope lists a single origin, so the origin filter
-    /// cannot narrow anything and would only take up toolbar space.
+    /// True while a repository/origin chip narrows the main scope. The origin
+    /// chips share the backend chip row, so this is also what keeps the
+    /// install-reason filter available for repository filters.
     /// </summary>
-    public bool ShowOriginFilter => _activeBackend is null;
+    public bool HasOriginFilter =>
+        !string.Equals(SelectedOrigin, _allOriginsLabel, StringComparison.Ordinal);
 
     public string ReasonFilterValue => SelectedReasonOption?.Value ?? "any";
 
@@ -1042,13 +1043,16 @@ public partial class MainWindowViewModel : ObservableObject
 
     partial void OnSelectedOriginChanged(string value)
     {
-        if (!_suppressOriginChange)
-        {
-            ApplyFilter();
-            SyncFilterSelection();
-            UpdateCounters();
-            NotifyFilterState();
-        }
+        if (_suppressOriginChange)
+            return;
+        SyncChipSelection();
+        OnPropertyChanged(nameof(HasOriginFilter));
+        OnPropertyChanged(nameof(ShowReasonFilter));
+        ApplyFilter();
+        SyncFilterSelection();
+        UpdateCounters();
+        NotifyFilterState();
+        NotifySearchAvailability();
     }
 
     public bool IsInstalledFilter
@@ -1092,7 +1096,7 @@ public partial class MainWindowViewModel : ObservableObject
         if (_installState != state)
         {
             _installState = state;
-            RebuildOriginOptions();
+            RebuildOriginChips();
             SyncFilterSelection();
             ApplyFilter();
         }
@@ -1121,29 +1125,70 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Rebuilds the origin filter list from the loaded packages. The selected
-    /// origin is kept when it still exists and otherwise falls back to "all".
+    /// Rebuilds the repository/origin chips from the loaded packages. The
+    /// chips share the backend row but form a second group: origin filters are
+    /// sub-filters of the system backend, so the AUR/local origin is dropped
+    /// when the AUR chip already describes it.
     /// </summary>
-    private void RebuildOriginOptions()
+    private void RebuildOriginChips()
     {
         var previous = SelectedOrigin ?? string.Empty;
         _allOriginsLabel = Loc.T("All origins");
         var origins = _all
             .Where(MatchesScope)
-            .Select(item => item.Model.Origin)
-            .Where(origin => origin.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(item => item.Model.Origin.Length > 0)
+            .GroupBy(item => item.Model.Origin, StringComparer.OrdinalIgnoreCase)
+            // The backend chip already covers an origin that only contains
+            // AUR packages; showing both would duplicate the same 15 rows.
+            .Where(group => group.Any(item => item.Model.Backend != Backend.Aur))
+            .Select(group => group.Key)
             .OrderBy(origin => origin, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         _suppressOriginChange = true;
-        OriginOptions.Clear();
-        OriginOptions.Add(_allOriginsLabel);
-        foreach (var origin in origins)
-            OriginOptions.Add(origin);
-        SelectedOrigin = OriginOptions.Contains(previous) ? previous : _allOriginsLabel;
+        SelectedOrigin = origins.Contains(previous, StringComparer.OrdinalIgnoreCase)
+            ? previous
+            : _allOriginsLabel;
         _suppressOriginChange = false;
+
+        _suppressChipEvents = true;
+        for (var i = Chips.Count - 1; i >= 0; --i)
+        {
+            var chip = Chips[i];
+            if (chip.IsOriginChip
+                && !origins.Contains(chip.OriginValue!, StringComparer.OrdinalIgnoreCase))
+                Chips.RemoveAt(i);
+        }
+        foreach (var origin in origins)
+        {
+            if (Chips.Any(chip => chip.IsOriginChip
+                    && string.Equals(chip.OriginValue, origin, StringComparison.OrdinalIgnoreCase)))
+                continue;
+            var chip = new ChipViewModel(ChipKind.Origin, origin, origin);
+            chip.PropertyChanged += OnChipPropertyChanged;
+            Chips.Add(chip);
+        }
+
+        // Keep the origin chips sorted after the backend chips.
+        var insertAt = Chips.Count(chip => !chip.IsOriginChip);
+        foreach (var chip in Chips.Where(chip => chip.IsOriginChip)
+                     .OrderBy(chip => chip.OriginValue, StringComparer.OrdinalIgnoreCase)
+                     .ToList())
+        {
+            Chips.Remove(chip);
+            Chips.Insert(insertAt++, chip);
+        }
+        var divider = true;
+        foreach (var chip in Chips.Where(chip => chip.IsOriginChip))
+        {
+            chip.ShowGroupDivider = divider;
+            divider = false;
+        }
+        _suppressChipEvents = false;
+
+        SyncChipSelection();
         OnPropertyChanged(nameof(AllOriginsLabel));
+        OnPropertyChanged(nameof(HasOriginFilter));
         NotifyFilterState();
     }
 
@@ -1379,8 +1424,31 @@ public partial class MainWindowViewModel : ObservableObject
             || sender is not ChipViewModel chip)
             return;
         if (chip.IsChecked)
-            SelectChip(chip.Kind);
-        else if (chip.Kind == _selectedChip)
+        {
+            if (chip.IsOriginChip)
+                SelectOriginChip(chip.OriginValue!);
+            else
+                SelectChip(chip.Kind);
+            return;
+        }
+
+        if (chip.IsOriginChip
+            && string.Equals(chip.OriginValue, SelectedOrigin, StringComparison.OrdinalIgnoreCase))
+        {
+            // Clearing the active repository keeps its parent backend chip.
+            ClearOriginFilter();
+            return;
+        }
+
+        if (!chip.IsOriginChip && chip.Kind == _selectedChip && HasOriginFilter)
+        {
+            // Clicking the system backend while a repository is active drops
+            // the repository filter and widens the list to that backend.
+            ClearOriginFilter();
+            return;
+        }
+
+        if (!chip.IsOriginChip && chip.Kind == _selectedChip)
         {
             // A chip cannot be deselected directly; fall back to "All".
             _suppressChipEvents = true;
@@ -1389,15 +1457,35 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Keeps the chip check marks in sync with the two filter values. The
+    /// backend chip stays active while one of its repository chips narrows
+    /// the list, so the row reads as "Pacman · core" rather than two peers.
+    /// </summary>
+    private void SyncChipSelection()
+    {
+        var originActive = HasOriginFilter;
+        _suppressChipEvents = true;
+        foreach (var chip in Chips)
+        {
+            chip.IsChecked = chip.IsOriginChip
+                ? originActive && string.Equals(
+                    chip.OriginValue, SelectedOrigin, StringComparison.OrdinalIgnoreCase)
+                : chip.Kind == _selectedChip;
+        }
+        _suppressChipEvents = false;
+    }
+
     private void SelectChip(ChipKind kind)
     {
         if (_activeBackend is not null)
             return;
         _selectedChip = kind;
-        _suppressChipEvents = true;
-        foreach (var chip in Chips)
-            chip.IsChecked = chip.Kind == kind;
-        _suppressChipEvents = false;
+        _suppressOriginChange = true;
+        SelectedOrigin = _allOriginsLabel;
+        _suppressOriginChange = false;
+        SyncChipSelection();
+        OnPropertyChanged(nameof(HasOriginFilter));
         if (kind is not (ChipKind.Pacman or ChipKind.Aur or ChipKind.Apt)
             && ReasonFilterValue != "any")
         {
@@ -1407,7 +1495,7 @@ public partial class MainWindowViewModel : ObservableObject
             _suppressReasonChange = false;
         }
         OnPropertyChanged(nameof(ShowReasonFilter));
-        RebuildOriginOptions();
+        RebuildOriginChips();
         ApplyFilter();
         // Keep the bulk-selection checkboxes and counters aligned with the
         // rows currently visible after any filter change.
@@ -1418,6 +1506,47 @@ public partial class MainWindowViewModel : ObservableObject
             ScheduleAurSearch(SearchText);
         else
             CancelRemoteSearch();
+    }
+
+    /// <summary>
+    /// Selects a repository filter. Repositories belong to the system backend,
+    /// so the parent chip stays active and the list narrows to that origin.
+    /// </summary>
+    private void SelectOriginChip(string origin)
+    {
+        if (_activeBackend is not null)
+            return;
+        _selectedChip = SystemBackend == Backend.Apt ? ChipKind.Apt : ChipKind.Pacman;
+        _suppressOriginChange = true;
+        SelectedOrigin = origin;
+        _suppressOriginChange = false;
+        SyncChipSelection();
+        OnPropertyChanged(nameof(HasOriginFilter));
+        OnPropertyChanged(nameof(ShowReasonFilter));
+        ApplyFilter();
+        SyncFilterSelection();
+        UpdateCounters();
+        NotifyFilterState();
+        NotifySearchAvailability();
+        CancelRemoteSearch();
+    }
+
+    /// <summary>Clears only the repository part of the active filter.</summary>
+    private void ClearOriginFilter()
+    {
+        if (!HasOriginFilter)
+            return;
+        _suppressOriginChange = true;
+        SelectedOrigin = _allOriginsLabel;
+        _suppressOriginChange = false;
+        SyncChipSelection();
+        OnPropertyChanged(nameof(HasOriginFilter));
+        OnPropertyChanged(nameof(ShowReasonFilter));
+        ApplyFilter();
+        SyncFilterSelection();
+        UpdateCounters();
+        NotifyFilterState();
+        NotifySearchAvailability();
     }
 
     // --------------------------------------------------------------- filtering
@@ -1707,7 +1836,7 @@ public partial class MainWindowViewModel : ObservableObject
                 ++added;
             }
 
-            RebuildOriginOptions();
+            RebuildOriginChips();
             ApplyFilter();
             SyncFilterSelection();
             UpdateCounters();
@@ -1895,6 +2024,29 @@ public partial class MainWindowViewModel : ObservableObject
             SetChipLabel(ChipKind.Aur, ChipText(Loc.T("AUR"), aur, aurUpdates));
         }
 
+        // Origin chips sit in the same row and count the rows their own filter
+        // would show, following the install-state and backend chip filters.
+        var originTotals = new Dictionary<string, (int Total, int Updates)>(
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var item in _all)
+        {
+            var model = item.Model;
+            if (!IsCoreBackend(model.Backend) || !MatchesChip(item)
+                || !MatchesInstallState(item) || model.Origin.Length == 0)
+                continue;
+            originTotals.TryGetValue(model.Origin, out var totals);
+            originTotals[model.Origin] = (
+                totals.Total + 1,
+                totals.Updates + (model.Status == PackageStatus.NeedsUpdate ? 1 : 0));
+        }
+        foreach (var chip in Chips)
+        {
+            if (!chip.IsOriginChip || chip.OriginValue is not { } origin)
+                continue;
+            originTotals.TryGetValue(origin, out var totals);
+            chip.Label = ChipText(origin, totals.Total, totals.Updates);
+        }
+
         _scopedUpdateCount = scopedUpdates;
 
         UpdatesChipText = Loc.T("Updates (%1)",
@@ -2017,7 +2169,7 @@ public partial class MainWindowViewModel : ObservableObject
             // than leaving the list silently empty.
             if (GroupFilter.Length > 0 && !_all.Any(item => item.HasGroup(GroupFilter)))
                 GroupFilter = string.Empty;
-            RebuildOriginOptions();
+            RebuildOriginChips();
             ApplyFilter();
             SyncFilterSelection();
             UpdateCounters();
@@ -2108,7 +2260,7 @@ public partial class MainWindowViewModel : ObservableObject
                 ApplyUpdatesToModels();
             if (GroupFilter.Length > 0 && !_all.Any(item => item.HasGroup(GroupFilter)))
                 GroupFilter = string.Empty;
-            RebuildOriginOptions();
+            RebuildOriginChips();
             ApplyFilter();
             SyncFilterSelection();
             UpdateCounters();
@@ -3832,7 +3984,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
         if (catalogChanged)
             PackageCatalogStore.Save(_catalog);
-        RebuildOriginOptions();
+        RebuildOriginChips();
         ApplyFilter();
         SyncFilterSelection();
         RefreshBackendHealth();

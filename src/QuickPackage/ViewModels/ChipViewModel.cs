@@ -8,6 +8,12 @@ public enum ChipKind
     // Pseudo filters above the backend ids, mirroring the former proxy ids.
     All = 100,
 
+    /// <summary>
+    /// A repository/origin filter. These chips share the row with the backend
+    /// chips and carry their value in <see cref="ChipViewModel.OriginValue"/>.
+    /// </summary>
+    Origin = 200,
+
     Pacman = Backend.Pacman,
     Aur = Backend.Aur,
     Apt = Backend.Apt,
@@ -22,9 +28,18 @@ public partial class ChipViewModel : ObservableObject
 {
     public ChipKind Kind { get; }
 
-    public ChipViewModel(ChipKind kind, string label)
+    /// <summary>
+    /// Non-null on chips that filter by package origin. Backend chips leave it
+    /// null and are identified by <see cref="Kind"/> instead.
+    /// </summary>
+    public string? OriginValue { get; }
+
+    public bool IsOriginChip => OriginValue is not null;
+
+    public ChipViewModel(ChipKind kind, string label, string? originValue = null)
     {
         Kind = kind;
+        OriginValue = originValue;
         _label = label;
     }
 
@@ -39,4 +54,11 @@ public partial class ChipViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isEnabled = true;
+
+    /// <summary>
+    /// Draws the thin separator in front of the first origin chip, so the
+    /// backend chips and the repository chips read as two related groups.
+    /// </summary>
+    [ObservableProperty]
+    private bool _showGroupDivider;
 }

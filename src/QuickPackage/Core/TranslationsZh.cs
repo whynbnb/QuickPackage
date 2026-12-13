@@ -97,7 +97,6 @@ internal static class TranslationsZh
         ["Failed: pacman -Syu"] = "失败:pacman -Syu",
         ["File"] = "文件",
         ["Filter snapshots…"] = "筛选快照…",
-        ["Filter by package origin"] = "按软件包来源筛选",
         ["Filter cached packages…"] = "筛选缓存包…",
         ["Flatpak"] = "Flatpak",
         ["Green = added · orange = version changed · red = removed"] = "绿色 = 新增 · 橙色 = 版本变化 · 红色 = 已移除",

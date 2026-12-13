@@ -287,11 +287,6 @@
         <Button Classes="ghost" Content="{Binding SortDirectionText}" FontSize="13"
                 Padding="7,1" Command="{Binding ToggleSortDirectionCommand}"
                 ToolTip.Tip="{Binding L.SortDirectionHint}"/>
-        <ComboBox ItemsSource="{Binding OriginOptions}"
-                  SelectedItem="{Binding SelectedOrigin, Mode=TwoWay}"
-                  MinWidth="120" FontSize="12" VerticalAlignment="Center"
-                  IsVisible="{Binding ShowOriginFilter}"
-                  ToolTip.Tip="{Binding L.OriginFilterHint}"/>
         <ComboBox ItemsSource="{Binding ReasonOptions}"
                   SelectedItem="{Binding SelectedReasonOption, Mode=TwoWay}"
                   MinWidth="96" FontSize="12" VerticalAlignment="Center"
@@ -329,11 +324,18 @@
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:ChipViewModel">
-            <ToggleButton Classes="chip" Margin="0,0,6,4"
-                          Content="{Binding Label}"
-                          IsChecked="{Binding IsChecked, Mode=TwoWay}"
-                          IsVisible="{Binding IsVisible}"
-                          IsEnabled="{Binding IsEnabled}"/>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <!-- Separates the backend chips from their repository chips. -->
+              <Border Width="1" Height="18" Margin="4,0,10,4"
+                      Background="{DynamicResource DividerBrush}"
+                      IsVisible="{Binding ShowGroupDivider}"
+                      VerticalAlignment="Center"/>
+              <ToggleButton Classes="chip" Margin="0,0,6,4"
+                            Content="{Binding Label}"
+                            IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                            IsVisible="{Binding IsVisible}"
+                            IsEnabled="{Binding IsEnabled}"/>
+            </StackPanel>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
