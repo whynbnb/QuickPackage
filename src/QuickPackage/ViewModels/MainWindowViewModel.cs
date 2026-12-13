@@ -1481,10 +1481,36 @@ public partial class MainWindowViewModel : ObservableObject
         };
 
         filtered.Sort((left, right) => ComparePackages(key, numericKeys, dateKeys, left, right));
-        Packages.Clear();
-        foreach (var item in filtered)
-            Packages.Add(item);
+        SynchronizePackages(filtered);
         OnPropertyChanged(nameof(ShowEmpty));
+    }
+
+    /// <summary>
+    /// Rewrites <see cref="Packages"/> in place instead of clearing it, so a
+    /// background update check or remote search keeps the selected row. A
+    /// Clear would make the ListBox drop its selection and close the details.
+    /// </summary>
+    private void SynchronizePackages(IReadOnlyList<PackageItemViewModel> desired)
+    {
+        var keep = new HashSet<PackageItemViewModel>(desired);
+        for (var i = Packages.Count - 1; i >= 0; --i)
+        {
+            if (!keep.Contains(Packages[i]))
+                Packages.RemoveAt(i);
+        }
+
+        for (var i = 0; i < desired.Count; ++i)
+        {
+            var item = desired[i];
+            if (i < Packages.Count && ReferenceEquals(Packages[i], item))
+                continue;
+
+            var current = Packages.IndexOf(item);
+            if (current >= 0)
+                Packages.Move(current, i);
+            else
+                Packages.Insert(i, item);
+        }
     }
 
     private int ComparePackages(
