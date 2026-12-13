@@ -22,8 +22,6 @@ public interface IDialogService
 
     Task ShowDiagnosticsAsync(DiagnosticsViewModel viewModel);
 
-    Task ShowHistoryAsync(HistoryViewModel viewModel);
-
     Task ShowSoftwareHistoryAsync(SoftwareHistoryViewModel viewModel);
 
     Task<bool> ShowTagEditorAsync(TagEditorViewModel viewModel);

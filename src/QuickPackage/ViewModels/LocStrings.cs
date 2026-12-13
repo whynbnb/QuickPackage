@@ -52,6 +52,12 @@ public sealed class LocStrings : ObservableObject
     public string Snapshots => Loc.T("Snapshots");
     public string CacheCleanup => Loc.T("Cache cleanup");
     public string History => Loc.T("Package history");
+    public string Orphans => Loc.T("Orphans");
+    public string NoOrphans => Loc.T("No orphans");
+    public string SystemMaintenance => Loc.T("System maintenance");
+    public string FullCacheCleanup => Loc.T("Full cache cleanup");
+    public string FullCacheCleanupHint => Loc.T(
+        "Includes Flatpak runtimes and cached package details");
     public string SoftwareHistory => Loc.T("Software history center");
     public string Updates => Loc.T("Updates");
     public string Install => Loc.T("Install");

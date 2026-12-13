@@ -132,6 +132,8 @@ public partial class MainWindowViewModel : ObservableObject
             new AppImageManager(), _tagStore, ShowTagEditorAsync);
         AppImages.InstalledSetChanged += MergeAppImagesAfterChange;
         AppImages.TagsChanged += RefreshGlobalTags;
+        MaintenanceCache = new CacheViewModel(_manager, refreshOnCreate: false);
+        MaintenanceHistory = new HistoryViewModel(SystemBackend, _tagStore);
         BuildChips();
         BuildSortOptions();
         BuildReasonOptions();
@@ -608,8 +610,6 @@ public partial class MainWindowViewModel : ObservableObject
             new RelayCommand(() => SelectPackagesSection("installed")));
         AddSidebarItem(PackageNavItems, "updates", "↑", "Updates",
             new RelayCommand(() => SelectPackagesSection("updates")));
-        AddSidebarItem(PackageNavItems, "orphans", "◇", "Orphans",
-            new RelayCommand(() => SelectPackagesSection("orphans")));
         AddSidebarItem(PackageNavItems, "not-installed", "○", "Not installed",
             new RelayCommand(() => SelectPackagesSection("not-installed")),
             separatorBefore: true);
@@ -624,9 +624,8 @@ public partial class MainWindowViewModel : ObservableObject
             SoftwareHistoryCommand);
         AddSidebarItem(ToolNavItems, "snapshots", "◈", "Snapshots", SnapshotsCommand);
         AddSidebarItem(ToolNavItems, "diagnostics", "⚠", "Diagnose backends", DiagnosticsCommand);
-        AddSidebarItem(ToolNavItems, "history", "↺", "Package history", HistoryCommand,
-            separatorBefore: true);
-        AddSidebarItem(ToolNavItems, "cache", "⌫", "Cache cleanup", CacheCleanupCommand);
+        AddSidebarItem(ToolNavItems, "maintenance", "⚒", "System maintenance",
+            ShowMaintenanceCommand, separatorBefore: true);
         AddSidebarItem(ToolNavItems, "news", "▤", "Arch news", NewsCommand);
         AddSidebarItem(ToolNavItems, "mirrors", "⇄", "Mirror status", MirrorStatusCommand);
         UpdateSidebarState();
@@ -733,6 +732,7 @@ public partial class MainWindowViewModel : ObservableObject
         var scopeChanged = _activeBackend is not null;
         _activeBackend = null;
         IsAppImageScope = false;
+        IsMaintenanceScope = false;
         _suppressSectionEvents = true;
         _installState = state;
         ShowUpdatesOnly = updates;
@@ -767,6 +767,7 @@ public partial class MainWindowViewModel : ObservableObject
         RemoveAllRemoteResults();
         _activeBackend = backend;
         IsAppImageScope = false;
+        IsMaintenanceScope = false;
         _suppressSectionEvents = true;
         _installState = InstallStateFilter.All;
         ShowUpdatesOnly = false;
@@ -820,6 +821,12 @@ public partial class MainWindowViewModel : ObservableObject
     public bool IsCoreScope => _activeBackend is null;
 
     /// <summary>
+    /// The package list, its filters and the search bar are hidden on the
+    /// inline AppImage manager and the inline maintenance page.
+    /// </summary>
+    public bool ShowPackageUi => !IsAppImageScope && !IsMaintenanceScope;
+
+    /// <summary>
     /// AppImages have their own inline manager instead of the package list,
     /// so the package scopes hide while this scope is active.
     /// </summary>
@@ -827,7 +834,10 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _isAppImageScope;
 
     partial void OnIsAppImageScopeChanged(bool value)
-        => UpdateSidebarState();
+    {
+        UpdateSidebarState();
+        OnPropertyChanged(nameof(ShowPackageUi));
+    }
 
     public bool ShowSourceChips => _activeBackend is null;
 
@@ -852,11 +862,15 @@ public partial class MainWindowViewModel : ObservableObject
             };
 
         foreach (var item in PackageNavItems)
-            item.IsActive = !IsAppImageScope && _activeBackend is null && item.Key == section;
+            item.IsActive = !IsAppImageScope && !IsMaintenanceScope
+                && _activeBackend is null && item.Key == section;
         foreach (var item in BackendNavItems)
-            item.IsActive = IsAppImageScope
-                ? item.PackageBackend == Backend.AppImage
-                : item.PackageBackend == _activeBackend;
+            item.IsActive = !IsMaintenanceScope
+                && (IsAppImageScope
+                    ? item.PackageBackend == Backend.AppImage
+                    : item.PackageBackend == _activeBackend);
+        if (_sidebarItems.TryGetValue("maintenance", out var maintenance))
+            maintenance.IsActive = IsMaintenanceScope;
     }
 
     /// <summary>Menu shortcut for the Updates sidebar section.</summary>
@@ -2312,6 +2326,8 @@ public partial class MainWindowViewModel : ObservableObject
             ApplyFilter();
             SyncFilterSelection();
             UpdateCounters();
+            if (IsMaintenanceScope)
+                RefreshMaintenanceOrphans();
             var previousNavigation = _suppressNavigation;
             _suppressNavigation = true;
             RestoreSelection(selection);
@@ -2403,6 +2419,8 @@ public partial class MainWindowViewModel : ObservableObject
             ApplyFilter();
             SyncFilterSelection();
             UpdateCounters();
+            if (IsMaintenanceScope)
+                RefreshMaintenanceOrphans();
             var previousNavigation = _suppressNavigation;
             _suppressNavigation = true;
             RestoreSelection(selection);
@@ -3808,6 +3826,7 @@ public partial class MainWindowViewModel : ObservableObject
     {
         CancelRemoteSearch();
         AppImages.Load();
+        IsMaintenanceScope = false;
         IsAppImageScope = true;
         UpdateSidebarState();
     }
@@ -3840,15 +3859,6 @@ public partial class MainWindowViewModel : ObservableObject
     {
         var viewModel = new DiagnosticsViewModel(_manager.GetDiagnostics());
         await _dialogs.ShowDiagnosticsAsync(viewModel);
-    }
-
-    [RelayCommand]
-    private async Task HistoryAsync()
-    {
-        var viewModel = new HistoryViewModel(SystemBackend, _tagStore);
-        var loading = viewModel.LoadAsync();
-        await _dialogs.ShowHistoryAsync(viewModel);
-        await loading;
     }
 
     [RelayCommand]
@@ -4313,6 +4323,18 @@ public partial class MainWindowViewModel : ObservableObject
         CultureInfo.CurrentUICulture = culture;
 
         L.NotifyAll();
+        // The maintenance page is persistent, so its labels and sub-view
+        // models must pick up the new language instead of keeping the old
+        // strings until a restart.
+        MaintenanceCache = new CacheViewModel(_manager, refreshOnCreate: false);
+        MaintenanceHistory = new HistoryViewModel(SystemBackend, _tagStore);
+        OnPropertyChanged(nameof(MaintenanceCache));
+        OnPropertyChanged(nameof(MaintenanceHistory));
+        OnPropertyChanged(nameof(MaintenanceSubtitle));
+        OnPropertyChanged(nameof(MaintenanceOrphansHint));
+        OnPropertyChanged(nameof(MaintenanceOrphansHeader));
+        if (IsMaintenanceScope)
+            _ = LoadMaintenanceAsync();
         OnPropertyChanged(nameof(GroupFilterText));
         OnPropertyChanged(nameof(ActiveBackendName));
         RefreshSortOptionLabels();

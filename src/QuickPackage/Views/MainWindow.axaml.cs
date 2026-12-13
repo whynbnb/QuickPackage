@@ -376,12 +376,6 @@ public partial class MainWindow : Window, IDialogService
         await dialog.ShowDialog(this);
     }
 
-    public async Task ShowHistoryAsync(HistoryViewModel viewModel)
-    {
-        var dialog = new HistoryWindow { DataContext = viewModel };
-        await dialog.ShowDialog(this);
-    }
-
     public async Task ShowSoftwareHistoryAsync(SoftwareHistoryViewModel viewModel)
     {
         var dialog = new SoftwareHistoryWindow { DataContext = viewModel };

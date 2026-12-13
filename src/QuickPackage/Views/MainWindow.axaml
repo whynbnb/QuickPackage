@@ -176,7 +176,7 @@
               <Separator/>
               <MenuItem Header="{Binding L.Snapshots}" Command="{Binding SnapshotsCommand}"/>
               <MenuItem Header="{Binding L.CacheCleanup}" Command="{Binding CacheCleanupCommand}"/>
-              <MenuItem Header="{Binding L.History}" Command="{Binding HistoryCommand}"/>
+              <MenuItem Header="{Binding L.History}" Command="{Binding ShowMaintenanceHistoryCommand}"/>
               <MenuItem Header="{Binding L.SoftwareHistory}" Command="{Binding SoftwareHistoryCommand}"/>
               <MenuItem Header="{Binding L.InstallLocalPackage}" Click="OnInstallLocalPackage"/>
               <MenuItem Header="{Binding L.AppImages}" Command="{Binding ShowAppImagesCommand}"/>
@@ -203,7 +203,7 @@
         <!-- Search stays the widest control in the window. -->
         <Grid Grid.Column="1" MaxWidth="620" HorizontalAlignment="Stretch"
               VerticalAlignment="Center"
-              IsVisible="{Binding !IsAppImageScope}">
+              IsVisible="{Binding ShowPackageUi}">
           <TextBox x:Name="SearchBox" Classes="search" Text="{Binding SearchText, Mode=TwoWay}"
                    KeyDown="OnSearchKeyDown"
                    PlaceholderText="{Binding L.SearchPackages}"
@@ -234,7 +234,7 @@
 
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4"
                     VerticalAlignment="Center"
-                    IsVisible="{Binding !IsAppImageScope}">
+                    IsVisible="{Binding ShowPackageUi}">
           <Button Classes="toolbar"
                   IsVisible="{Binding CanSearchOnline}"
                   IsEnabled="{Binding CanSearchOnline}"
@@ -278,7 +278,7 @@
          package manager (pacman/AUR or APT); isolated backends show a scope
          tag and keep their own list. -->
     <DockPanel Grid.Row="1" Grid.Column="1" Margin="12,8,12,6"
-               IsVisible="{Binding !IsAppImageScope}">
+               IsVisible="{Binding ShowPackageUi}">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6"
                   VerticalAlignment="Center">
         <ComboBox ItemsSource="{Binding SortOptions}"
@@ -349,7 +349,7 @@
 
     <!-- Master / detail: resizable and remembered between sessions. -->
     <Grid Grid.Row="2" Grid.Column="1" x:Name="ContentSplit" Margin="12,0,12,8"
-          IsVisible="{Binding !IsAppImageScope}">
+          IsVisible="{Binding ShowPackageUi}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="2*" MinWidth="360"/>
         <ColumnDefinition Width="8"/>
@@ -897,6 +897,14 @@
     <Panel Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" Margin="12,8,12,8"
            IsVisible="{Binding IsAppImageScope}">
       <views:AppImagesView DataContext="{Binding AppImages}"/>
+    </Panel>
+
+    <!-- Maintenance is the inline home for orphans, package caches and the
+         transaction history. The full cache window (including Flatpak) is a
+         navigation button inside the page. -->
+    <Panel Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" Margin="12,8,12,8"
+           IsVisible="{Binding IsMaintenanceScope}">
+      <views:MaintenanceView/>
     </Panel>
 
     <!-- Activity log body: collapsible and resizable with the handle above it -->

@@ -24,12 +24,13 @@ public partial class CacheViewModel : ObservableObject
     private readonly List<CacheEntryViewModel> _systemAll = [];
     private string _nativeArchitecture = string.Empty;
 
-    public CacheViewModel(PackageManager manager)
+    public CacheViewModel(PackageManager manager, bool refreshOnCreate = true)
     {
         _manager = manager;
         IsAptSystem = manager.SystemBackend == Backend.Apt;
         SystemPath = IsAptSystem ? "/var/cache/apt/archives" : "/var/cache/pacman/pkg";
-        _ = RefreshAsync();
+        if (refreshOnCreate)
+            _ = RefreshAsync();
     }
 
     [ObservableProperty]
