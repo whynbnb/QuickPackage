@@ -216,6 +216,19 @@ public partial class PackageItemViewModel : ObservableObject
 
     public string TagText => Model.Foreign ? Loc.T("AUR") : BackendInfo.DisplayName(Model.Backend);
 
+    /// <summary>
+    /// The tag repeats the backend the whole list already belongs to. It is
+    /// hidden inside a single-backend scope (and for system rows in the main
+    /// scope); AUR rows keep theirs because they are mixed into that list.
+    /// </summary>
+    [ObservableProperty]
+    private bool _hideBackendTag;
+
+    public bool ShowTag => !HideBackendTag;
+
+    partial void OnHideBackendTagChanged(bool value)
+        => OnPropertyChanged(nameof(ShowTag));
+
     public FontWeight TagFontWeight => Model.Foreign ? FontWeight.Bold : FontWeight.Normal;
 
     public IBrush TagBackground
@@ -236,8 +249,20 @@ public partial class PackageItemViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// True in the mixed All / Not installed scopes, where most rows are not
+    /// installed: only the installed minority gets a badge.
+    /// </summary>
+    [ObservableProperty]
+    private bool _labelInstalledOnly;
+
+    partial void OnLabelInstalledOnlyChanged(bool value)
+        => OnPropertyChanged(nameof(ShowBadge));
+
     public bool ShowBadge =>
-        Model.Status != PackageStatus.Idle || !Model.Installed || Model.Ignored;
+        Model.Installed
+            ? Model.Status != PackageStatus.Idle || Model.Ignored || LabelInstalledOnly
+            : !LabelInstalledOnly;
 
     public string BadgeText => !Model.Installed
         ? Loc.T("Not installed")
@@ -250,7 +275,8 @@ public partial class PackageItemViewModel : ObservableObject
                 PackageStatus.Updating => Loc.T("Updating…"),
                 PackageStatus.Removing => Loc.T("Removing…"),
                 PackageStatus.Failed => Loc.T("Failed"),
-                _ => string.Empty,
+                // Only reachable when the installed minority is labelled.
+                _ => Loc.T("Installed"),
             };
 
     public IBrush BadgeBackground

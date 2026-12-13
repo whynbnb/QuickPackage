@@ -1463,9 +1463,21 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         var query = SearchText.Trim();
+        // The mixed main scopes label the installed minority instead of the
+        // uninstalled majority, which would otherwise tag nearly every row.
+        var labelInstalledOnly = _activeBackend is null
+            && _installState is InstallStateFilter.All or InstallStateFilter.NotInstalled;
         foreach (var item in filtered)
+        {
             item.IsExactMatch = query.Length > 0
                 && string.Equals(item.Model.Name, query, StringComparison.OrdinalIgnoreCase);
+            item.LabelInstalledOnly = labelInstalledOnly;
+            // The list only shows one backend at a time, so repeating it on
+            // every row is noise. The main scope hides its system backend but
+            // keeps AUR rows labelled because those are mixed in.
+            item.HideBackendTag = _activeBackend is not null
+                || item.Model.Backend is Backend.Pacman or Backend.Apt;
+        }
 
         // Sorting performs O(n log n) comparisons, and searching re-runs this on
         // every keystroke. Parse each size or date once up front instead of

@@ -469,7 +469,8 @@
                           <TextBlock Text="{Binding BadgeText}" Foreground="{Binding BadgeForeground}"
                                      FontSize="11"/>
                         </Border>
-                        <Border Classes="pill" Background="{Binding TagBackground}">
+                        <Border Classes="pill" Background="{Binding TagBackground}"
+                                IsVisible="{Binding ShowTag}">
                           <TextBlock Text="{Binding TagText}" Foreground="{Binding TagForeground}"
                                      FontWeight="{Binding TagFontWeight}" FontSize="11"/>
                         </Border>
@@ -566,6 +567,7 @@
                              FontSize="12"/>
                 </StackPanel>
                 <Border Grid.Column="3" Classes="pill" Background="{Binding SelectedPackage.TagBackground}"
+                        IsVisible="{Binding SelectedPackage.ShowTag}"
                         VerticalAlignment="Top">
                   <TextBlock Text="{Binding SelectedPackage.TagText}"
                              Foreground="{Binding SelectedPackage.TagForeground}" FontSize="11"/>
