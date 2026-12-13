@@ -402,6 +402,7 @@
                                   VerticalAlignment="Center">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                           <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5"
+                                     Classes.exactmatch="{Binding IsExactMatch}"
                                      TextTrimming="CharacterEllipsis"/>
                           <TextBlock Grid.Column="1" Text="{Binding VersionText}" Classes="subtle"
                                      FontSize="12" VerticalAlignment="Center"/>
@@ -409,6 +410,13 @@
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5"
                                       VerticalAlignment="Center">
+                            <Border Classes="pill tag" IsVisible="{Binding IsExactMatch}"
+                                    VerticalAlignment="Center"
+                                    Background="{DynamicResource AccentSoftBrush}"
+                                    BorderBrush="{DynamicResource AccentBorderBrush}">
+                              <TextBlock Text="{Binding ExactMatchText}" FontSize="10.5"
+                                         Foreground="{DynamicResource AccentBrush}"/>
+                            </Border>
                             <Border Classes="pill tag" IsVisible="{Binding HasOrigin}"
                                     VerticalAlignment="Center"
                                     Background="{Binding OriginBackground}"

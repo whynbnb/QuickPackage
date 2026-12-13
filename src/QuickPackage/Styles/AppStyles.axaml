@@ -311,6 +311,12 @@
     <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}"/>
   </Style>
 
+  <!-- An exact search hit is tinted so it does not get lost among prefix and
+       substring matches with similar names. -->
+  <Style Selector="TextBlock.exactmatch">
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+  </Style>
+
   <!-- Flat lists used by the secondary windows. -->
   <Style Selector="ListBox.rows">
     <Setter Property="Background" Value="Transparent"/>

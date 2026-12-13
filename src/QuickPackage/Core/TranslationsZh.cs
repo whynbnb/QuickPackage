@@ -90,6 +90,7 @@ internal static class TranslationsZh
         ["Verifying…"] = "正在验证…",
         ["Explicit"] = "显式",
         ["Explicitly installed"] = "显式安装",
+        ["Exact match"] = "精确匹配",
         ["FVM"] = "FVM",
         ["Failed"] = "失败",
         ["Failed: %1"] = "失败:%1",

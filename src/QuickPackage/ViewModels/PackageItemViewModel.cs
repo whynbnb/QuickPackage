@@ -85,9 +85,18 @@ public partial class PackageItemViewModel : ObservableObject
     [ObservableProperty]
     private bool _showSelection;
 
+    /// <summary>
+    /// The active search matches this package name exactly. Set by the filter
+    /// so the row can stand out from the surrounding prefix/substring matches.
+    /// </summary>
+    [ObservableProperty]
+    private bool _isExactMatch;
+
     partial void OnIsSelectedChanged(bool value) => Model.Selected = value;
 
     public string Name => Model.Name;
+
+    public string ExactMatchText => Loc.T("Exact match");
 
     public string VersionText => Model.NewVersion.Length == 0
         ? Model.Version

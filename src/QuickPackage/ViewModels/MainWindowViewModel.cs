@@ -1462,6 +1462,11 @@ public partial class MainWindowViewModel : ObservableObject
                 filtered.Add(item);
         }
 
+        var query = SearchText.Trim();
+        foreach (var item in filtered)
+            item.IsExactMatch = query.Length > 0
+                && string.Equals(item.Model.Name, query, StringComparison.OrdinalIgnoreCase);
+
         // Sorting performs O(n log n) comparisons, and searching re-runs this on
         // every keystroke. Parse each size or date once up front instead of
         // re-parsing the same strings for every comparison.
@@ -1751,9 +1756,10 @@ public partial class MainWindowViewModel : ObservableObject
         if (!MatchesOrigin(item))
             return false;
 
-        if (SearchText.Length > 0)
+        var query = SearchText.Trim();
+        if (query.Length > 0)
         {
-            bool Matches(string text) => text.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
+            bool Matches(string text) => text.Contains(query, StringComparison.OrdinalIgnoreCase);
             if (!Matches(model.Name) && !Matches(model.PackageId) && !Matches(model.Description)
                 && !Matches(model.Provides) && !Matches(model.Groups))
                 return false;
