@@ -11,6 +11,10 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // GUI sessions start with the system PATH only; shell setup normally
+        // adds ~/.cargo/bin, where cargo installs its subcommands.
+        CommandRunner.AddCargoBinToPath();
+
         // Release smoke test: exercises the Native AOT JSON and caption code
         // paths without starting Avalonia.
         if (args.Length >= 1 && args[0] == "--aot-self-test")

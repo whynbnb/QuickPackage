@@ -227,7 +227,9 @@ public sealed partial class PackageManager
         if (_enabled[Backend.Cargo])
         {
             Add(Backend.Cargo, "cargo", true, "Cargo support");
-            Add(Backend.Cargo, "cargo-install-update", true, "Cargo update checks");
+            // Only update checks need the cargo-update subcommand; the Cargo
+            // backend itself keeps working when it is absent.
+            Add(Backend.Cargo, "cargo-install-update", false, "Cargo update checks");
         }
 
         if (_enabled[Backend.Mise])

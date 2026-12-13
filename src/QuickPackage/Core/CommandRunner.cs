@@ -268,4 +268,37 @@ public static class CommandRunner
     }
 
     public static bool HasExecutable(string name) => FindExecutable(name) is not null;
+
+    /// <summary>
+    /// Desktop launchers do not source shell profiles, so a GUI-started app
+    /// misses the directories that shell setup adds. cargo installs its
+    /// subcommands, including cargo-install-update, into $CARGO_HOME/bin;
+    /// add that directory so diagnostics and update checks see them.
+    /// </summary>
+    public static void AddCargoBinToPath()
+    {
+        var cargoHome = Environment.GetEnvironmentVariable("CARGO_HOME");
+        if (string.IsNullOrWhiteSpace(cargoHome))
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (string.IsNullOrEmpty(home))
+                return;
+            cargoHome = Path.Combine(home, ".cargo");
+        }
+
+        var bin = Path.Combine(cargoHome, "bin");
+        if (!Directory.Exists(bin))
+            return;
+
+        var path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        if (path
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Any(entry => string.Equals(entry, bin, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        Environment.SetEnvironmentVariable(
+            "PATH", bin + Path.PathSeparator + path);
+    }
 }
