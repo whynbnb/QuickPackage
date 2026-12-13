@@ -17,7 +17,14 @@ public partial class MainWindowViewModel
 
     public HistoryViewModel MaintenanceHistory { get; private set; }
 
+    public NewsViewModel MaintenanceNews { get; private set; }
+
+    public MirrorStatusViewModel MaintenanceMirrors { get; private set; }
+
     public ObservableCollection<OrphanItemViewModel> MaintenanceOrphans { get; } = [];
+
+    private bool _maintenanceNewsLoaded;
+    private bool _maintenanceMirrorsLoaded;
 
     [ObservableProperty]
     private bool _isMaintenanceScope;
@@ -37,7 +44,7 @@ public partial class MainWindowViewModel
         => Loc.T("Orphans (%1)", MaintenanceOrphans.Count);
 
     public string MaintenanceSubtitle
-        => Loc.T("Orphan cleanup, package caches and transaction history in one place.");
+        => Loc.T("Orphans, package caches, history, news and mirrors in one place.");
 
     public string MaintenanceOrphansHint
         => Loc.T("Packages installed as dependencies that nothing requires anymore.");
@@ -46,6 +53,32 @@ public partial class MainWindowViewModel
     {
         UpdateSidebarState();
         OnPropertyChanged(nameof(ShowPackageUi));
+    }
+
+    partial void OnMaintenanceTabIndexChanged(int value)
+    {
+        // The network-backed tabs load the first time they are opened, not
+        // when the application starts or the page is entered.
+        if (value == 3)
+            EnsureMaintenanceNewsLoaded();
+        else if (value == 4)
+            EnsureMaintenanceMirrorsLoaded();
+    }
+
+    private void EnsureMaintenanceNewsLoaded()
+    {
+        if (_maintenanceNewsLoaded)
+            return;
+        _maintenanceNewsLoaded = true;
+        _ = MaintenanceNews.RefreshCommand.ExecuteAsync(null);
+    }
+
+    private void EnsureMaintenanceMirrorsLoaded()
+    {
+        if (_maintenanceMirrorsLoaded)
+            return;
+        _maintenanceMirrorsLoaded = true;
+        _ = MaintenanceMirrors.RefreshCommand.ExecuteAsync(null);
     }
 
     /// <summary>
@@ -65,6 +98,13 @@ public partial class MainWindowViewModel
             MaintenanceTabIndex = 1;
         }
         UpdateSidebarState();
+        // Reopening on the news or mirror tab must reload the network-backed
+        // view after a language switch reset it, even though the index did
+        // not change.
+        if (MaintenanceTabIndex == 3)
+            EnsureMaintenanceNewsLoaded();
+        else if (MaintenanceTabIndex == 4)
+            EnsureMaintenanceMirrorsLoaded();
         _ = LoadMaintenanceAsync();
     }
 
@@ -74,6 +114,24 @@ public partial class MainWindowViewModel
     {
         ShowMaintenance();
         MaintenanceTabIndex = 2;
+    }
+
+    /// <summary>Menu shortcut that opens the maintenance page on its news tab.</summary>
+    [RelayCommand]
+    private void ShowMaintenanceNews()
+    {
+        ShowMaintenance();
+        MaintenanceTabIndex = 3;
+        EnsureMaintenanceNewsLoaded();
+    }
+
+    /// <summary>Menu shortcut that opens the maintenance page on its mirror tab.</summary>
+    [RelayCommand]
+    private void ShowMaintenanceMirrors()
+    {
+        ShowMaintenance();
+        MaintenanceTabIndex = 4;
+        EnsureMaintenanceMirrorsLoaded();
     }
 
     private async Task LoadMaintenanceAsync()

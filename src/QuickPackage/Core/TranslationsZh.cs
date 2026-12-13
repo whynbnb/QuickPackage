@@ -148,7 +148,7 @@ internal static class TranslationsZh
         ["No cached AUR sources"] = "没有缓存的 AUR 源码",
         ["Not installed"] = "未安装",
         ["Orphans"] = "孤儿包",
-        ["Orphan cleanup, package caches and transaction history in one place."] = "孤儿包、缓存清理与事务历史集中在这里。",
+        ["Orphans, package caches, history, news and mirrors in one place."] = "孤儿包、缓存清理、软件包历史、Arch 新闻与镜像状态集中在这里。",
         ["Packages installed as dependencies that nothing requires anymore."] = "作为依赖安装、但已没有包再需要的软件包。",
         ["System maintenance"] = "系统维护",
         ["Not present"] = "不存在",

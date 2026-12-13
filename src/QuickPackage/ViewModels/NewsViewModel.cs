@@ -30,7 +30,7 @@ public partial class NewsViewModel : ObservableObject
     private bool _suppressSourceChange;
     private int _refreshGeneration;
 
-    public NewsViewModel(OnlineService online, Config config)
+    public NewsViewModel(OnlineService online, Config config, bool refreshOnCreate = true)
     {
         _online = online;
         _config = config;
@@ -54,7 +54,8 @@ public partial class NewsViewModel : ObservableObject
         SelectedSource = Sources.FirstOrDefault(source => source.Value == saved)
             ?? Sources[0];
         _suppressSourceChange = false;
-        _ = RefreshAsync();
+        if (refreshOnCreate)
+            _ = RefreshAsync();
     }
 
     public IReadOnlyList<OptionItem> Sources { get; }

@@ -21,10 +21,11 @@ public partial class MirrorStatusViewModel : ObservableObject
 {
     private readonly OnlineService _online;
 
-    public MirrorStatusViewModel(OnlineService online)
+    public MirrorStatusViewModel(OnlineService online, bool refreshOnCreate = true)
     {
         _online = online;
-        _ = RefreshAsync();
+        if (refreshOnCreate)
+            _ = RefreshAsync();
     }
 
     public ObservableCollection<MirrorRowViewModel> Mirrors { get; } = [];

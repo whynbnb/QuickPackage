@@ -134,6 +134,8 @@ public partial class MainWindowViewModel : ObservableObject
         AppImages.TagsChanged += RefreshGlobalTags;
         MaintenanceCache = new CacheViewModel(_manager, refreshOnCreate: false);
         MaintenanceHistory = new HistoryViewModel(SystemBackend, _tagStore);
+        MaintenanceNews = new NewsViewModel(_online, _config, refreshOnCreate: false);
+        MaintenanceMirrors = new MirrorStatusViewModel(_online, refreshOnCreate: false);
         BuildChips();
         BuildSortOptions();
         BuildReasonOptions();
@@ -620,14 +622,12 @@ public partial class MainWindowViewModel : ObservableObject
 
         // Universal tools first; the entries below the divider depend on the
         // system package manager or the distribution.
+        AddSidebarItem(ToolNavItems, "maintenance", "⚒", "System maintenance",
+            ShowMaintenanceCommand);
         AddSidebarItem(ToolNavItems, "software-history", "◷", "Software history center",
             SoftwareHistoryCommand);
         AddSidebarItem(ToolNavItems, "snapshots", "◈", "Snapshots", SnapshotsCommand);
         AddSidebarItem(ToolNavItems, "diagnostics", "⚠", "Diagnose backends", DiagnosticsCommand);
-        AddSidebarItem(ToolNavItems, "maintenance", "⚒", "System maintenance",
-            ShowMaintenanceCommand, separatorBefore: true);
-        AddSidebarItem(ToolNavItems, "news", "▤", "Arch news", NewsCommand);
-        AddSidebarItem(ToolNavItems, "mirrors", "⇄", "Mirror status", MirrorStatusCommand);
         UpdateSidebarState();
     }
 
@@ -1517,8 +1517,6 @@ public partial class MainWindowViewModel : ObservableObject
             _selectedChip = ChipKind.All;
             BuildChips();
         }
-        UpdateSidebarVisibility();
-
         OnPropertyChanged(nameof(SystemBackend));
         OnPropertyChanged(nameof(IsAptSystem));
         OnPropertyChanged(nameof(ShowArchNews));
@@ -1529,14 +1527,6 @@ public partial class MainWindowViewModel : ObservableObject
         NotifyScopeUi();
     }
 
-    private void UpdateSidebarVisibility()
-    {
-        foreach (var key in new[] { "news", "mirrors" })
-        {
-            if (_sidebarItems.TryGetValue(key, out var item))
-                item.IsVisible = key == "news" ? ShowArchNews : ShowMirrorStatus;
-        }
-    }
 
     private void SetChipVisible(ChipKind kind, bool visible)
     {
@@ -3861,20 +3851,6 @@ public partial class MainWindowViewModel : ObservableObject
         await _dialogs.ShowDiagnosticsAsync(viewModel);
     }
 
-    [RelayCommand]
-    private async Task NewsAsync()
-    {
-        var viewModel = new NewsViewModel(_online, _config);
-        await _dialogs.ShowNewsAsync(viewModel);
-    }
-
-    [RelayCommand]
-    private async Task MirrorStatusAsync()
-    {
-        var viewModel = new MirrorStatusViewModel(_online);
-        await _dialogs.ShowMirrorStatusAsync(viewModel);
-    }
-
     /// <summary>Updates the toolbar warning from the enabled backends' tools.</summary>
     private void RefreshBackendHealth()
     {
@@ -4328,13 +4304,25 @@ public partial class MainWindowViewModel : ObservableObject
         // strings until a restart.
         MaintenanceCache = new CacheViewModel(_manager, refreshOnCreate: false);
         MaintenanceHistory = new HistoryViewModel(SystemBackend, _tagStore);
+        MaintenanceNews = new NewsViewModel(_online, _config, refreshOnCreate: false);
+        MaintenanceMirrors = new MirrorStatusViewModel(_online, refreshOnCreate: false);
+        _maintenanceNewsLoaded = false;
+        _maintenanceMirrorsLoaded = false;
         OnPropertyChanged(nameof(MaintenanceCache));
         OnPropertyChanged(nameof(MaintenanceHistory));
+        OnPropertyChanged(nameof(MaintenanceNews));
+        OnPropertyChanged(nameof(MaintenanceMirrors));
         OnPropertyChanged(nameof(MaintenanceSubtitle));
         OnPropertyChanged(nameof(MaintenanceOrphansHint));
         OnPropertyChanged(nameof(MaintenanceOrphansHeader));
         if (IsMaintenanceScope)
+        {
             _ = LoadMaintenanceAsync();
+            if (MaintenanceTabIndex == 3)
+                EnsureMaintenanceNewsLoaded();
+            else if (MaintenanceTabIndex == 4)
+                EnsureMaintenanceMirrorsLoaded();
+        }
         OnPropertyChanged(nameof(GroupFilterText));
         OnPropertyChanged(nameof(ActiveBackendName));
         RefreshSortOptionLabels();
@@ -4370,7 +4358,6 @@ public partial class MainWindowViewModel : ObservableObject
         foreach (var item in LogItems)
             item.RefreshLocalization();
         RefreshSidebarLabels();
-        UpdateSidebarVisibility();
         UpdateCounters();
         RebuildDetail(SelectedPackage);
         StatusMessage = Loc.T("Ready");
