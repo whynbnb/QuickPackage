@@ -12,12 +12,14 @@
 
   <Style Selector="TextBlock.h1">
     <Setter Property="FontSize" Value="20"/>
-    <Setter Property="LineHeight" Value="26"/>
+    <!-- Taller than the font size so descenders (g, y, p) are not clipped
+         by the line box. -->
+    <Setter Property="LineHeight" Value="30"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
   </Style>
   <Style Selector="TextBlock.h2">
     <Setter Property="FontSize" Value="15"/>
-    <Setter Property="LineHeight" Value="21"/>
+    <Setter Property="LineHeight" Value="23"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
   </Style>
   <Style Selector="TextBlock.section">
@@ -419,7 +421,7 @@
   <Style Selector="Button.detail:disabled">
     <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
     <Setter Property="Background" Value="{DynamicResource CardHoverBrush}"/>
-    <Setter Property="Foreground" Value="{DynamicResource FaintTextBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}"/>
   </Style>
 
   <!-- A detail button can also be primary or dangerous; keep the semantic
@@ -435,7 +437,7 @@
   <Style Selector="Button.detail.primary:disabled /template/ ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource CardHoverBrush}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
-    <Setter Property="Foreground" Value="{DynamicResource FaintTextBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}"/>
   </Style>
   <Style Selector="Button.detail.danger:pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource DangerHoverBrush}"/>

@@ -55,7 +55,8 @@
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="4,0,0,0">
         <StackPanel Spacing="1" VerticalAlignment="Center">
           <TextBlock Text="{Binding Name}" Classes="h1" TextWrapping="Wrap"/>
-          <TextBlock Text="{Binding VersionText}" Classes="subtle" FontSize="12"/>
+          <TextBlock Text="{Binding VersionText}" Classes="subtle" FontSize="12"
+                     TextWrapping="Wrap"/>
         </StackPanel>
         <Border Grid.Column="1" Classes="pill" Background="{Binding TagBackground}"
                 IsVisible="{Binding ShowTag}" VerticalAlignment="Top">
