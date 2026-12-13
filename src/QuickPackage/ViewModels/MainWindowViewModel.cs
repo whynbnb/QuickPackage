@@ -70,6 +70,8 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _rustupEnabled;
     private bool _fvmEnabled;
     private bool _showBuildAgeTag = true;
+    private bool _showDesktopAppTag = true;
+    private DesktopAppIndex _desktopApps = DesktopAppIndex.Empty;
     private readonly HashSet<string> _ignoredPackages = new(StringComparer.Ordinal);
     private readonly ObservableCollection<string> _searchHistory = [];
 
@@ -92,6 +94,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         _checkUpdatesOnStart = _config.GetBool("General", "CheckUpdatesOnStart", true);
         _showBuildAgeTag = _config.GetBool("General", "ShowBuildAgeTag", true);
+        _showDesktopAppTag = _config.GetBool("General", "ShowDesktopAppTag", true);
         _languageSetting = _config.GetString("General", "Language", "system");
         LoadBackendSettings();
         LoadIgnoredPackages();
@@ -975,8 +978,12 @@ public partial class MainWindowViewModel : ObservableObject
 
     public string TagFilterValue => SelectedTagOption?.Value ?? string.Empty;
 
-    /// <summary>Only show the tag filter once at least one tag exists.</summary>
-    public bool HasTagOptions => TagOptions.Count > 2;
+    /// <summary>
+    /// Show the filter when custom tags exist or the automatic desktop tag is
+    /// enabled, because that tag is useful even on a system with no custom
+    /// tags yet.
+    /// </summary>
+    public bool HasTagOptions => _showDesktopAppTag || TagOptions.Count > 2;
 
     /// <summary>True when the item satisfies the active tag filter.</summary>
     private bool MatchesTagFilter(PackageItemViewModel item)
@@ -1013,6 +1020,14 @@ public partial class MainWindowViewModel : ObservableObject
     private void AddTagOptions()
     {
         TagOptions.Add(new OptionItem { Value = string.Empty, Label = Loc.T("Any tag") });
+        if (_showDesktopAppTag)
+        {
+            TagOptions.Add(new OptionItem
+            {
+                Value = PackageTagStore.DesktopApp,
+                Label = Loc.T("Desktop app"),
+            });
+        }
         TagOptions.Add(new OptionItem
         {
             Value = NoTagsFilterValue,
@@ -1029,12 +1044,10 @@ public partial class MainWindowViewModel : ObservableObject
         _suppressTagChange = true;
         TagOptions.Clear();
         AddTagOptions();
-        SelectedTagOption = TagOptions.Count > 2
-            ? TagOptions.FirstOrDefault(
-                    option => string.Equals(
-                        option.Value, selected, StringComparison.OrdinalIgnoreCase))
-                ?? TagOptions[0]
-            : TagOptions[0];
+        SelectedTagOption = TagOptions.FirstOrDefault(
+                option => string.Equals(
+                    option.Value, selected, StringComparison.OrdinalIgnoreCase))
+            ?? TagOptions[0];
         _suppressTagChange = false;
         OnPropertyChanged(nameof(HasTagOptions));
         OnPropertyChanged(nameof(TagFilterValue));
@@ -2257,12 +2270,25 @@ public partial class MainWindowViewModel : ObservableObject
         StatusMessage = Loc.T("Loading package lists…");
         try
         {
+            // Detect desktop applications while the package lists load: the
+            // scan only needs the installed files and the menu directories.
+            var desktopTask = _showDesktopAppTag
+                ? DesktopAppIndex.DetectAsync(cts.Token)
+                : Task.FromResult(DesktopAppIndex.Empty);
             var load = await _manager.LoadPackagesWithStatusAsync(cts.Token);
             var packages = load.Packages;
             if (cts.IsCancellationRequested)
             {
                 StatusMessage = Loc.T("Cancelled");
                 return;
+            }
+            try
+            {
+                _desktopApps = await desktopTask;
+            }
+            catch (OperationCanceledException)
+            {
+                _desktopApps = DesktopAppIndex.Empty;
             }
             UpdateCatalog(packages, load.LoadedBackends, includeAppImages: true);
             var selection = CaptureSelection();
@@ -2894,7 +2920,7 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     private PackageItemViewModel CreatePackageItem(Package package)
-        => new(package, _tagStore, FilterByGroupCommand)
+        => new(package, _tagStore, _desktopApps, _showDesktopAppTag, FilterByGroupCommand)
         {
             InstallCommand = InstallPackageCommand,
             UninstallCommand = UninstallPackageCommand,
@@ -3536,6 +3562,27 @@ public partial class MainWindowViewModel : ObservableObject
         NotifyFilterState();
     }
 
+    /// <summary>
+    /// Enables or disables the automatic desktop tag at runtime. Enabling
+    /// rescans the menu entries because the index is not built while the
+    /// feature is off.
+    /// </summary>
+    private async Task ApplyDesktopTagSettingAsync(bool enabled)
+    {
+        _showDesktopAppTag = enabled;
+        _desktopApps = enabled
+            ? await DesktopAppIndex.DetectAsync(CancellationToken.None)
+            : DesktopAppIndex.Empty;
+        foreach (var row in _all)
+            row.SetDesktopApp(_desktopApps, enabled);
+        RefreshTagOptions();
+        ApplyFilter();
+        SyncFilterSelection();
+        UpdateCounters();
+        NotifyFilterState();
+        RebuildDetail(SelectedPackage);
+    }
+
     private void RefreshTagsAfterChange()
     {
         foreach (var row in _all)
@@ -3729,6 +3776,10 @@ public partial class MainWindowViewModel : ObservableObject
             _showBuildAgeTag = showBuildAge;
             ApplyFilter();
         }
+
+        var showDesktopApp = _config.GetBool("General", "ShowDesktopAppTag", true);
+        if (showDesktopApp != _showDesktopAppTag)
+            await ApplyDesktopTagSettingAsync(showDesktopApp);
 
         var backendsChanged = viewModel.BackendsChanged;
         LoadBackendSettings();

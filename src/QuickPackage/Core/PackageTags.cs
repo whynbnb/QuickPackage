@@ -15,6 +15,13 @@ public sealed class PackageTagStore
     /// <summary>Reserved tag value used by the favourite toggle.</summary>
     public const string Favorite = "\u2605";
 
+    /// <summary>
+    /// Reserved tag for GUI desktop applications. It is derived from the
+    /// system's menu entries on every refresh and is never written to the tag
+    /// file, so it cannot go stale after the package is removed.
+    /// </summary>
+    public const string DesktopApp = "\u0000desktop";
+
     public int SchemaVersion { get; set; } = CurrentSchema;
 
     public List<PackageTagEntry> Entries { get; set; } = [];
@@ -90,9 +97,13 @@ public sealed class PackageTagStore
     }
 
     public static string DisplayTag(string tag)
-        => string.Equals(tag, Favorite, StringComparison.Ordinal)
-            ? "\u2605 " + Loc.T("Favorites")
-            : tag;
+    {
+        if (string.Equals(tag, Favorite, StringComparison.Ordinal))
+            return "\u2605 " + Loc.T("Favorites");
+        if (string.Equals(tag, DesktopApp, StringComparison.Ordinal))
+            return Loc.T("Desktop app");
+        return tag;
+    }
 
     public IReadOnlyList<string> TagsFor(
         Backend backend, string packageId, string name)

@@ -15,6 +15,9 @@ public sealed class PackageTagViewModel
     public bool IsFavorite
         => string.Equals(Tag, PackageTagStore.Favorite, StringComparison.Ordinal);
 
+    public bool IsDesktopApp
+        => string.Equals(Tag, PackageTagStore.DesktopApp, StringComparison.Ordinal);
+
     public string Text => PackageTagStore.DisplayTag(Tag);
 
     public IBrush Background
@@ -46,7 +49,9 @@ public sealed class PackageTagViewModel
 
     private (byte R, byte G, byte B) TagColor => IsFavorite
         ? ((byte)205, (byte)150, (byte)35)
-        : ((byte)90, (byte)124, (byte)188);
+        : IsDesktopApp
+            ? ((byte)66, (byte)150, (byte)112)
+            : ((byte)90, (byte)124, (byte)188);
 
     private static IBrush Brush(byte r, byte g, byte b, byte a)
     {

@@ -17,6 +17,8 @@ public partial class PackageItemViewModel : ObservableObject
     private IReadOnlyList<string>? _groups;
     private IReadOnlyList<DependencyViewModel>? _groupChips;
     private readonly IRelayCommand<string>? _filterByGroup;
+    private DesktopAppIndex _desktopApps = DesktopAppIndex.Empty;
+    private bool _showDesktopTag;
 
     public Package Model { get; }
 
@@ -86,10 +88,13 @@ public partial class PackageItemViewModel : ObservableObject
         && Model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt;
 
     public PackageItemViewModel(
-        Package model, PackageTagStore tagStore, IRelayCommand<string>? filterByGroup = null)
+        Package model, PackageTagStore tagStore, DesktopAppIndex desktopApps,
+        bool showDesktopTag, IRelayCommand<string>? filterByGroup = null)
     {
         Model = model;
         _tagStore = tagStore;
+        _desktopApps = desktopApps;
+        _showDesktopTag = showDesktopTag;
         _filterByGroup = filterByGroup;
         _isSelected = model.Selected;
         // The build date never changes for a package, so the age check only
@@ -113,14 +118,46 @@ public partial class PackageItemViewModel : ObservableObject
     /// <summary>Rebuilds the cached pills after the shared tag store changed.</summary>
     public void RefreshTags()
     {
-        _tags = _tagStore
+        var tags = _tagStore
             .TagsFor(Model.Backend, Model.PackageId, Model.Name)
-            .Select(tag => new PackageTagViewModel(tag))
             .ToList();
+        if (_showDesktopTag
+            && _desktopApps.IsDesktopApp(
+                Model.Backend, Model.PackageId, Model.Name, Model.Installed)
+            && !tags.Contains(PackageTagStore.DesktopApp, StringComparer.Ordinal))
+        {
+            // Keep the automatic tag next to the favourite star instead of
+            // letting it move around with the user-defined tag order.
+            var index = tags.Count > 0
+                && string.Equals(tags[0], PackageTagStore.Favorite, StringComparison.Ordinal)
+                ? 1
+                : 0;
+            tags.Insert(index, PackageTagStore.DesktopApp);
+        }
+        _tags = tags.Select(tag => new PackageTagViewModel(tag)).ToList();
         OnPropertyChanged(nameof(Tags));
         OnPropertyChanged(nameof(HasTags));
         OnPropertyChanged(nameof(TagsText));
         OnPropertyChanged(nameof(FavoriteToggleText));
+    }
+
+    /// <summary>Applies a new detection result and visibility setting.</summary>
+    public void SetDesktopApp(DesktopAppIndex index, bool show)
+    {
+        if (ReferenceEquals(_desktopApps, index) && _showDesktopTag == show)
+            return;
+        var before = _showDesktopTag
+            && _desktopApps.IsDesktopApp(
+                Model.Backend, Model.PackageId, Model.Name, Model.Installed);
+        var after = show
+            && index.IsDesktopApp(
+                Model.Backend, Model.PackageId, Model.Name, Model.Installed);
+        _desktopApps = index;
+        _showDesktopTag = show;
+        // Keep the toggle cheap on a list with thousands of rows: only rows
+        // whose automatic tag actually changed need a new pill list.
+        if (before != after)
+            RefreshTags();
     }
 
     /// <summary>True when a pacman/AUR package was built more than a year ago.</summary>
