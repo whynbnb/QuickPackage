@@ -400,6 +400,16 @@ public sealed partial class PackageManager
         {
             arguments.Add("--noconfirm");
         }
+        if (helper == "paru")
+        {
+            // Keep this action scoped to the AUR cache instead of also
+            // cleaning pacman's cache. paru only removes whole clone
+            // directories when --delete is set; "-Scc" alone cleans
+            // untracked files and leaves the repositories behind.
+            arguments.Add("--aur");
+            if (all)
+                arguments.Add("--delete");
+        }
         AddSudoOverride(arguments, askpass?.SudoPath);
         var run = await CommandRunner.RunAsync(
             helper, arguments, _downloadTimeoutMilliseconds,
