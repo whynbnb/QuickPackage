@@ -360,6 +360,7 @@
           <Grid Grid.Row="1">
             <ListBox Classes="packages" x:Name="PackageList"
                      ItemsSource="{Binding Packages}"
+                     AutoScrollToSelectedItem="False"
                      SelectedItem="{Binding SelectedPackage, Mode=TwoWay}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:PackageItemViewModel">

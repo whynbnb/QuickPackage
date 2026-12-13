@@ -179,6 +179,9 @@ public partial class MainWindowViewModel : ObservableObject
     /// <summary>Raised after a batch of log changes has been applied on the UI thread.</summary>
     public event Action? LogUpdated;
 
+    /// <summary>Raised when navigation needs the list to reveal a package.</summary>
+    public event Action<PackageItemViewModel>? PackageNavigationRequested;
+
     [ObservableProperty]
     private string _searchText = string.Empty;
 
@@ -2380,6 +2383,7 @@ public partial class MainWindowViewModel : ObservableObject
         if (record)
             PushNavigation(item);
         NotifyNavigationState();
+        PackageNavigationRequested?.Invoke(item);
     }
 
     /// <summary>

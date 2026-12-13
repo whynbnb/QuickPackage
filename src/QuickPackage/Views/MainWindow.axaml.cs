@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using QuickPackage.Core;
 using QuickPackage.ViewModels;
 
@@ -16,6 +17,8 @@ public partial class MainWindow : Window, IDialogService
     private readonly MainWindowViewModel _viewModel;
     private bool _closeConfirmed;
     private bool _logScrollQueued;
+    private bool _packageScrollQueued;
+    private PackageItemViewModel? _packageScrollTarget;
 
     public MainWindow()
     {
@@ -25,6 +28,7 @@ public partial class MainWindow : Window, IDialogService
         DataContext = _viewModel;
         ApplyContentSplitRatio();
         _viewModel.LogUpdated += ScrollLogToEnd;
+        _viewModel.PackageNavigationRequested += RequestPackageScroll;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         Opened += OnOpened;
         Closing += OnClosing;
@@ -72,22 +76,76 @@ public partial class MainWindow : Window, IDialogService
     {
         if (e.PropertyName == nameof(MainWindowViewModel.SelectedPackage))
         {
-            // Dependency/back-forward navigation selects a row that may be
-            // outside the current scroll position.
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (_viewModel.SelectedPackage is { } item)
-                {
-                    PackageList.ScrollIntoView(item);
-                    DetailScroll.Offset = new Vector(0, 0);
-                }
-            }, DispatcherPriority.Background);
+            if (_viewModel.SelectedPackage is { } item)
+                RequestPackageScroll(item);
+            DetailScroll.Offset = new Vector(0, 0);
             return;
         }
 
         if (e.PropertyName is nameof(MainWindowViewModel.IsLogExpanded)
             or nameof(MainWindowViewModel.IsLogDetailed))
             ScrollLogToEnd();
+    }
+
+    /// <summary>
+    /// Queues one scroll request for the latest selection. Programmatic
+    /// selections can arrive in bursts; scrolling each one made the list walk
+    /// through thousands of rows and kept the UI thread busy.
+    /// </summary>
+    private void RequestPackageScroll(PackageItemViewModel item)
+    {
+        _packageScrollTarget = item;
+        if (_packageScrollQueued)
+            return;
+        _packageScrollQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _packageScrollQueued = false;
+            var target = _packageScrollTarget;
+            _packageScrollTarget = null;
+            if (target is not null)
+                ScrollPackageIntoView(target);
+        }, DispatcherPriority.Background);
+    }
+
+    /// <summary>
+    /// Positions the virtualized list with a direct offset instead of letting
+    /// ScrollIntoView animate through every intermediate row. Rows have a
+    /// uniform height, so the target offset can be estimated from a realized
+    /// container.
+    /// </summary>
+    private void ScrollPackageIntoView(PackageItemViewModel item)
+    {
+        var index = _viewModel.Packages.IndexOf(item);
+        if (index < 0)
+            return;
+
+        var scroll = PackageList.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+        var heights = PackageList.GetRealizedContainers()
+            .Select(container => container.Bounds.Height)
+            .Where(height => height > 0)
+            .ToList();
+        if (scroll is null || heights.Count == 0)
+        {
+            PackageList.ScrollIntoView(item);
+            return;
+        }
+
+        // ListBoxItem has a one-pixel top and bottom margin.
+        var rowHeight = heights.Average() + 2;
+        var top = index * rowHeight;
+        var bottom = top + rowHeight;
+        var visibleTop = scroll.Offset.Y;
+        var visibleBottom = visibleTop + scroll.Viewport.Height;
+        if (top >= visibleTop && bottom <= visibleBottom)
+            return;
+
+        var desired = top - (scroll.Viewport.Height - rowHeight) / 2;
+        var max = Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height);
+        scroll.Offset = new Vector(scroll.Offset.X, Math.Clamp(desired, 0, max));
+        // The estimate can be off by a few rows when group chips make some
+        // rows taller; finish the remaining distance without walking the list.
+        PackageList.ScrollIntoView(item);
     }
 
     private void ScrollLogToEnd()
