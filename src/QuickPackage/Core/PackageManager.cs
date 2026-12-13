@@ -326,6 +326,7 @@ public sealed partial class PackageManager
 
         string executable;
         List<string> arguments;
+        string? standardInput = null;
         if (mode == CacheCleanMode.KeepLatest && CommandRunner.HasExecutable("paccache"))
         {
             executable = "sudo";
@@ -333,8 +334,22 @@ public sealed partial class PackageManager
         }
         else if (mode == CacheCleanMode.All)
         {
-            executable = "sudo";
-            arguments = ["pacman", "-Scc", "--noconfirm"];
+            if (CommandRunner.HasExecutable("paccache"))
+            {
+                // Keeping zero versions removes every cached package without
+                // an interactive prompt.
+                executable = "sudo";
+                arguments = ["paccache", "-rk0"];
+            }
+            else
+            {
+                // "pacman -Scc --noconfirm" answers "remove ALL files from
+                // cache?" with its default No, so the cache stays populated.
+                // Feed the two prompts explicitly instead.
+                executable = "sudo";
+                arguments = ["pacman", "-Scc"];
+                standardInput = "y\ny\n";
+            }
         }
         else if (CommandRunner.HasExecutable("paccache"))
         {
@@ -349,7 +364,8 @@ public sealed partial class PackageManager
 
         Report(Loc.T("Cleaning pacman cache…"));
         var run = await CommandRunner.RunAsync(
-            executable, arguments, _downloadTimeoutMilliseconds, null, cancellationToken, operation: true).ConfigureAwait(false);
+            executable, arguments, _downloadTimeoutMilliseconds, null, cancellationToken,
+            operation: true, standardInput: standardInput).ConfigureAwait(false);
         Report(run.Ok ? Loc.T("Cache cleaned") : Loc.T("Failed: %1", "pacman cache"));
         return run;
     }
@@ -370,11 +386,25 @@ public sealed partial class PackageManager
             _passwordProvider, sudo.Password,
             candidate => ValidateSudoPasswordAsync(candidate, cancellationToken));
         Report(Loc.T("Cleaning the AUR helper cache…"));
-        var arguments = new List<string> { all ? "-Scc" : "-Sc", "--noconfirm" };
+        var arguments = new List<string> { all ? "-Scc" : "-Sc" };
+        string? standardInput = null;
+        if (all)
+        {
+            // The helper's "remove all" prompt defaults to No, and
+            // --noconfirm would take that default. paru also forwards the
+            // operation to pacman, whose two cache prompts read the same
+            // input first, so confirm generously many prompts.
+            standardInput = "y\ny\ny\ny\ny\ny\ny\ny\n";
+        }
+        else
+        {
+            arguments.Add("--noconfirm");
+        }
         AddSudoOverride(arguments, askpass?.SudoPath);
         var run = await CommandRunner.RunAsync(
             helper, arguments, _downloadTimeoutMilliseconds,
-            ProxyEnvironment(Backend.Aur), cancellationToken, operation: true).ConfigureAwait(false);
+            ProxyEnvironment(Backend.Aur), cancellationToken, operation: true,
+            standardInput: standardInput).ConfigureAwait(false);
         Report(run.Ok ? Loc.T("Cache cleaned") : Loc.T("Failed: %1", "AUR cache"));
         return run;
     }
@@ -504,8 +534,13 @@ public sealed partial class PackageManager
             return Loc.T("Not present");
 
         // "du" is far faster than walking a 20+ GiB cache from managed code.
+        // Root-owned download-* directories are not readable by the user, and
+        // du then exits 1 while still printing the correct total. Treat that
+        // as a normal partial result instead of a failed command.
         var run = await CommandRunner.RunAsync(
-            "sh", ["-c", $"du -sh -- {path} 2>/dev/null"], 120_000, null, cancellationToken)
+            "sh", ["-c", $"du -sh -- {path} 2>/dev/null"], 120_000, null, cancellationToken,
+            expectedExits: [new CommandRunner.ExpectedExit(
+                1, "Some cache files are not readable")])
             .ConfigureAwait(false);
         var line = run.Output.Trim().Split('\n').LastOrDefault()?.Trim() ?? string.Empty;
         var separator = line.IndexOf('\t');

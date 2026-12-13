@@ -529,6 +529,7 @@ internal static class TranslationsZh
         ["Official news (English)"] = "官方新闻（英文）",
         ["Chinese news (Arch Linux CN)"] = "中文新闻（Arch Linux CN）",
         ["Source:"] = "来源:",
+        ["Some cache files are not readable"] = "部分缓存文件不可读",
         ["Official news is English-only; Arch Linux CN publishes community translations."] = "官方新闻只有英文；Arch Linux CN 社区提供中文翻译。",
         ["No news available"] = "暂无新闻",
         ["No configured mirror was found in the status feed"] = "在状态源中未找到已配置的镜像",
