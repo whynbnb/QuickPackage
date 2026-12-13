@@ -109,10 +109,10 @@ public partial class MainWindow : Window, IDialogService
     }
 
     /// <summary>
-    /// Positions the virtualized list with a direct offset instead of letting
-    /// ScrollIntoView animate through every intermediate row. Rows have a
-    /// uniform height, so the target offset can be estimated from a realized
-    /// container.
+    /// Keeps the current scroll position when the selected row is already
+    /// fully visible. A partially clipped row is moved just enough to expose
+    /// it, instead of centering it or estimating its position from an average
+    /// row height (which made ordinary clicks jump to the end of the list).
     /// </summary>
     private void ScrollPackageIntoView(PackageItemViewModel item)
     {
@@ -121,30 +121,37 @@ public partial class MainWindow : Window, IDialogService
             return;
 
         var scroll = PackageList.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
-        var heights = PackageList.GetRealizedContainers()
-            .Select(container => container.Bounds.Height)
-            .Where(height => height > 0)
-            .ToList();
-        if (scroll is null || heights.Count == 0)
+        if (scroll is null)
         {
             PackageList.ScrollIntoView(item);
             return;
         }
 
-        // ListBoxItem has a one-pixel top and bottom margin.
-        var rowHeight = heights.Average() + 2;
-        var top = index * rowHeight;
-        var bottom = top + rowHeight;
-        var visibleTop = scroll.Offset.Y;
-        var visibleBottom = visibleTop + scroll.Viewport.Height;
-        if (top >= visibleTop && bottom <= visibleBottom)
-            return;
+        if (PackageList.ContainerFromIndex(index) is Control container
+            && container.TranslatePoint(new Point(0, 0), scroll) is { } position)
+        {
+            var top = position.Y;
+            var bottom = top + container.Bounds.Height;
+            var viewport = scroll.Viewport.Height;
+            if (top >= 0 && bottom <= viewport)
+            {
+                // The row is completely visible: selecting it must not move
+                // the list at all.
+                return;
+            }
 
-        var desired = top - (scroll.Viewport.Height - rowHeight) / 2;
-        var max = Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height);
-        scroll.Offset = new Vector(scroll.Offset.X, Math.Clamp(desired, 0, max));
-        // The estimate can be off by a few rows when group chips make some
-        // rows taller; finish the remaining distance without walking the list.
+            var offset = scroll.Offset.Y;
+            var desired = top < 0
+                ? offset + top
+                : offset + bottom - viewport;
+            var max = Math.Max(0, scroll.Extent.Height - viewport);
+            scroll.Offset = new Vector(scroll.Offset.X, Math.Clamp(desired, 0, max));
+            return;
+        }
+
+        // Programmatic navigation can target a row that is not realized yet.
+        // ScrollIntoView is the only reliable route for a virtualized row at
+        // an unknown distance; it is not used for ordinary clicks.
         PackageList.ScrollIntoView(item);
     }
 
