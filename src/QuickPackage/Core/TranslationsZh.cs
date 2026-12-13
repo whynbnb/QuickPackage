@@ -318,6 +318,7 @@ internal static class TranslationsZh
         ["Saves the window width and height on exit and restores them on the next start. The saved size is dropped when it no longer fits the current screen."] = "退出时保存窗口宽高，下次启动时还原；如果保存的尺寸不再适合当前屏幕则放弃还原。",
         ["Tags packages that use the repository prefixes of the large language ecosystems (currently python-, haskell-, perl- and ruby-). The language runtime itself is never tagged, and this does not guess the language an application is written in."] = "标记使用大型语言生态仓库前缀的软件包（目前为 python-、haskell-、perl-、ruby-）；语言本身（如 python、perl）不标记；不会推断某个软件是用哪种语言编写的。",
         ["Show newly added repository packages filter"] = "显示仓库新增软件包过滤",
+        ["Show AUR packages by their first submission date; the data comes from the cached AUR index"] = "按首次提交到 AUR 的时间筛选软件包；数据来自已缓存的 AUR 索引。",
         ["Load the complete AUR index"] = "加载完整 AUR 索引",
         ["Downloads the AUR metadata archive (about 11 MB, at most once a day) so the AUR sidebar scope can list and search every package, not only installed ones. Disabling it keeps only installed AUR packages."] = "下载 AUR 元数据快照（约 11 MB，每天最多一次），使 AUR 侧边栏可以浏览和搜索全部 AUR 包，而不只是已安装的包。关闭后仅显示已安装的 AUR 包。",
         ["Loading the AUR index…"] = "正在加载 AUR 索引…",

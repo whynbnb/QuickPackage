@@ -578,6 +578,7 @@ public partial class MainWindowViewModel : ObservableObject
         || (_activeBackend is null && _installState != InstallStateFilter.Installed)
         || ReasonFilterValue != "any"
         || RepoNewFilterValue != "any"
+        || AurNewFilterValue != "any"
         || TagFilterValue.Length > 0
         || HasOriginFilter;
 
@@ -631,6 +632,7 @@ public partial class MainWindowViewModel : ObservableObject
         _suppressRepoNewChange = true;
         SelectedRepoNewOption = RepoNewOptions[0];
         _suppressRepoNewChange = false;
+        ResetAurNewFilter();
         SelectChip(ChipKind.All);
         UpdateActionBar();
         UpdateSidebarState();
@@ -845,6 +847,7 @@ public partial class MainWindowViewModel : ObservableObject
         var stateChanged = _installState != state;
         var scopeChanged = _activeBackend is not null;
         var leavingAur = _activeBackend == Backend.Aur;
+        ResetAurNewFilter();
         _activeBackend = null;
         ClearInlineScopes();
         if (leavingAur)
@@ -893,6 +896,8 @@ public partial class MainWindowViewModel : ObservableObject
 
         var enteringAur = backend == Backend.Aur && _activeBackend != Backend.Aur;
         var leavingAur = _activeBackend == Backend.Aur && backend != Backend.Aur;
+        if (backend != Backend.Aur)
+            ResetAurNewFilter();
         if (enteringAur)
         {
             _sortBeforeAur = SelectedSortOption?.Value ?? "name";
@@ -961,6 +966,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowBackendHint));
         OnPropertyChanged(nameof(ShowReasonFilter));
         OnPropertyChanged(nameof(ShowRepoNewFilter));
+        OnPropertyChanged(nameof(ShowAurNewFilter));
         OnPropertyChanged(nameof(HasOriginFilter));
         OnPropertyChanged(nameof(ShowEmpty));
         OnPropertyChanged(nameof(HasActiveFilters));
@@ -1174,6 +1180,19 @@ public partial class MainWindowViewModel : ObservableObject
 
     private bool _suppressRepoNewChange;
 
+    /// <summary>Independent "first submitted" window for the AUR scope.</summary>
+    [ObservableProperty]
+    private OptionItem? _selectedAurNewOption;
+
+    private bool _suppressAurNewChange;
+
+    public string AurNewFilterValue => SelectedAurNewOption?.Value ?? "any";
+
+    public bool ShowAurNewFilter =>
+        _enableFullAur
+        && _activeBackend == Backend.Aur
+        && _aurIndexEntries.Count > 0;
+
     /// <summary>
     /// Repository addition dates only make sense for the pacman/AUR scope.
     /// APT and the isolated backend lists hide this filter.
@@ -1203,6 +1222,9 @@ public partial class MainWindowViewModel : ObservableObject
         _suppressRepoNewChange = true;
         SelectedRepoNewOption = RepoNewOptions[0];
         _suppressRepoNewChange = false;
+        _suppressAurNewChange = true;
+        SelectedAurNewOption = RepoNewOptions[0];
+        _suppressAurNewChange = false;
     }
 
     private void AddRepoNewOptions()
@@ -1216,12 +1238,56 @@ public partial class MainWindowViewModel : ObservableObject
     private void RefreshRepoNewOptionLabels()
     {
         var selected = RepoNewFilterValue;
+        var aurSelected = AurNewFilterValue;
         _suppressRepoNewChange = true;
+        _suppressAurNewChange = true;
         RepoNewOptions.Clear();
         AddRepoNewOptions();
         SelectedRepoNewOption = RepoNewOptions.FirstOrDefault(
             option => option.Value == selected) ?? RepoNewOptions[0];
+        SelectedAurNewOption = RepoNewOptions.FirstOrDefault(
+            option => option.Value == aurSelected) ?? RepoNewOptions[0];
         _suppressRepoNewChange = false;
+        _suppressAurNewChange = false;
+    }
+
+    partial void OnSelectedAurNewOptionChanged(OptionItem? value)
+    {
+        if (_suppressAurNewChange)
+            return;
+        ApplyFilter();
+        SyncFilterSelection();
+        UpdateCounters();
+        NotifyFilterState();
+    }
+
+    /// <summary>
+    /// AUR's FirstSubmitted timestamp is the equivalent of a repository
+    /// addition date. Installed rows receive it when the archive is merged.
+    /// </summary>
+    private bool MatchesAurNew(PackageItemViewModel item)
+    {
+        var value = AurNewFilterValue;
+        if (value == "any")
+            return true;
+        if (item.Model.Backend != Backend.Aur)
+            return false;
+        if (!int.TryParse(value, out var days))
+            return true;
+        if (item.Model.FirstSubmitted <= 0)
+            return false;
+        var added = DateTimeOffset.FromUnixTimeSeconds(item.Model.FirstSubmitted);
+        return DateTimeOffset.Now - added <= TimeSpan.FromDays(days);
+    }
+
+    private void ResetAurNewFilter()
+    {
+        if (AurNewFilterValue == "any")
+            return;
+        _suppressAurNewChange = true;
+        SelectedAurNewOption = RepoNewOptions.FirstOrDefault()
+            ?? SelectedAurNewOption;
+        _suppressAurNewChange = false;
     }
 
     /// <summary>
@@ -1401,6 +1467,7 @@ public partial class MainWindowViewModel : ObservableObject
                 return;
             }
             _aurIndexEntries = entries;
+            OnPropertyChanged(nameof(ShowAurNewFilter));
             MergeFullAurEntries();
             ApplyFilter();
             SyncFilterSelection();
@@ -2059,6 +2126,7 @@ public partial class MainWindowViewModel : ObservableObject
             _installState = InstallStateFilter.Installed;
             ShowUpdatesOnly = false;
             ShowOrphansOnly = false;
+            ResetAurNewFilter();
         }
 
         // pacman and APT are alternative system managers. Rebuilding the chips
@@ -2598,6 +2666,8 @@ public partial class MainWindowViewModel : ObservableObject
         {
             // An isolated backend scope never borrows filters from pacman/AUR.
             if (backend != activeBackend)
+                return false;
+            if (backend == Backend.Aur && !MatchesAurNew(item))
                 return false;
         }
         else
@@ -4421,6 +4491,8 @@ public partial class MainWindowViewModel : ObservableObject
             if (!enableFullAur)
             {
                 RemoveFullAurEntries();
+                ResetAurNewFilter();
+                OnPropertyChanged(nameof(ShowAurNewFilter));
                 ApplyFilter();
                 SyncFilterSelection();
                 UpdateCounters();

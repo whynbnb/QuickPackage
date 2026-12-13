@@ -92,6 +92,8 @@ public sealed class LocStrings : ObservableObject
     public string ReasonFilterHint => Loc.T("Filter installed system packages by install reason");
     public string RepoNewFilterHint => Loc.T(
         "Show packages newly added to the official Arch repositories; the first use downloads a historical repository index");
+    public string AurNewFilterHint => Loc.T(
+        "Show AUR packages by their first submission date; the data comes from the cached AUR index");
     public string TagFilterHint => Loc.T("Filter packages by tag");
     public string Tags => Loc.T("Tags");
     public string EditTags => Loc.T("Edit tags…");
