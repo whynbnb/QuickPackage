@@ -873,9 +873,11 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private OptionItem? _selectedReasonOption;
 
-    public bool ShowReasonFilter =>
-        _activeBackend is null
-        && _selectedChip is ChipKind.Pacman or ChipKind.Aur or ChipKind.Apt;
+    /// <summary>
+    /// Install reason is meaningful for every main-scope chip, including
+    /// "All": that scope is still made of installed pacman/AUR packages.
+    /// </summary>
+    public bool ShowReasonFilter => _activeBackend is null;
 
     /// <summary>
     /// True while a repository/origin chip narrows the main scope. The origin
@@ -1114,6 +1116,21 @@ public partial class MainWindowViewModel : ObservableObject
         InstallStateFilter.NotInstalled => !item.Model.Installed,
         _ => true,
     };
+
+    /// <summary>
+    /// Applies the explicit/dependency install-reason filter. Both pacman and
+    /// AUR rows carry pacman's "Install Reason" field, so the filter is not
+    /// limited to repository packages.
+    /// </summary>
+    private bool MatchesReason(PackageItemViewModel item)
+    {
+        var reason = ReasonFilterValue;
+        if (reason is not ("explicit" or "dependency"))
+            return true;
+        if (!item.Model.Installed)
+            return false;
+        return reason == "explicit" ? item.Model.Explicit : !item.Model.Explicit;
+    }
 
     private bool MatchesOrigin(PackageItemViewModel item)
     {
@@ -1486,14 +1503,6 @@ public partial class MainWindowViewModel : ObservableObject
         _suppressOriginChange = false;
         SyncChipSelection();
         OnPropertyChanged(nameof(HasOriginFilter));
-        if (kind is not (ChipKind.Pacman or ChipKind.Aur or ChipKind.Apt)
-            && ReasonFilterValue != "any")
-        {
-            _suppressReasonChange = true;
-            SelectedReasonOption = ReasonOptions.FirstOrDefault(option => option.Value == "any")
-                ?? ReasonOptions.FirstOrDefault();
-            _suppressReasonChange = false;
-        }
         OnPropertyChanged(nameof(ShowReasonFilter));
         RebuildOriginChips();
         ApplyFilter();
@@ -1909,15 +1918,8 @@ public partial class MainWindowViewModel : ObservableObject
             if (!IsCoreBackend(backend))
                 return false;
 
-            if (ReasonFilterValue is "explicit" or "dependency")
-            {
-                if (!model.Installed)
-                    return false;
-                if (ReasonFilterValue == "explicit" && !model.Explicit)
-                    return false;
-                if (ReasonFilterValue == "dependency" && model.Explicit)
-                    return false;
-            }
+            if (!MatchesReason(item))
+                return false;
 
             if (_selectedChip != ChipKind.All && (Backend)_selectedChip != backend)
                 return false;
@@ -2625,6 +2627,14 @@ public partial class MainWindowViewModel : ObservableObject
                 : InstallStateFilter.NotInstalled);
         if (!MatchesOrigin(item))
             SelectedOrigin = _allOriginsLabel;
+        if (!MatchesReason(item))
+        {
+            _suppressReasonChange = true;
+            SelectedReasonOption = ReasonOptions.FirstOrDefault(
+                    option => option.Value == "any")
+                ?? ReasonOptions[0];
+            _suppressReasonChange = false;
+        }
 
         if (SearchText.Length > 0)
             SearchText = string.Empty;
