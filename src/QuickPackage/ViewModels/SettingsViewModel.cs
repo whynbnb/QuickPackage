@@ -141,7 +141,7 @@ public partial class SettingsViewModel : ObservableObject
         "Adds the “Desktop app” tag to installed packages that own a visible .desktop entry which does not launch in a terminal. Uninstalled packages are never tagged.");
     public string LanguageTagsText => Loc.T("Tag language packages");
     public string LanguageTagsHint => Loc.T(
-        "Uses repository name prefixes such as python-, haskell-, perl- and ruby- to tag language-ecosystem packages. This does not guess the language an application is written in.");
+        "Tags packages that use the repository prefixes of the large language ecosystems (currently python-, haskell-, perl- and ruby-). The language runtime itself is never tagged, and this does not guess the language an application is written in.");
     public string RememberWindowText => Loc.T("Remember window size");
     public string RememberWindowHint => Loc.T(
         "Saves the window width and height on exit and restores them on the next start. The saved size is dropped when it no longer fits the current screen.");

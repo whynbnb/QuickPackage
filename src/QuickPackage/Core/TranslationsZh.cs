@@ -316,7 +316,7 @@ internal static class TranslationsZh
         ["Tag language packages"] = "标记语言包",
         ["Remember window size"] = "记住窗口大小",
         ["Saves the window width and height on exit and restores them on the next start. The saved size is dropped when it no longer fits the current screen."] = "退出时保存窗口宽高，下次启动时还原；如果保存的尺寸不再适合当前屏幕则放弃还原。",
-        ["Uses repository name prefixes such as python-, haskell-, perl- and ruby- to tag language-ecosystem packages. This does not guess the language an application is written in."] = "根据 python-、haskell-、perl-、ruby- 等仓库命名前缀标记语言生态包；不会推断某个软件是用哪种语言编写的。",
+        ["Tags packages that use the repository prefixes of the large language ecosystems (currently python-, haskell-, perl- and ruby-). The language runtime itself is never tagged, and this does not guess the language an application is written in."] = "标记使用大型语言生态仓库前缀的软件包（目前为 python-、haskell-、perl-、ruby-）；语言本身（如 python、perl）不标记；不会推断某个软件是用哪种语言编写的。",
         ["Show newly added repository packages filter"] = "显示仓库新增软件包过滤",
         ["Adds the 7/30/60-day “new in repository” filter. The first use downloads a historical Arch Linux Archive index and caches it; disabling prevents the download."] = "启用「7/30/60 天内新增」过滤器。首次使用会下载 Arch Linux Archive 的历史仓库索引并缓存；关闭后不会下载。",
         ["Adds the “Desktop app” tag to installed packages that own a visible .desktop entry which does not launch in a terminal. Uninstalled packages are never tagged."] = "为拥有可见且不使用终端启动的 .desktop 入口的已安装软件包添加「桌面应用」标签；未安装的包不会标记。",
