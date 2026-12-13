@@ -648,10 +648,25 @@
                                      TextWrapping="Wrap" VerticalAlignment="Top"/>
                           <SelectableTextBlock Grid.Column="1" Text="{Binding Value}"
                                                TextWrapping="Wrap" FontSize="12"
-                                               IsVisible="{Binding !IsLink}"/>
+                                               IsVisible="{Binding ShowPlainValue}"/>
                           <HyperlinkButton Grid.Column="1" Content="{Binding Value}" FontSize="12"
                                            Padding="0" Command="{Binding OpenCommand}"
                                            IsVisible="{Binding IsLink}"/>
+                          <Border Grid.Column="1" Classes="pill tag" IsVisible="{Binding IsPill}"
+                                  VerticalAlignment="Center" HorizontalAlignment="Left"
+                                  Background="{Binding PillBackground}"
+                                  BorderBrush="{Binding PillBorderBrush}">
+                            <TextBlock Text="{Binding Value}" FontSize="10.5"
+                                       Foreground="{Binding PillForeground}"/>
+                          </Border>
+                          <Border Grid.Column="1" Classes="pill tag"
+                                  IsVisible="{Binding IsArchitecturePill}"
+                                  VerticalAlignment="Center" HorizontalAlignment="Left"
+                                  Background="{DynamicResource ArchitectureBackgroundBrush}"
+                                  BorderBrush="{DynamicResource ArchitectureBorderBrush}">
+                            <TextBlock Text="{Binding Value}" FontSize="10.5"
+                                       Foreground="{DynamicResource ArchitectureBrush}"/>
+                          </Border>
                           <ItemsControl Grid.Column="1" ItemsSource="{Binding Chips}"
                                         IsVisible="{Binding IsChips}">
                             <ItemsControl.ItemsPanel>
@@ -677,8 +692,8 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                               <DataTemplate x:DataType="x:String">
-                                <Border Classes="pill tag" Margin="0,0,6,4" Padding="8,2">
-                                  <TextBlock Text="{Binding}" FontSize="11"/>
+                                <Border Classes="pill tag" Margin="0,0,5,4">
+                                  <TextBlock Text="{Binding}" FontSize="10.5"/>
                                 </Border>
                               </DataTemplate>
                             </ItemsControl.ItemTemplate>

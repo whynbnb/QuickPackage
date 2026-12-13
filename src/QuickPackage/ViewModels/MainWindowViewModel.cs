@@ -3443,7 +3443,10 @@ public partial class MainWindowViewModel : ObservableObject
         Add(Loc.T("Version:"), model.NewVersion.Length == 0
             ? model.Version
             : (model.Version.Length == 0 ? "—" : model.Version) + " → " + model.NewVersion);
-        Add(Loc.T("Origin:"), model.Origin);
+        if (model.Origin.Length > 0)
+            DetailFields.Add(DetailFieldViewModel.Pill(
+                Loc.T("Origin:"), item.OriginText,
+                item.OriginBackground, item.OriginBorderBrush, item.OriginForeground));
         if (!model.Installed)
             Add(Loc.T("Status:"), Loc.T("Not installed"));
         Add(Loc.T("Size:"), model.Size);
@@ -3454,7 +3457,9 @@ public partial class MainWindowViewModel : ObservableObject
             Add(Loc.T("Install reason:"), model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt
                 ? (model.Explicit ? Loc.T("Explicitly installed") : Loc.T("Installed as a dependency"))
                 : model.InstallReason);
-        Add(Loc.T("Architecture:"), model.Architecture);
+        if (model.Architecture.Length > 0)
+            DetailFields.Add(DetailFieldViewModel.ArchitecturePill(
+                Loc.T("Architecture:"), model.Architecture));
         if (model.Backend == Backend.Flatpak && model.Flatpak is { } flatpak)
         {
             Add(Loc.T("Branch:"), flatpak.Branch);

@@ -55,6 +55,9 @@
           <SolidColorBrush x:Key="GroupBrush" Color="#157F74"/>
           <SolidColorBrush x:Key="GroupBorderBrush" Color="#B8DDD8"/>
           <SolidColorBrush x:Key="GroupBackgroundBrush" Color="#E8F6F3"/>
+          <SolidColorBrush x:Key="ArchitectureBrush" Color="#5B4FC4"/>
+          <SolidColorBrush x:Key="ArchitectureBorderBrush" Color="#CFC9F2"/>
+          <SolidColorBrush x:Key="ArchitectureBackgroundBrush" Color="#EEECFB"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <!-- Surfaces -->
@@ -102,6 +105,9 @@
           <SolidColorBrush x:Key="GroupBrush" Color="#7FD8CF"/>
           <SolidColorBrush x:Key="GroupBorderBrush" Color="#2E524D"/>
           <SolidColorBrush x:Key="GroupBackgroundBrush" Color="#1B2F2C"/>
+          <SolidColorBrush x:Key="ArchitectureBrush" Color="#B3A9F5"/>
+          <SolidColorBrush x:Key="ArchitectureBorderBrush" Color="#46407A"/>
+          <SolidColorBrush x:Key="ArchitectureBackgroundBrush" Color="#26224A"/>
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>

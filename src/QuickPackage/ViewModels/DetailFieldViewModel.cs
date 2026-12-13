@@ -1,3 +1,4 @@
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.Input;
 using QuickPackage.Core;
 
@@ -21,6 +22,19 @@ public sealed class DetailFieldViewModel
 
     public bool IsPills => Pills is { Count: > 0 };
 
+    /// <summary>A single pill with caller-supplied colors (the repository tag).</summary>
+    public bool IsPill { get; init; }
+
+    public IBrush? PillBackground { get; init; }
+    public IBrush? PillBorderBrush { get; init; }
+    public IBrush? PillForeground { get; init; }
+
+    /// <summary>A single pill in the dedicated architecture style.</summary>
+    public bool IsArchitecturePill { get; init; }
+
+    public bool ShowPlainValue
+        => !IsLink && !IsChips && !IsPills && !IsPill && !IsArchitecturePill;
+
     public static DetailFieldViewModel Plain(string label, string value)
         => new() { Label = label, Value = value };
 
@@ -30,6 +44,21 @@ public sealed class DetailFieldViewModel
 
     public static DetailFieldViewModel PillList(string label, IReadOnlyList<string> pills)
         => new() { Label = label, Value = string.Empty, Pills = pills };
+
+    public static DetailFieldViewModel Pill(
+        string label, string value, IBrush background, IBrush border, IBrush foreground)
+        => new()
+        {
+            Label = label,
+            Value = value,
+            IsPill = true,
+            PillBackground = background,
+            PillBorderBrush = border,
+            PillForeground = foreground,
+        };
+
+    public static DetailFieldViewModel ArchitecturePill(string label, string value)
+        => new() { Label = label, Value = value, IsArchitecturePill = true };
 
     public static DetailFieldViewModel Link(string label, string url)
         => new()
