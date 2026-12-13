@@ -72,6 +72,7 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _fvmEnabled;
     private bool _showBuildAgeTag = true;
     private bool _showDesktopAppTag = true;
+    private bool _showLanguageTags = true;
     private bool _enableRepoNewFilter = true;
     private DesktopAppIndex _desktopApps = DesktopAppIndex.Empty;
     private readonly RepoPackageIndex _repoNewIndex;
@@ -109,6 +110,7 @@ public partial class MainWindowViewModel : ObservableObject
         _checkUpdatesOnStart = _config.GetBool("General", "CheckUpdatesOnStart", true);
         _showBuildAgeTag = _config.GetBool("General", "ShowBuildAgeTag", true);
         _showDesktopAppTag = _config.GetBool("General", "ShowDesktopAppTag", true);
+        _showLanguageTags = _config.GetBool("General", "ShowLanguageTags", true);
         _enableRepoNewFilter = _config.GetBool("General", "EnableRepoNewFilter", true);
         _languageSetting = _config.GetString("General", "Language", "system");
         LoadBackendSettings();
@@ -1272,7 +1274,8 @@ public partial class MainWindowViewModel : ObservableObject
     /// enabled, because that tag is useful even on a system with no custom
     /// tags yet.
     /// </summary>
-    public bool HasTagOptions => _showDesktopAppTag || TagOptions.Count > 2;
+    public bool HasTagOptions
+        => _showDesktopAppTag || _showLanguageTags || TagOptions.Count > 2;
 
     /// <summary>True when the item satisfies the active tag filter.</summary>
     private bool MatchesTagFilter(PackageItemViewModel item)
@@ -1316,6 +1319,17 @@ public partial class MainWindowViewModel : ObservableObject
                 Value = PackageTagStore.DesktopApp,
                 Label = Loc.T("Desktop app"),
             });
+        }
+        if (_showLanguageTags)
+        {
+            foreach (var language in PackageLanguages.All)
+            {
+                TagOptions.Add(new OptionItem
+                {
+                    Value = PackageLanguages.TagPrefix + language.Id,
+                    Label = language.Label,
+                });
+            }
         }
         TagOptions.Add(new OptionItem
         {
@@ -3236,7 +3250,9 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     private PackageItemViewModel CreatePackageItem(Package package)
-        => new(package, _tagStore, _desktopApps, _showDesktopAppTag, FilterByGroupCommand)
+        => new(
+            package, _tagStore, _desktopApps, _showDesktopAppTag,
+            _showLanguageTags, FilterByGroupCommand)
         {
             InstallCommand = InstallPackageCommand,
             UninstallCommand = UninstallPackageCommand,
@@ -4096,6 +4112,20 @@ public partial class MainWindowViewModel : ObservableObject
         var showDesktopApp = _config.GetBool("General", "ShowDesktopAppTag", true);
         if (showDesktopApp != _showDesktopAppTag)
             await ApplyDesktopTagSettingAsync(showDesktopApp);
+
+        var showLanguageTags = _config.GetBool("General", "ShowLanguageTags", true);
+        if (showLanguageTags != _showLanguageTags)
+        {
+            _showLanguageTags = showLanguageTags;
+            foreach (var row in _all)
+                row.SetLanguageTags(showLanguageTags);
+            RefreshTagOptions();
+            ApplyFilter();
+            SyncFilterSelection();
+            UpdateCounters();
+            NotifyFilterState();
+            RebuildDetail(SelectedPackage);
+        }
 
         var enableRepoNew = _config.GetBool("General", "EnableRepoNewFilter", true);
         if (enableRepoNew != _enableRepoNewFilter)

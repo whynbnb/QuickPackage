@@ -19,6 +19,7 @@ public partial class PackageItemViewModel : ObservableObject
     private readonly IRelayCommand<string>? _filterByGroup;
     private DesktopAppIndex _desktopApps = DesktopAppIndex.Empty;
     private bool _showDesktopTag;
+    private bool _showLanguageTags;
 
     public Package Model { get; }
 
@@ -89,12 +90,14 @@ public partial class PackageItemViewModel : ObservableObject
 
     public PackageItemViewModel(
         Package model, PackageTagStore tagStore, DesktopAppIndex desktopApps,
-        bool showDesktopTag, IRelayCommand<string>? filterByGroup = null)
+        bool showDesktopTag, bool showLanguageTags,
+        IRelayCommand<string>? filterByGroup = null)
     {
         Model = model;
         _tagStore = tagStore;
         _desktopApps = desktopApps;
         _showDesktopTag = showDesktopTag;
+        _showLanguageTags = showLanguageTags;
         _filterByGroup = filterByGroup;
         _isSelected = model.Selected;
         // The build date never changes for a package, so the age check only
@@ -134,6 +137,16 @@ public partial class PackageItemViewModel : ObservableObject
                 : 0;
             tags.Insert(index, PackageTagStore.DesktopApp);
         }
+        if (_showLanguageTags
+            && PackageLanguages.TagFor(Model.Name) is { } language
+            && !tags.Contains(language, StringComparer.Ordinal))
+        {
+            var index = tags.Count > 0
+                && string.Equals(tags[0], PackageTagStore.Favorite, StringComparison.Ordinal)
+                ? 1
+                : 0;
+            tags.Insert(index, language);
+        }
         _tags = tags.Select(tag => new PackageTagViewModel(tag)).ToList();
         OnPropertyChanged(nameof(Tags));
         OnPropertyChanged(nameof(HasTags));
@@ -157,6 +170,17 @@ public partial class PackageItemViewModel : ObservableObject
         // Keep the toggle cheap on a list with thousands of rows: only rows
         // whose automatic tag actually changed need a new pill list.
         if (before != after)
+            RefreshTags();
+    }
+
+    /// <summary>Applies the language-package tag visibility setting.</summary>
+    public void SetLanguageTags(bool show)
+    {
+        if (_showLanguageTags == show)
+            return;
+        _showLanguageTags = show;
+        // Only rows that can carry the automatic tag need a new pill list.
+        if (PackageLanguages.TagFor(Model.Name) is not null)
             RefreshTags();
     }
 

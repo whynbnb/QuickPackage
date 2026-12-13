@@ -102,6 +102,8 @@ public sealed class PackageTagStore
             return "\u2605 " + Loc.T("Favorites");
         if (string.Equals(tag, DesktopApp, StringComparison.Ordinal))
             return Loc.T("Desktop app");
+        if (PackageLanguages.LabelFor(tag) is { } language)
+            return language;
         return tag;
     }
 

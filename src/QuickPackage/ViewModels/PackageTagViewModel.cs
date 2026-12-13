@@ -18,6 +18,8 @@ public sealed class PackageTagViewModel
     public bool IsDesktopApp
         => string.Equals(Tag, PackageTagStore.DesktopApp, StringComparison.Ordinal);
 
+    public bool IsLanguage => PackageLanguages.IsLanguageTag(Tag);
+
     public string Text => PackageTagStore.DisplayTag(Tag);
 
     public IBrush Background
@@ -51,7 +53,9 @@ public sealed class PackageTagViewModel
         ? ((byte)205, (byte)150, (byte)35)
         : IsDesktopApp
             ? ((byte)66, (byte)150, (byte)112)
-            : ((byte)90, (byte)124, (byte)188);
+            : IsLanguage
+                ? ((byte)148, (byte)108, (byte)196)
+                : ((byte)90, (byte)124, (byte)188);
 
     private static IBrush Brush(byte r, byte g, byte b, byte a)
     {
