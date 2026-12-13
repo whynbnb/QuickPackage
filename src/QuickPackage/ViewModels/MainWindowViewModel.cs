@@ -970,10 +970,24 @@ public partial class MainWindowViewModel : ObservableObject
 
     private bool _suppressTagChange;
 
+    /// <summary>Filter value for packages that do not have any tag yet.</summary>
+    private const string NoTagsFilterValue = "\u0000untagged";
+
     public string TagFilterValue => SelectedTagOption?.Value ?? string.Empty;
 
     /// <summary>Only show the tag filter once at least one tag exists.</summary>
-    public bool HasTagOptions => TagOptions.Count > 1;
+    public bool HasTagOptions => TagOptions.Count > 2;
+
+    /// <summary>True when the item satisfies the active tag filter.</summary>
+    private bool MatchesTagFilter(PackageItemViewModel item)
+    {
+        var tag = TagFilterValue;
+        if (tag.Length == 0)
+            return true;
+        if (tag == NoTagsFilterValue)
+            return !item.HasTags;
+        return item.HasTag(tag);
+    }
 
     partial void OnSelectedTagOptionChanged(OptionItem? value)
     {
@@ -989,13 +1003,23 @@ public partial class MainWindowViewModel : ObservableObject
     {
         _suppressTagChange = true;
         TagOptions.Clear();
-        TagOptions.Add(new OptionItem { Value = string.Empty, Label = Loc.T("Any tag") });
-        foreach (var tag in _tagStore.AllTags())
-            TagOptions.Add(new OptionItem { Value = tag, Label = PackageTagStore.DisplayTag(tag) });
+        AddTagOptions();
         SelectedTagOption = TagOptions[0];
         _suppressTagChange = false;
         OnPropertyChanged(nameof(HasTagOptions));
         OnPropertyChanged(nameof(TagFilterValue));
+    }
+
+    private void AddTagOptions()
+    {
+        TagOptions.Add(new OptionItem { Value = string.Empty, Label = Loc.T("Any tag") });
+        TagOptions.Add(new OptionItem
+        {
+            Value = NoTagsFilterValue,
+            Label = Loc.T("No tags"),
+        });
+        foreach (var tag in _tagStore.AllTags())
+            TagOptions.Add(new OptionItem { Value = tag, Label = PackageTagStore.DisplayTag(tag) });
     }
 
     /// <summary>Rebuilds the tag choices while keeping the active selection.</summary>
@@ -1004,12 +1028,13 @@ public partial class MainWindowViewModel : ObservableObject
         var selected = TagFilterValue;
         _suppressTagChange = true;
         TagOptions.Clear();
-        TagOptions.Add(new OptionItem { Value = string.Empty, Label = Loc.T("Any tag") });
-        foreach (var tag in _tagStore.AllTags())
-            TagOptions.Add(new OptionItem { Value = tag, Label = PackageTagStore.DisplayTag(tag) });
-        SelectedTagOption = TagOptions.FirstOrDefault(
-                option => string.Equals(option.Value, selected, StringComparison.OrdinalIgnoreCase))
-            ?? TagOptions[0];
+        AddTagOptions();
+        SelectedTagOption = TagOptions.Count > 2
+            ? TagOptions.FirstOrDefault(
+                    option => string.Equals(
+                        option.Value, selected, StringComparison.OrdinalIgnoreCase))
+                ?? TagOptions[0]
+            : TagOptions[0];
         _suppressTagChange = false;
         OnPropertyChanged(nameof(HasTagOptions));
         OnPropertyChanged(nameof(TagFilterValue));
@@ -2023,8 +2048,7 @@ public partial class MainWindowViewModel : ObservableObject
         if (!MatchesOrigin(item))
             return false;
 
-        var tag = TagFilterValue;
-        if (tag.Length > 0 && !item.HasTag(tag))
+        if (!MatchesTagFilter(item))
             return false;
 
         var query = SearchText.Trim();
@@ -2744,8 +2768,7 @@ public partial class MainWindowViewModel : ObservableObject
                     option => option.Value == "any")
                 ?? ReasonOptions[0];
         }
-        if (TagFilterValue.Length > 0 && !item.HasTag(TagFilterValue)
-            && TagOptions.Count > 0)
+        if (!MatchesTagFilter(item) && TagOptions.Count > 0)
         {
             // Same rule as the other filters: a dependency jump must not be
             // swallowed by a tag filter that hides the target.

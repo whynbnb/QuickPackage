@@ -234,6 +234,7 @@ internal static class TranslationsZh
         ["Removed %1 from favorites"] = "已将 %1 取消收藏",
         ["Tags updated"] = "标签已更新",
         ["Any tag"] = "不限标签",
+        ["No tags"] = "无标签",
         ["Filter packages by tag"] = "按标签筛选软件包",
         ["Tag name"] = "标签名称",
         ["Add"] = "添加",
