@@ -3483,7 +3483,9 @@ public partial class MainWindowViewModel : ObservableObject
                         Loc.T("Status:"), Loc.T("Flagged out of date")));
             }
         }
-        Add(Loc.T("Licenses:"), model.Licenses);
+        var licenses = SplitLicenses(model.Licenses);
+        if (licenses.Count > 0)
+            DetailFields.Add(DetailFieldViewModel.PillList(Loc.T("Licenses:"), licenses));
         Add(Loc.T("Provides:"), model.Provides);
         Add(Loc.T("Optional deps:"), model.OptionalDeps);
         Add(Loc.T("Conflicts:"), model.Conflicts);
@@ -3533,6 +3535,29 @@ public partial class MainWindowViewModel : ObservableObject
 
         if (model.Backend == Backend.Cargo && model.Description.Length == 0)
             _ = FetchCargoDescriptionAsync(model);
+    }
+
+    /// <summary>
+    /// Splits the license value into individual terms. pacman separates
+    /// multiple licenses with spaces and SPDX expressions use AND/OR, so
+    /// operators are dropped and each license becomes its own pill.
+    /// </summary>
+    private static IReadOnlyList<string> SplitLicenses(string value)
+    {
+        var licenses = new List<string>();
+        foreach (var raw in value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var token = raw.Trim('(', ')', ',');
+            if (token.Length == 0
+                || token.Equals("AND", StringComparison.OrdinalIgnoreCase)
+                || token.Equals("OR", StringComparison.OrdinalIgnoreCase)
+                || token.Equals("WITH", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            licenses.Add(token);
+        }
+        return licenses;
     }
 
     private void ClearDependencies()

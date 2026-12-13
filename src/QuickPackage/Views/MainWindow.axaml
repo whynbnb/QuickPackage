@@ -668,6 +668,21 @@
                               </DataTemplate>
                             </ItemsControl.ItemTemplate>
                           </ItemsControl>
+                          <ItemsControl Grid.Column="1" ItemsSource="{Binding Pills}"
+                                        IsVisible="{Binding IsPills}">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate>
+                                <WrapPanel/>
+                              </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="x:String">
+                                <Border Classes="pill tag" Margin="0,0,6,4" Padding="8,2">
+                                  <TextBlock Text="{Binding}" FontSize="11"/>
+                                </Border>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
                         </Grid>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
