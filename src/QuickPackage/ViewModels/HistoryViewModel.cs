@@ -13,18 +13,23 @@ public sealed class HistoryEntryViewModel
     public required string ActionText { get; init; }
     public required string Name { get; init; }
     public required string VersionText { get; init; }
+    public required string TagsText { get; init; }
     public required IBrush? ActionForeground { get; init; }
+
+    public bool HasTags => TagsText.Length > 0;
 }
 
 /// <summary>Shows the recent libalpm transactions with a text/action filter.</summary>
 public partial class HistoryViewModel : ObservableObject
 {
     private readonly bool _apt;
+    private readonly PackageTagStore _tags;
     private List<HistoryEntry>? _all;
 
-    public HistoryViewModel(Backend systemBackend)
+    public HistoryViewModel(Backend systemBackend, PackageTagStore tags)
     {
         _apt = systemBackend == Backend.Apt;
+        _tags = tags;
         ActionFilters.Add(new OptionItem { Value = "all", Label = Loc.T("All actions") });
         ActionFilters.Add(new OptionItem { Value = "installed", Label = Loc.T("Installed") });
         ActionFilters.Add(new OptionItem { Value = "upgraded", Label = Loc.T("Upgraded") });
@@ -99,10 +104,13 @@ public partial class HistoryViewModel : ObservableObject
         {
             if (filter != "all" && !string.Equals(entry.Action.ToString(), filter, StringComparison.OrdinalIgnoreCase))
                 continue;
+            var tagsText = string.Join(", ", _tags.TagsForName(entry.Name)
+                .Select(PackageTagStore.DisplayTag));
             if (search.Length > 0
                 && !entry.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
                 && !entry.NewVersion.Contains(search, StringComparison.OrdinalIgnoreCase)
-                && !entry.OldVersion.Contains(search, StringComparison.OrdinalIgnoreCase))
+                && !entry.OldVersion.Contains(search, StringComparison.OrdinalIgnoreCase)
+                && !tagsText.Contains(search, StringComparison.OrdinalIgnoreCase))
                 continue;
             Entries.Add(new HistoryEntryViewModel
             {
@@ -113,6 +121,7 @@ public partial class HistoryViewModel : ObservableObject
                     && entry.OldVersion.Length > 0 && entry.NewVersion.Length > 0
                     ? entry.OldVersion + " → " + entry.NewVersion
                     : entry.NewVersion.Length > 0 ? entry.NewVersion : entry.OldVersion,
+                TagsText = tagsText,
                 ActionForeground = ActionBrush(entry.Action),
             });
         }

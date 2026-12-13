@@ -24,6 +24,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly PackageManager _manager = new();
     private readonly OnlineService _online;
     private readonly PackageCatalog _catalog;
+    private readonly PackageTagStore _tagStore;
     private readonly List<PackageItemViewModel> _all = [];
     private readonly Dictionary<ChipKind, ChipViewModel> _chipByKind = [];
     private readonly Dictionary<string, SidebarItemViewModel> _sidebarItems = new(StringComparer.Ordinal);
@@ -79,6 +80,7 @@ public partial class MainWindowViewModel : ObservableObject
         _proxy.Load(_config);
         _online = new OnlineService(_proxy);
         _catalog = PackageCatalogStore.Load();
+        _tagStore = PackageTagStore.Load();
         // Existing snapshots are a safe source of historical packages with a
         // known backend, so seed the catalogue before the first live refresh.
         if (PackageCatalogMerger.SeedFromSnapshots(_catalog, SnapshotStore.Load()))
@@ -123,11 +125,14 @@ public partial class MainWindowViewModel : ObservableObject
         SelectedOrigin = _allOriginsLabel;
         _suppressOriginChange = false;
         StatusMessage = Loc.T("Ready");
-        AppImages = new AppImagesViewModel(new AppImageManager());
+        AppImages = new AppImagesViewModel(
+            new AppImageManager(), _tagStore, ShowTagEditorAsync);
         AppImages.InstalledSetChanged += MergeAppImagesAfterChange;
+        AppImages.TagsChanged += RefreshGlobalTags;
         BuildChips();
         BuildSortOptions();
         BuildReasonOptions();
+        BuildTagOptions();
         BuildSidebar();
         LoadSearchHistory();
         RefreshBackendUi();
@@ -178,6 +183,21 @@ public partial class MainWindowViewModel : ObservableObject
     public ObservableCollection<SidebarItemViewModel> ToolNavItems { get; } = [];
 
     public ObservableCollection<DetailFieldViewModel> DetailFields { get; } = [];
+
+    public ObservableCollection<PackageTagViewModel> SelectedTags { get; } = [];
+
+    [ObservableProperty]
+    private bool _hasSelectedTags;
+
+    [ObservableProperty]
+    private bool _isSelectedFavorite;
+
+    public string FavoriteToggleText => IsSelectedFavorite
+        ? Loc.T("Remove from favorites")
+        : Loc.T("Add to favorites");
+
+    partial void OnIsSelectedFavoriteChanged(bool value)
+        => OnPropertyChanged(nameof(FavoriteToggleText));
 
     public ObservableCollection<DependencyViewModel> ForwardDependencies { get; } = [];
 
@@ -488,6 +508,7 @@ public partial class MainWindowViewModel : ObservableObject
         || IsSelectionMode
         || (_activeBackend is null && _installState != InstallStateFilter.Installed)
         || ReasonFilterValue != "any"
+        || TagFilterValue.Length > 0
         || HasOriginFilter;
 
     [ObservableProperty]
@@ -532,6 +553,8 @@ public partial class MainWindowViewModel : ObservableObject
             SelectedOrigin = _allOriginsLabel;
         if (IsSelectionMode)
             IsSelectionMode = false;
+        if (TagFilterValue.Length > 0 && TagOptions.Count > 0)
+            SelectedTagOption = TagOptions[0];
         _suppressReasonChange = true;
         SelectedReasonOption = ReasonOptions[0];
         _suppressReasonChange = false;
@@ -936,6 +959,60 @@ public partial class MainWindowViewModel : ObservableObject
         SelectedReasonOption = ReasonOptions.FirstOrDefault(
             option => option.Value == selected) ?? ReasonOptions[0];
         _suppressReasonChange = false;
+    }
+
+    // -------------------------------------------------------------- tag filter
+
+    public ObservableCollection<OptionItem> TagOptions { get; } = [];
+
+    [ObservableProperty]
+    private OptionItem? _selectedTagOption;
+
+    private bool _suppressTagChange;
+
+    public string TagFilterValue => SelectedTagOption?.Value ?? string.Empty;
+
+    /// <summary>Only show the tag filter once at least one tag exists.</summary>
+    public bool HasTagOptions => TagOptions.Count > 1;
+
+    partial void OnSelectedTagOptionChanged(OptionItem? value)
+    {
+        if (_suppressTagChange)
+            return;
+        ApplyFilter();
+        SyncFilterSelection();
+        UpdateCounters();
+        NotifyFilterState();
+    }
+
+    private void BuildTagOptions()
+    {
+        _suppressTagChange = true;
+        TagOptions.Clear();
+        TagOptions.Add(new OptionItem { Value = string.Empty, Label = Loc.T("Any tag") });
+        foreach (var tag in _tagStore.AllTags())
+            TagOptions.Add(new OptionItem { Value = tag, Label = PackageTagStore.DisplayTag(tag) });
+        SelectedTagOption = TagOptions[0];
+        _suppressTagChange = false;
+        OnPropertyChanged(nameof(HasTagOptions));
+        OnPropertyChanged(nameof(TagFilterValue));
+    }
+
+    /// <summary>Rebuilds the tag choices while keeping the active selection.</summary>
+    private void RefreshTagOptions()
+    {
+        var selected = TagFilterValue;
+        _suppressTagChange = true;
+        TagOptions.Clear();
+        TagOptions.Add(new OptionItem { Value = string.Empty, Label = Loc.T("Any tag") });
+        foreach (var tag in _tagStore.AllTags())
+            TagOptions.Add(new OptionItem { Value = tag, Label = PackageTagStore.DisplayTag(tag) });
+        SelectedTagOption = TagOptions.FirstOrDefault(
+                option => string.Equals(option.Value, selected, StringComparison.OrdinalIgnoreCase))
+            ?? TagOptions[0];
+        _suppressTagChange = false;
+        OnPropertyChanged(nameof(HasTagOptions));
+        OnPropertyChanged(nameof(TagFilterValue));
     }
 
     public ObservableCollection<string> SearchHistory => _searchHistory;
@@ -1946,6 +2023,10 @@ public partial class MainWindowViewModel : ObservableObject
         if (!MatchesOrigin(item))
             return false;
 
+        var tag = TagFilterValue;
+        if (tag.Length > 0 && !item.HasTag(tag))
+            return false;
+
         var query = SearchText.Trim();
         if (query.Length > 0)
         {
@@ -2663,6 +2744,13 @@ public partial class MainWindowViewModel : ObservableObject
                     option => option.Value == "any")
                 ?? ReasonOptions[0];
         }
+        if (TagFilterValue.Length > 0 && !item.HasTag(TagFilterValue)
+            && TagOptions.Count > 0)
+        {
+            // Same rule as the other filters: a dependency jump must not be
+            // swallowed by a tag filter that hides the target.
+            SelectedTagOption = TagOptions[0];
+        }
 
         if (SearchText.Length > 0)
             SearchText = string.Empty;
@@ -2783,7 +2871,7 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     private PackageItemViewModel CreatePackageItem(Package package)
-        => new(package, FilterByGroupCommand)
+        => new(package, _tagStore, FilterByGroupCommand)
         {
             InstallCommand = InstallPackageCommand,
             UninstallCommand = UninstallPackageCommand,
@@ -2791,6 +2879,8 @@ public partial class MainWindowViewModel : ObservableObject
             FilesCommand = ShowPackageFilesCommand,
             MakeExplicitCommand = MakeExplicitCommand,
             MakeDependencyCommand = MarkDependencyCommand,
+            ToggleFavoriteCommand = ToggleFavoriteCommand,
+            EditTagsCommand = EditTagsCommand,
             ToggleIgnoreCommand = ToggleIgnoreCommand,
             CopyNameCommand = CopyPackageNameCommand,
             OpenAurCommand = OpenAurPageCommand,
@@ -3381,6 +3471,60 @@ public partial class MainWindowViewModel : ObservableObject
             : Loc.T("Failed: %1", item.Name);
     }
 
+    // ------------------------------------------------------------------- tags
+
+    [RelayCommand]
+    private void ToggleFavorite(PackageItemViewModel? item)
+    {
+        if (item is null)
+            return;
+        var model = item.Model;
+        var favorite = !_tagStore.IsFavorite(model.Backend, model.PackageId, model.Name);
+        if (!_tagStore.SetFavorite(model.Backend, model.PackageId, model.Name, favorite))
+            return;
+        _tagStore.Save();
+        RefreshTagsAfterChange();
+        StatusMessage = favorite
+            ? Loc.T("Added %1 to favorites", item.Name)
+            : Loc.T("Removed %1 from favorites", item.Name);
+    }
+
+    [RelayCommand]
+    private async Task EditTagsAsync(PackageItemViewModel? item)
+    {
+        if (item is null)
+            return;
+        var viewModel = new TagEditorViewModel(
+            _tagStore, item.Model.Backend, item.Model.PackageId, item.Model.Name);
+        if (!await ShowTagEditorAsync(viewModel))
+            return;
+        RefreshTagsAfterChange();
+        StatusMessage = Loc.T("Tags updated");
+    }
+
+    /// <summary>Callback used by the inline AppImage manager.</summary>
+    private Task<bool> ShowTagEditorAsync(TagEditorViewModel viewModel)
+        => _dialogs.ShowTagEditorAsync(viewModel);
+
+    /// <summary>AppImage tags are edited outside the package list.</summary>
+    private void RefreshGlobalTags()
+    {
+        RefreshTagOptions();
+        NotifyFilterState();
+    }
+
+    private void RefreshTagsAfterChange()
+    {
+        foreach (var row in _all)
+            row.RefreshTags();
+        RefreshTagOptions();
+        ApplyFilter();
+        SyncFilterSelection();
+        UpdateCounters();
+        NotifyFilterState();
+        RebuildDetail(SelectedPackage);
+    }
+
     // ------------------------------------------------------------------- log
 
     private void OnCommandStarted(CommandStarted activity)
@@ -3599,7 +3743,7 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (MergeAppImagesIntoCatalog())
             PackageCatalogStore.Save(_catalog);
-        var viewModel = new SoftwareHistoryViewModel(_catalog);
+        var viewModel = new SoftwareHistoryViewModel(_catalog, _tagStore);
         await _dialogs.ShowSoftwareHistoryAsync(viewModel);
     }
 
@@ -3627,7 +3771,7 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task HistoryAsync()
     {
-        var viewModel = new HistoryViewModel(SystemBackend);
+        var viewModel = new HistoryViewModel(SystemBackend, _tagStore);
         var loading = viewModel.LoadAsync();
         await _dialogs.ShowHistoryAsync(viewModel);
         await loading;
@@ -3701,6 +3845,9 @@ public partial class MainWindowViewModel : ObservableObject
     {
         DetailFields.Clear();
         ClearDependencies();
+        SelectedTags.Clear();
+        HasSelectedTags = false;
+        IsSelectedFavorite = false;
         if (item is null)
         {
             IsPackageSelected = false;
@@ -3725,6 +3872,11 @@ public partial class MainWindowViewModel : ObservableObject
 
         var model = item.Model;
         IsPackageSelected = true;
+        foreach (var tag in item.Tags)
+            SelectedTags.Add(tag);
+        HasSelectedTags = SelectedTags.Count > 0;
+        IsSelectedFavorite = _tagStore.IsFavorite(
+            model.Backend, model.PackageId, model.Name);
 
         void Add(string label, string value)
         {
@@ -4091,6 +4243,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ActiveBackendName));
         RefreshSortOptionLabels();
         RefreshReasonOptionLabels();
+        RefreshTagOptions();
         foreach (var item in _all)
         {
             foreach (var key in originKeys)

@@ -42,8 +42,14 @@
                 <TextBlock Grid.Column="1" Text="{Binding ActionText}"
                            Foreground="{Binding ActionForeground}" FontSize="12"
                            VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="{Binding Name}" FontSize="12"
-                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="1">
+                  <TextBlock Text="{Binding Name}" FontSize="12"
+                             TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding TagsText}" FontSize="10"
+                             Foreground="{DynamicResource SubtleTextBrush}"
+                             TextTrimming="CharacterEllipsis"
+                             IsVisible="{Binding HasTags}"/>
+                </StackPanel>
                 <TextBlock Grid.Column="3" Text="{Binding VersionText}" Classes="subtle"
                            FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
               </Grid>

@@ -381,6 +381,12 @@ public partial class MainWindow : Window, IDialogService
         await dialog.ShowDialog(this);
     }
 
+    public async Task<bool> ShowTagEditorAsync(TagEditorViewModel viewModel)
+    {
+        var dialog = new TagEditorWindow { DataContext = viewModel };
+        return await dialog.ShowDialog<bool>(this);
+    }
+
     public async Task ShowPackageFilesAsync(PackageFilesViewModel viewModel)
     {
         var dialog = new PackageFilesWindow { DataContext = viewModel };

@@ -12,6 +12,8 @@ public partial class PackageItemViewModel : ObservableObject
     private static readonly Dictionary<(uint, byte), IBrush> BrushCache = [];
     private static readonly IRelayCommand NoopCommand = new RelayCommand(() => { });
 
+    private readonly PackageTagStore _tagStore;
+    private IReadOnlyList<PackageTagViewModel> _tags = [];
     private IReadOnlyList<string>? _groups;
     private IReadOnlyList<DependencyViewModel>? _groupChips;
     private readonly IRelayCommand<string>? _filterByGroup;
@@ -24,6 +26,8 @@ public partial class PackageItemViewModel : ObservableObject
     public ICommand? FilesCommand { get; init; }
     public ICommand? MakeExplicitCommand { get; init; }
     public ICommand? MakeDependencyCommand { get; init; }
+    public ICommand? ToggleFavoriteCommand { get; init; }
+    public ICommand? EditTagsCommand { get; init; }
     public ICommand? ToggleIgnoreCommand { get; init; }
     public ICommand? CopyNameCommand { get; init; }
     public ICommand? OpenAurCommand { get; init; }
@@ -37,6 +41,11 @@ public partial class PackageItemViewModel : ObservableObject
     public string FilesText => Loc.T("Files");
     public string MakeExplicitText => Loc.T("Make Explicit");
     public string MakeDependencyText => Loc.T("Mark as Dependency");
+    public string FavoriteToggleText => _tagStore.IsFavorite(
+            Model.Backend, Model.PackageId, Model.Name)
+        ? Loc.T("Remove from favorites")
+        : Loc.T("Add to favorites");
+    public string EditTagsText => Loc.T("Edit tags…");
     public string IgnoreText => Model.Ignored ? Loc.T("Cancel ignored updates") : Loc.T("Ignore updates");
     public string CopyNameText => Loc.T("Copy package name");
     public string OpenAurText => Loc.T("Open AUR page");
@@ -76,9 +85,11 @@ public partial class PackageItemViewModel : ObservableObject
     public bool ShowDowngradeAction => Model.Installed
         && Model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt;
 
-    public PackageItemViewModel(Package model, IRelayCommand<string>? filterByGroup = null)
+    public PackageItemViewModel(
+        Package model, PackageTagStore tagStore, IRelayCommand<string>? filterByGroup = null)
     {
         Model = model;
+        _tagStore = tagStore;
         _filterByGroup = filterByGroup;
         _isSelected = model.Selected;
         // The build date never changes for a package, so the age check only
@@ -86,6 +97,30 @@ public partial class PackageItemViewModel : ObservableObject
         BuildIsOld = model.Backend is Backend.Pacman or Backend.Aur
             && HumanDate.TryParse(model.BuildDate, out var built)
             && built < DateTime.Now.AddYears(-1);
+        RefreshTags();
+    }
+
+    /// <summary>Current custom tags, favourite first when the package has one.</summary>
+    public IReadOnlyList<PackageTagViewModel> Tags => _tags;
+
+    public bool HasTags => _tags.Count > 0;
+
+    public string TagsText => string.Join(", ", _tags.Select(tag => tag.Text));
+
+    public bool HasTag(string tag)
+        => _tags.Any(item => string.Equals(item.Tag, tag, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Rebuilds the cached pills after the shared tag store changed.</summary>
+    public void RefreshTags()
+    {
+        _tags = _tagStore
+            .TagsFor(Model.Backend, Model.PackageId, Model.Name)
+            .Select(tag => new PackageTagViewModel(tag))
+            .ToList();
+        OnPropertyChanged(nameof(Tags));
+        OnPropertyChanged(nameof(HasTags));
+        OnPropertyChanged(nameof(TagsText));
+        OnPropertyChanged(nameof(FavoriteToggleText));
     }
 
     /// <summary>True when a pacman/AUR package was built more than a year ago.</summary>
@@ -457,6 +492,7 @@ public partial class PackageItemViewModel : ObservableObject
         OnPropertyChanged(nameof(BuildAgeTooltip));
         OnPropertyChanged(nameof(ShowBadge));
         OnPropertyChanged(nameof(BadgeText));
+        RefreshTags();
         OnPropertyChanged(nameof(BadgeBackground));
         OnPropertyChanged(nameof(BadgeForeground));
         OnPropertyChanged(nameof(IgnoreText));

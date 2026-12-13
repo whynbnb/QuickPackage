@@ -29,6 +29,24 @@
                    FontSize="12" TextWrapping="Wrap" MaxHeight="90"/>
         <TextBlock Text="{Binding MetadataText}" Classes="subtle"
                    FontSize="11" TextWrapping="Wrap"/>
+        <ItemsControl ItemsSource="{Binding TagPills}"
+                      IsVisible="{Binding HasTags}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel/>
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:PackageTagViewModel">
+              <Border Classes="pill tag" Margin="0,0,5,3"
+                      Background="{Binding Background}"
+                      BorderBrush="{Binding BorderBrush}">
+                <TextBlock Text="{Binding Text}" FontSize="10.5"
+                           Foreground="{Binding Foreground}"/>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
       </StackPanel>
     </DataTemplate>
   </Window.DataTemplates>
@@ -83,6 +101,24 @@
                                FontSize="11" TextTrimming="CharacterEllipsis"/>
                     <TextBlock Text="{Binding LastSeenText}" Classes="subtle"
                                FontSize="10" TextTrimming="CharacterEllipsis"/>
+                    <ItemsControl ItemsSource="{Binding TagPills}"
+                                  IsVisible="{Binding HasTags}" Margin="0,2,0,0">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel/>
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PackageTagViewModel">
+                          <Border Classes="pill tag" Margin="0,0,4,2"
+                                  Background="{Binding Background}"
+                                  BorderBrush="{Binding BorderBrush}">
+                            <TextBlock Text="{Binding Text}" FontSize="10"
+                                       Foreground="{Binding Foreground}"/>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                   </StackPanel>
                   <StackPanel Grid.Column="2" Spacing="4" VerticalAlignment="Center"
                               HorizontalAlignment="Right">

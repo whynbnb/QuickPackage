@@ -86,6 +86,12 @@ public sealed class LocStrings : ObservableObject
     public string SortByHint => Loc.T("Sort the package list");
     public string SortDirectionHint => Loc.T("Toggle the sort direction");
     public string ReasonFilterHint => Loc.T("Filter installed system packages by install reason");
+    public string TagFilterHint => Loc.T("Filter packages by tag");
+    public string Tags => Loc.T("Tags");
+    public string EditTags => Loc.T("Edit tags…");
+    public string EditTagsHint => Loc.T("Add or remove custom tags for this package");
+    public string FavoriteHint => Loc.T("Favourite is a special tag and is kept after uninstalling");
+    public string NoTags => Loc.T("No tags yet");
     public string ResizePanesHint => Loc.T("Drag to resize the list and detail panes");
     public string Back => Loc.T("Back");
     public string Forward => Loc.T("Forward");

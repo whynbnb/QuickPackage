@@ -168,11 +168,19 @@ public static class PackageCatalogMerger
     private static Backend Family(Backend backend)
         => backend == Backend.Aur ? Backend.Pacman : backend;
 
+    /// <summary>
+    /// The shared identity for a package row. Tags use the same key as the
+    /// software history so a tag survives an AUR/official-repository move.
+    /// </summary>
+    public static (Backend Backend, string Identity) KeyOf(
+        Backend backend, string packageId, string name)
+        => (Family(backend), IdentityOf(backend, packageId, name));
+
     private static (Backend Backend, string Identity) KeyOf(Package item)
-        => (Family(item.Backend), IdentityOf(item.Backend, item.PackageId, item.Name));
+        => KeyOf(item.Backend, item.PackageId, item.Name);
 
     private static (Backend Backend, string Identity) KeyOf(PackageCatalogEntry item)
-        => (Family(item.Backend), IdentityOf(item.Backend, item.PackageId, item.Name));
+        => KeyOf(item.Backend, item.PackageId, item.Name);
 
     /// <summary>
     /// Updates entries from <paramref name="packages"/>. Only backends in

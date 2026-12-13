@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using QuickPackage.Core;
 
 namespace QuickPackage.ViewModels;
@@ -8,13 +9,27 @@ namespace QuickPackage.ViewModels;
 /// <summary>One installed AppImage shown in the AppImage manager.</summary>
 public sealed class AppImageItemViewModel : IDisposable
 {
-    public AppImageItemViewModel(AppImageEntry entry)
+    private readonly PackageTagStore _tags;
+
+    public AppImageItemViewModel(AppImageEntry entry, PackageTagStore tags)
     {
         Entry = entry;
+        _tags = tags;
         Icon = LoadIcon(entry.IconPath);
+        RefreshTags();
     }
 
     public AppImageEntry Entry { get; }
+
+    public IReadOnlyList<string> Tags { get; private set; } = [];
+    public bool HasTags => Tags.Count > 0;
+    public string TagsText => string.Join(", ", Tags.Select(PackageTagStore.DisplayTag));
+
+    public void RefreshTags()
+    {
+        var name = Entry.Name.Length > 0 ? Entry.Name : Entry.Id;
+        Tags = _tags.TagsFor(Backend.AppImage, name, name);
+    }
 
     public string Name => Entry.Name;
 
@@ -64,10 +79,17 @@ public sealed class AppImageItemViewModel : IDisposable
 public partial class AppImagesViewModel : ObservableObject
 {
     private readonly AppImageManager _manager;
+    private readonly PackageTagStore _tags;
+    private readonly Func<TagEditorViewModel, Task<bool>>? _editTags;
 
-    public AppImagesViewModel(AppImageManager manager)
+    public AppImagesViewModel(
+        AppImageManager manager,
+        PackageTagStore tags,
+        Func<TagEditorViewModel, Task<bool>>? editTags = null)
     {
         _manager = manager;
+        _tags = tags;
+        _editTags = editTags;
         Load();
     }
 
@@ -80,6 +102,9 @@ public partial class AppImagesViewModel : ObservableObject
     /// refresh the catalogue snapshots rely on.
     /// </summary>
     public event Action? InstalledSetChanged;
+
+    /// <summary>Raised after the tags of an AppImage were edited.</summary>
+    public event Action? TagsChanged;
 
     [ObservableProperty]
     private AppImageItemViewModel? _selectedAppImage;
@@ -109,6 +134,13 @@ public partial class AppImagesViewModel : ObservableObject
 
     public bool DetailShowPlaceholder => SelectedAppImage?.ShowPlaceholder == true;
 
+    public string DetailTagsText => SelectedAppImage?.TagsText ?? string.Empty;
+
+    public bool HasDetailTags => DetailTagsText.Length > 0;
+
+    public bool CanEditTags => _editTags is not null;
+    public string EditTagsText => Loc.T("Edit tags…");
+
     public bool ShowEmpty => Items.Count == 0 && !IsBusy;
 
     public string Title => Loc.T("AppImages");
@@ -136,6 +168,8 @@ public partial class AppImagesViewModel : ObservableObject
         OnPropertyChanged(nameof(DetailIcon));
         OnPropertyChanged(nameof(DetailHasIcon));
         OnPropertyChanged(nameof(DetailShowPlaceholder));
+        OnPropertyChanged(nameof(DetailTagsText));
+        OnPropertyChanged(nameof(HasDetailTags));
     }
 
     partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(ShowEmpty));
@@ -148,7 +182,7 @@ public partial class AppImagesViewModel : ObservableObject
         foreach (var item in previous)
             item.Dispose();
         foreach (var entry in _manager.LoadInstalled())
-            Items.Add(new AppImageItemViewModel(entry));
+            Items.Add(new AppImageItemViewModel(entry, _tags));
 
         SelectedAppImage = selectedId is null
             ? Items.FirstOrDefault()
@@ -220,6 +254,21 @@ public partial class AppImagesViewModel : ObservableObject
         {
             IsBusy = false;
         }
+    }
+
+    [RelayCommand]
+    private async Task EditTagsAsync()
+    {
+        if (SelectedAppImage is not { } item || _editTags is null)
+            return;
+        var name = item.Entry.Name.Length > 0 ? item.Entry.Name : item.Entry.Id;
+        var viewModel = new TagEditorViewModel(
+            _tags, Backend.AppImage, name, name);
+        if (!await _editTags(viewModel))
+            return;
+        // Reloading rebuilds the row view models so their tag text updates.
+        Load();
+        TagsChanged?.Invoke();
     }
 
     public bool RemoveSelected()

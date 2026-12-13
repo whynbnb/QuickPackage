@@ -293,6 +293,11 @@
                   MinWidth="96" FontSize="12" VerticalAlignment="Center"
                   IsVisible="{Binding ShowReasonFilter}"
                   ToolTip.Tip="{Binding L.ReasonFilterHint}"/>
+        <ComboBox ItemsSource="{Binding TagOptions}"
+                  SelectedItem="{Binding SelectedTagOption, Mode=TwoWay}"
+                  MinWidth="96" FontSize="12" VerticalAlignment="Center"
+                  IsVisible="{Binding HasTagOptions}"
+                  ToolTip.Tip="{Binding L.TagFilterHint}"/>
         <Button Classes="groupfilter"
                 Content="{Binding GroupFilterText}"
                 Command="{Binding ClearGroupFilterCommand}"
@@ -419,6 +424,10 @@
                                   CommandParameter="{Binding}" IsVisible="{Binding ShowMakeExplicitAction}"/>
                         <MenuItem Header="{Binding MakeDependencyText}" Command="{Binding MakeDependencyCommand}"
                                   CommandParameter="{Binding}" IsVisible="{Binding ShowMakeDependencyAction}"/>
+                        <MenuItem Header="{Binding FavoriteToggleText}" Command="{Binding ToggleFavoriteCommand}"
+                                  CommandParameter="{Binding}"/>
+                        <MenuItem Header="{Binding EditTagsText}" Command="{Binding EditTagsCommand}"
+                                  CommandParameter="{Binding}"/>
                         <MenuItem Header="{Binding IgnoreText}" Command="{Binding ToggleIgnoreCommand}"
                                   CommandParameter="{Binding}" IsVisible="{Binding ShowIgnoreAction}"/>
                         <MenuItem Header="{Binding DownloadText}" Command="{Binding DownloadCommand}"
@@ -500,6 +509,25 @@
                                   <Button Classes="groupchip" Content="{Binding Name}"
                                         Command="{Binding NavigateCommand}"
                                         CommandParameter="{Binding Name}"/>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ItemsControl ItemsSource="{Binding Tags}"
+                                          IsVisible="{Binding HasTags}"
+                                          VerticalAlignment="Center">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PackageTagViewModel">
+                                  <Border Classes="pill tag" Margin="0,0,4,0"
+                                          Background="{Binding Background}"
+                                          BorderBrush="{Binding BorderBrush}">
+                                    <TextBlock Text="{Binding Text}" FontSize="10.5"
+                                               Foreground="{Binding Foreground}"/>
+                                  </Border>
                                 </DataTemplate>
                               </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -693,6 +721,45 @@
             <ScrollViewer x:Name="DetailScroll" Grid.Row="1"
                           HorizontalScrollBarVisibility="Disabled">
               <StackPanel Spacing="10">
+                <Border Classes="card">
+                  <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                      <TextBlock Text="{Binding L.Tags}" Classes="section"
+                                 VerticalAlignment="Center"/>
+                      <Button Grid.Column="1" Classes="groupchip"
+                              Content="{Binding FavoriteToggleText}"
+                              Command="{Binding ToggleFavoriteCommand}"
+                              CommandParameter="{Binding SelectedPackage}"
+                              ToolTip.Tip="{Binding L.FavoriteHint}"/>
+                      <Button Grid.Column="2" Classes="groupchip"
+                              Content="{Binding L.EditTags}"
+                              Command="{Binding EditTagsCommand}"
+                              CommandParameter="{Binding SelectedPackage}"
+                              ToolTip.Tip="{Binding L.EditTagsHint}"/>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding SelectedTags}"
+                                  IsVisible="{Binding HasSelectedTags}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel/>
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PackageTagViewModel">
+                          <Border Classes="pill tag" Margin="0,0,6,4"
+                                  Background="{Binding Background}"
+                                  BorderBrush="{Binding BorderBrush}">
+                            <TextBlock Text="{Binding Text}" FontSize="10.5"
+                                       Foreground="{Binding Foreground}"/>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding L.NoTags}" Classes="subtle" FontSize="11"
+                               IsVisible="{Binding !HasSelectedTags}"/>
+                  </StackPanel>
+                </Border>
+
                 <Border Classes="card" Padding="12,6">
                   <ItemsControl ItemsSource="{Binding DetailFields}">
                     <ItemsControl.ItemTemplate>

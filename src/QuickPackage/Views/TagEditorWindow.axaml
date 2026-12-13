@@ -1,0 +1,85 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:QuickPackage.ViewModels"
+        x:Class="QuickPackage.Views.TagEditorWindow"
+        x:DataType="vm:TagEditorViewModel"
+        Width="540" SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" Margin="22" RowSpacing="12">
+
+    <StackPanel Spacing="2">
+      <TextBlock Text="{Binding Title}" Classes="h1"/>
+      <TextBlock Text="{Binding Subtitle}" Classes="subtle" FontSize="12"
+                 TextWrapping="Wrap"/>
+    </StackPanel>
+
+    <CheckBox Grid.Row="1" Content="{Binding FavoriteText}"
+              IsChecked="{Binding IsFavorite, Mode=TwoWay}"/>
+
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+      <TextBox Text="{Binding NewTag, Mode=TwoWay}"
+               PlaceholderText="{Binding TagNamePlaceholder}"
+               KeyDown="OnTagKeyDown" VerticalContentAlignment="Center"/>
+      <Button Grid.Column="1" Content="{Binding AddText}"
+              Command="{Binding AddCommand}" IsEnabled="{Binding CanAdd}"
+              MinWidth="72"/>
+    </Grid>
+
+    <StackPanel Grid.Row="3" Spacing="6" IsVisible="{Binding HasTags}">
+      <TextBlock Text="{Binding CurrentTagsText}" Classes="section"/>
+      <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding Tags}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel/>
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:TagEditorTagViewModel">
+              <Border Classes="pill tag" Margin="0,0,6,6" Padding="8,2">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Text="{Binding Text}" FontSize="11"
+                             VerticalAlignment="Center"/>
+                  <Button Classes="ghost" Content="✕" Padding="2"
+                          Width="18" Height="18" MinHeight="0" FontSize="9"
+                          Command="{Binding RemoveCommand}"
+                          ToolTip.Tip="{Binding RemoveTip}"/>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </StackPanel>
+
+    <StackPanel Grid.Row="4" Spacing="6" IsVisible="{Binding HasSuggestions}">
+      <TextBlock Text="{Binding ExistingTagsText}" Classes="section"/>
+      <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding Suggestions}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel/>
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:TagSuggestionViewModel">
+              <Button Classes="groupchip" Content="{Binding Text}" Margin="0,0,6,6"
+                      Command="{Binding AddCommand}"/>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </StackPanel>
+
+    <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right"
+                Spacing="8" Margin="0,6,0,0">
+      <Button Content="{Binding CancelText}" MinWidth="88" Click="OnCancel"/>
+      <Button Classes="primary" Content="{Binding SaveText}" MinWidth="88"
+              IsDefault="True" Click="OnSave"/>
+    </StackPanel>
+  </Grid>
+</Window>

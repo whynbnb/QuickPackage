@@ -10,9 +10,26 @@ namespace QuickPackage.ViewModels;
 /// <summary>One remembered software entry in the history centre.</summary>
 public sealed class SoftwareHistoryItemViewModel
 {
-    public SoftwareHistoryItemViewModel(PackageCatalogEntry entry) => Entry = entry;
+    public SoftwareHistoryItemViewModel(PackageCatalogEntry entry, PackageTagStore tags)
+    {
+        Entry = entry;
+        TagPills = tags
+            .TagsFor(entry.Backend, entry.PackageId, entry.Name)
+            .Select(tag => new PackageTagViewModel(tag))
+            .ToList();
+    }
 
     public PackageCatalogEntry Entry { get; }
+
+    /// <summary>
+    /// Tags are looked up from the persistent store, not the live package
+    /// list, so they remain visible after the package was uninstalled.
+    /// </summary>
+    public IReadOnlyList<PackageTagViewModel> TagPills { get; }
+
+    public bool HasTags => TagPills.Count > 0;
+
+    public string TagsText => string.Join(", ", TagPills.Select(tag => tag.Text));
 
     public string Name => Entry.Name;
 
@@ -94,11 +111,11 @@ public partial class SoftwareHistoryViewModel : ObservableObject
 {
     private readonly List<SoftwareHistoryItemViewModel> _all;
 
-    public SoftwareHistoryViewModel(PackageCatalog catalog)
+    public SoftwareHistoryViewModel(PackageCatalog catalog, PackageTagStore tags)
     {
         _all = catalog.Packages
             .OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(entry => new SoftwareHistoryItemViewModel(entry))
+            .Select(entry => new SoftwareHistoryItemViewModel(entry, tags))
             .ToList();
 
         BackendFilters.Add(new OptionItem { Value = "all", Label = Loc.T("All backends") });
@@ -216,7 +233,7 @@ public partial class SoftwareHistoryViewModel : ObservableObject
             }
             if (state == "unknown" && item.Entry.StateConfirmed)
                 continue;
-            if (search.Length > 0 && !Matches(item.Entry, search))
+            if (search.Length > 0 && !Matches(item, search))
                 continue;
             filtered.Add(item);
         }
@@ -248,15 +265,17 @@ public partial class SoftwareHistoryViewModel : ObservableObject
             SelectedEntry = Entries.FirstOrDefault();
     }
 
-    private static bool Matches(PackageCatalogEntry entry, string search)
+    private static bool Matches(SoftwareHistoryItemViewModel item, string search)
     {
         static bool Contains(string value, string search)
             => value.Length > 0 && value.Contains(search, StringComparison.OrdinalIgnoreCase);
+        var entry = item.Entry;
         return Contains(entry.Name, search)
             || Contains(entry.PackageId, search)
             || Contains(entry.Description, search)
             || Contains(entry.Origin, search)
-            || Contains(entry.Groups, search);
+            || Contains(entry.Groups, search)
+            || Contains(item.TagsText, search);
     }
 
     private void RebuildDetail(SoftwareHistoryItemViewModel? item)

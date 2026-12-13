@@ -49,6 +49,9 @@
                                TextTrimming="CharacterEllipsis"/>
                     <TextBlock Text="{Binding Subtitle}" Classes="subtle" FontSize="11"
                                TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding TagsText}" Classes="subtle" FontSize="10"
+                               TextTrimming="CharacterEllipsis"
+                               IsVisible="{Binding HasTags}"/>
                   </StackPanel>
                 </Grid>
               </DataTemplate>
@@ -92,6 +95,8 @@
                 <TextBlock Text="{Binding DetailVersion}" Classes="subtle" FontSize="12"/>
                 <TextBlock Text="{Binding DetailDescription}" FontSize="12"
                            TextWrapping="Wrap" MaxHeight="64"/>
+                <TextBlock Text="{Binding DetailTagsText}" Classes="subtle" FontSize="11"
+                           TextWrapping="Wrap" IsVisible="{Binding HasDetailTags}"/>
               </StackPanel>
             </Grid>
 
@@ -100,6 +105,9 @@
                       Click="OnRun"/>
               <Button Classes="detail" Content="{Binding OpenFolderText}"
                       Click="OnOpenFolder"/>
+              <Button Classes="detail" Content="{Binding EditTagsText}"
+                      Command="{Binding EditTagsCommand}"
+                      IsVisible="{Binding CanEditTags}"/>
               <Button Classes="detail danger" Content="{Binding RemoveText}"
                       Click="OnRemove"/>
             </StackPanel>

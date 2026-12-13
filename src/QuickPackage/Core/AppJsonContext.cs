@@ -11,6 +11,7 @@ namespace QuickPackage.Core;
     WriteIndented = true,
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(PackageCatalog))]
+[JsonSerializable(typeof(PackageTagStore))]
 [JsonSerializable(typeof(List<PackageSnapshot>))]
 [JsonSerializable(typeof(List<AppImageEntry>))]
 internal sealed partial class AppJsonContext : JsonSerializerContext;
