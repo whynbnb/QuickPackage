@@ -7,6 +7,59 @@
         MinWidth="1100" MinHeight="640"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
+
+  <Window.DataTemplates>
+    <!-- Detail card for the selected snapshot package. Instantiating it from
+         the ContentControl only while a package is selected keeps every
+         binding away from a null selection. -->
+    <DataTemplate DataType="vm:SnapshotPackageViewModel">
+      <Border Classes="card" ClipToBounds="True">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="8" Margin="4">
+            <Grid ColumnDefinitions="68,*" ColumnSpacing="12">
+              <Panel Width="64" Height="64" VerticalAlignment="Top">
+                <Border Width="64" Height="64" CornerRadius="10"
+                        Background="{DynamicResource CardHoverBrush}"
+                        IsVisible="{Binding ShowPlaceholder}">
+                  <TextBlock Text="{Binding Initial}"
+                             FontSize="24" FontWeight="SemiBold"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Center"/>
+                </Border>
+                <Image Source="{Binding Icon}" Stretch="Uniform"
+                       Width="64" Height="64"
+                       IsVisible="{Binding HasIcon}"/>
+              </Panel>
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock Text="{Binding Name}"
+                           FontSize="16" FontWeight="SemiBold"
+                           TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding MetadataText}"
+                           Classes="subtle" FontSize="11" TextWrapping="Wrap"/>
+              </StackPanel>
+            </Grid>
+
+            <TextBlock Text="{Binding DescriptionText}"
+                       FontSize="12" TextWrapping="Wrap"/>
+
+            <ItemsControl ItemsSource="{Binding Fields}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:DetailFieldViewModel">
+                  <Grid ColumnDefinitions="110,*" Margin="0,2">
+                    <TextBlock Text="{Binding Label}" Classes="subtle" FontSize="11"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="12"
+                               TextWrapping="Wrap"/>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </DataTemplate>
+  </Window.DataTemplates>
+
   <Grid RowDefinitions="Auto,*,Auto" Margin="20" RowSpacing="12">
 
     <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="10">
@@ -170,51 +223,9 @@
                              TextAlignment="Center" TextWrapping="Wrap" MaxWidth="360"/>
                 </Grid>
 
-                <Border Grid.Column="1" Classes="card" ClipToBounds="True"
-                        IsVisible="{Binding HasPackageSelection}">
-                  <ScrollViewer VerticalScrollBarVisibility="Auto"
-                                HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Spacing="8" Margin="4">
-                      <Grid ColumnDefinitions="68,*" ColumnSpacing="12">
-                        <Panel Width="64" Height="64" VerticalAlignment="Top">
-                          <Border Width="64" Height="64" CornerRadius="10"
-                                  Background="{DynamicResource CardHoverBrush}"
-                                  IsVisible="{Binding SelectedPackage.ShowPlaceholder}">
-                            <TextBlock Text="{Binding SelectedPackage.Initial}"
-                                       FontSize="24" FontWeight="SemiBold"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center"/>
-                          </Border>
-                          <Image Source="{Binding SelectedPackage.Icon}" Stretch="Uniform"
-                                 Width="64" Height="64"
-                                 IsVisible="{Binding SelectedPackage.HasIcon}"/>
-                        </Panel>
-                        <StackPanel Grid.Column="1" Spacing="2">
-                          <TextBlock Text="{Binding SelectedPackage.Name}"
-                                     FontSize="16" FontWeight="SemiBold"
-                                     TextWrapping="Wrap"/>
-                          <TextBlock Text="{Binding SelectedPackage.MetadataText}"
-                                     Classes="subtle" FontSize="11" TextWrapping="Wrap"/>
-                        </StackPanel>
-                      </Grid>
-
-                      <TextBlock Text="{Binding SelectedPackage.DescriptionText}"
-                                 FontSize="12" TextWrapping="Wrap"/>
-
-                      <ItemsControl ItemsSource="{Binding SelectedPackage.Fields}">
-                        <ItemsControl.ItemTemplate>
-                          <DataTemplate x:DataType="vm:DetailFieldViewModel">
-                            <Grid ColumnDefinitions="110,*" Margin="0,2">
-                              <TextBlock Text="{Binding Label}" Classes="subtle" FontSize="11"/>
-                              <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="12"
-                                         TextWrapping="Wrap"/>
-                            </Grid>
-                          </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                      </ItemsControl>
-                    </StackPanel>
-                  </ScrollViewer>
-                </Border>
+                <ContentControl Grid.Column="1"
+                                IsVisible="{Binding HasPackageSelection}"
+                                Content="{Binding SelectedPackage}"/>
 
                 <TextBlock Grid.Column="1" Text="{Binding SelectPackageText}" Classes="subtle"
                            IsVisible="{Binding !HasPackageSelection}"

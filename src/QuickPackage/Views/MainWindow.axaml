@@ -47,6 +47,36 @@
     </DataTemplate>
   </Window.Resources>
 
+  <Window.DataTemplates>
+    <!-- Header for the selected package. The ContentControl only creates this
+         template while a package is selected, so its bindings never run
+         against a null selection. -->
+    <DataTemplate DataType="vm:PackageItemViewModel">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="4,0,0,0">
+        <StackPanel Spacing="1" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Name}" Classes="h1" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding VersionText}" Classes="subtle" FontSize="12"/>
+        </StackPanel>
+        <Border Grid.Column="1" Classes="pill" Background="{Binding TagBackground}"
+                IsVisible="{Binding ShowTag}" VerticalAlignment="Top">
+          <TextBlock Text="{Binding TagText}" Foreground="{Binding TagForeground}"
+                     FontSize="11"/>
+        </Border>
+      </Grid>
+    </DataTemplate>
+
+    <!-- Sticky activity-log header, shown only while a command is running. -->
+    <DataTemplate DataType="vm:LogItemViewModel">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+        <TextBlock Text="{Binding Header}" Classes="mono" FontSize="11"
+                   Foreground="{Binding HeaderBrush}" FontWeight="SemiBold"
+                   TextWrapping="Wrap"/>
+        <TextBlock Grid.Column="1" Text="{Binding StatusText}" FontSize="11"
+                   Foreground="{Binding StatusBrush}" VerticalAlignment="Center"/>
+      </Grid>
+    </DataTemplate>
+  </Window.DataTemplates>
+
   <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,*,Auto,Auto">
 
     <!-- Left navigation. The scope switcher and tools live here so the
@@ -565,19 +595,9 @@
                   <TextBlock Text="→" FontSize="15" HorizontalAlignment="Center"
                              VerticalAlignment="Center"/>
                 </Button>
-                <StackPanel Grid.Column="2" Spacing="1" Margin="4,0,0,0"
-                            VerticalAlignment="Center">
-                  <TextBlock Text="{Binding SelectedPackage.Name}" Classes="h1"
-                             TextWrapping="Wrap"/>
-                  <TextBlock Text="{Binding SelectedPackage.VersionText}" Classes="subtle"
-                             FontSize="12"/>
-                </StackPanel>
-                <Border Grid.Column="3" Classes="pill" Background="{Binding SelectedPackage.TagBackground}"
-                        IsVisible="{Binding SelectedPackage.ShowTag}"
-                        VerticalAlignment="Top">
-                  <TextBlock Text="{Binding SelectedPackage.TagText}"
-                             Foreground="{Binding SelectedPackage.TagForeground}" FontSize="11"/>
-                </Border>
+                <ContentControl Grid.Column="2" Grid.ColumnSpan="2"
+                                Content="{Binding SelectedPackage}"
+                                VerticalAlignment="Top"/>
               </Grid>
 
               <WrapPanel Orientation="Horizontal">
@@ -794,13 +814,7 @@
                   Background="{DynamicResource ToolbarBackgroundBrush}"
                   BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerBrush}"
                   CornerRadius="12,12,0,0" Padding="12,4">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-              <TextBlock Text="{Binding LogContext.Header}" Classes="mono" FontSize="11"
-                         Foreground="{Binding LogContext.HeaderBrush}" FontWeight="SemiBold"
-                         TextWrapping="Wrap"/>
-              <TextBlock Grid.Column="1" Text="{Binding LogContext.StatusText}" FontSize="11"
-                         Foreground="{Binding LogContext.StatusBrush}" VerticalAlignment="Center"/>
-            </Grid>
+            <ContentControl Content="{Binding LogContext}"/>
           </Border>
           <ScrollViewer Grid.Row="1" x:Name="LogScroll" HorizontalScrollBarVisibility="Auto"
                         VerticalScrollBarVisibility="Auto" Padding="12,8"
