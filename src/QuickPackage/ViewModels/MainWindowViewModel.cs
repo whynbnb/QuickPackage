@@ -3454,9 +3454,20 @@ public partial class MainWindowViewModel : ObservableObject
         Add(Loc.T("Install date:"), model.InstallDate);
         Add(Loc.T("Build date:"), model.BuildDate);
         if (model.Installed)
-            Add(Loc.T("Install reason:"), model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt
+        {
+            var reason = model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt
                 ? (model.Explicit ? Loc.T("Explicitly installed") : Loc.T("Installed as a dependency"))
-                : model.InstallReason);
+                : model.InstallReason;
+            if (reason.Length > 0)
+            {
+                DetailFields.Add(
+                    model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt
+                        ? DetailFieldViewModel.Pill(
+                            Loc.T("Install reason:"), reason,
+                            item.ReasonBackground, item.ReasonBorderBrush, item.ReasonForeground)
+                        : DetailFieldViewModel.PillList(Loc.T("Install reason:"), [reason]));
+            }
+        }
         if (model.Architecture.Length > 0)
             DetailFields.Add(DetailFieldViewModel.ArchitecturePill(
                 Loc.T("Architecture:"), model.Architecture));
