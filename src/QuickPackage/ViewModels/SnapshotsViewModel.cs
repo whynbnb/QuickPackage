@@ -69,7 +69,8 @@ public sealed class SnapshotPackageViewModel : IDisposable
         if (entry.Size.Length > 0)
             fields.Add(DetailFieldViewModel.Plain(Loc.T("Size"), entry.Size));
         if (entry.InstallDate.Length > 0)
-            fields.Add(DetailFieldViewModel.Plain(Loc.T("Install date"), entry.InstallDate));
+            fields.Add(DetailFieldViewModel.Plain(
+                Loc.T("Install date"), HumanDate.Format(entry.InstallDate)));
         if (entry.Architecture.Length > 0)
             fields.Add(DetailFieldViewModel.Plain(Loc.T("Architecture"), entry.Architecture));
         if (entry.Orphan)

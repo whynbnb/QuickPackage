@@ -294,7 +294,7 @@ public partial class SoftwareHistoryViewModel : ObservableObject
         Add(Loc.T("Architecture"), entry.Architecture);
         Add(Loc.T("Size"), entry.Size);
         Add(Loc.T("Download size"), entry.DownloadSize);
-        Add(Loc.T("Install date"), entry.InstallDate);
+        Add(Loc.T("Install date"), HumanDate.Format(entry.InstallDate));
         if (entry.Backend is Backend.Pacman or Backend.Aur or Backend.Apt)
         {
             Add(Loc.T("Install reason"),

@@ -3708,8 +3708,8 @@ public partial class MainWindowViewModel : ObservableObject
             Add(Loc.T("Status:"), Loc.T("Not installed"));
         Add(Loc.T("Size:"), model.Size);
         Add(Loc.T("Download size:"), model.DownloadSize);
-        Add(Loc.T("Install date:"), model.InstallDate);
-        Add(Loc.T("Build date:"), model.BuildDate);
+        Add(Loc.T("Install date:"), HumanDate.Format(model.InstallDate));
+        Add(Loc.T("Build date:"), HumanDate.Format(model.BuildDate));
         if (model.Installed)
         {
             var reason = model.Backend is Backend.Pacman or Backend.Aur or Backend.Apt
