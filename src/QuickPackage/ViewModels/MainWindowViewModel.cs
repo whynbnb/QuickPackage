@@ -610,19 +610,17 @@ public partial class MainWindowViewModel : ObservableObject
 
     private void BuildSidebar()
     {
-        // Installed is the home scope, so it sits first together with the
-        // update and orphan views derived from it. Browsing scopes that leave
-        // the installed set sit below a divider. The main package scope is
-        // pacman and AUR only; every other backend gets its own entry below.
-        AddSidebarItem(PackageNavItems, "installed", "✓", "Installed",
-            new RelayCommand(() => SelectPackagesSection("installed")));
-        AddSidebarItem(PackageNavItems, "updates", "↑", "Updates",
-            new RelayCommand(() => SelectPackagesSection("updates")));
-        AddSidebarItem(PackageNavItems, "not-installed", "○", "Not installed",
-            new RelayCommand(() => SelectPackagesSection("not-installed")),
-            separatorBefore: true);
+        // Browse scopes first, then the derived update view. The main package
+        // scope is pacman and AUR only; every other backend gets its own entry
+        // below.
         AddSidebarItem(PackageNavItems, "all", "▦", "All packages",
             new RelayCommand(() => SelectPackagesSection("all")));
+        AddSidebarItem(PackageNavItems, "installed", "✓", "Installed",
+            new RelayCommand(() => SelectPackagesSection("installed")));
+        AddSidebarItem(PackageNavItems, "not-installed", "○", "Not installed",
+            new RelayCommand(() => SelectPackagesSection("not-installed")));
+        AddSidebarItem(PackageNavItems, "updates", "↑", "Updates",
+            new RelayCommand(() => SelectPackagesSection("updates")));
 
         BuildBackendNavItems();
 
