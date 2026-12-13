@@ -1,5 +1,9 @@
+using System.Formats.Tar;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
 
@@ -30,6 +34,159 @@ public sealed class OnlineService
         var client = new HttpClient(handler) { Timeout = timeout };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("QuickPackage/1.0 (package manager)");
         return client;
+    }
+
+    /// <summary>
+    /// Downloads a historical pacman repository database from the Arch Linux
+    /// Archive and extracts its package names. This is the only reliable way
+    /// to tell which packages are new: the sync database itself has no
+    /// "added to repository" field.
+    /// </summary>
+    public async Task<(bool Ok, List<string> Names)> GetArchivePackageNamesAsync(
+        DateOnly date, string repo, CancellationToken cancellationToken)
+    {
+        var stamp = date.ToString("yyyy/MM/dd", System.Globalization.CultureInfo.InvariantCulture);
+        var url = $"https://archive.archlinux.org/repos/{stamp}/"
+            + $"{Uri.EscapeDataString(repo)}/os/x86_64/{Uri.EscapeDataString(repo)}.db";
+        try
+        {
+            using var client = CreateClient(Backend.Pacman, TimeSpan.FromSeconds(120));
+            var data = await DownloadWithRangesAsync(client, url, cancellationToken)
+                .ConfigureAwait(false);
+            if (data is null)
+                return (false, []);
+            using var memory = new MemoryStream(data, writable: false);
+            using var gzip = new GZipStream(memory, CompressionMode.Decompress);
+            using var tar = new TarReader(gzip);
+            var names = new List<string>();
+            while (await tar.GetNextEntryAsync(copyData: false, cancellationToken)
+                   .ConfigureAwait(false) is { } entry)
+            {
+                if (entry.DataStream is null
+                    || !entry.Name.EndsWith("/desc", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                using var reader = new StreamReader(
+                    entry.DataStream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false,
+                    bufferSize: 1024, leaveOpen: true);
+                var inName = false;
+                while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false)
+                       is { } line)
+                {
+                    if (line == "%NAME%")
+                    {
+                        inName = true;
+                        continue;
+                    }
+                    if (inName)
+                    {
+                        if (line.Length > 0)
+                            names.Add(line);
+                        break;
+                    }
+                }
+            }
+            return (true, names);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return (false, []);
+        }
+    }
+
+    /// <summary>
+    /// archive.archlinux.org throttles a single long download, while parallel
+    /// range requests are much faster. Returns the complete file contents.
+    /// </summary>
+    private static async Task<byte[]?> DownloadWithRangesAsync(
+        HttpClient client, string url, CancellationToken cancellationToken)
+    {
+        long? length = null;
+        var supportsRanges = false;
+        try
+        {
+            using var head = await client.SendAsync(
+                    new HttpRequestMessage(HttpMethod.Head, url), cancellationToken)
+                .ConfigureAwait(false);
+            if (head.IsSuccessStatusCode)
+            {
+                length = head.Content.Headers.ContentLength;
+                supportsRanges = head.Headers.AcceptRanges.Contains("bytes");
+            }
+        }
+        catch
+        {
+            // Fall through to a plain download.
+        }
+
+        if (supportsRanges && length is > 1_048_576)
+        {
+            try
+            {
+                var buffer = new byte[length.Value];
+                var parts = (int)Math.Min(
+                    8, (length.Value + 1_048_575) / 1_048_576);
+                var chunk = (length.Value + parts - 1) / parts;
+                var tasks = new List<Task>(parts);
+                for (var part = 0; part < parts; ++part)
+                {
+                    var start = part * chunk;
+                    var end = Math.Min(length.Value - 1, start + chunk - 1);
+                    if (start > end)
+                        continue;
+                    tasks.Add(DownloadRangeAsync(
+                        client, url, start, end, buffer, cancellationToken));
+                }
+                await Task.WhenAll(tasks).ConfigureAwait(false);
+                return buffer;
+            }
+            catch
+            {
+                // Retry with a single request below.
+            }
+        }
+
+        try
+        {
+            using var response = await client.GetAsync(
+                    url, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                return null;
+            return await response.Content
+                .ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static async Task DownloadRangeAsync(
+        HttpClient client, string url, long start, long end, byte[] destination,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Range = new RangeHeaderValue(start, end);
+        using var response = await client.SendAsync(
+                request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException("Archive range request failed.");
+        var data = await response.Content
+            .ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        if (data.Length != end - start + 1)
+            throw new IOException("Archive range response had an unexpected length.");
+        data.CopyTo(destination, start);
     }
 
     /// <summary>Searches the AUR RPC index by name and description.</summary>

@@ -90,6 +90,8 @@ public sealed class LocStrings : ObservableObject
     public string SortByHint => Loc.T("Sort the package list");
     public string SortDirectionHint => Loc.T("Toggle the sort direction");
     public string ReasonFilterHint => Loc.T("Filter installed system packages by install reason");
+    public string RepoNewFilterHint => Loc.T(
+        "Show packages newly added to the official Arch repositories; the first use downloads a historical repository index");
     public string TagFilterHint => Loc.T("Filter packages by tag");
     public string Tags => Loc.T("Tags");
     public string EditTags => Loc.T("Edit tags…");

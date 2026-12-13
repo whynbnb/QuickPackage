@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows.Input;
 using Avalonia;
@@ -71,7 +72,19 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _fvmEnabled;
     private bool _showBuildAgeTag = true;
     private bool _showDesktopAppTag = true;
+    private bool _enableRepoNewFilter = true;
     private DesktopAppIndex _desktopApps = DesktopAppIndex.Empty;
+    private readonly RepoPackageIndex _repoNewIndex;
+    private HashSet<string>? _repoBaselineNames;
+    private HashSet<string>? _repoBaselineSeenNames;
+    private readonly HashSet<string> _repoBaselineRepos = new(StringComparer.OrdinalIgnoreCase);
+    private bool _repoBaselineLoaded;
+    private bool _repoBaselineLoading;
+    private bool _repoBaselineFailed;
+
+    /// <summary>The Arch Linux Archive only carries x86_64 repositories.</summary>
+    private static bool SupportsRepoBaseline
+        => RuntimeInformation.ProcessArchitecture == Architecture.X64;
     private readonly HashSet<string> _ignoredPackages = new(StringComparer.Ordinal);
     private readonly ObservableCollection<string> _searchHistory = [];
 
@@ -83,6 +96,7 @@ public partial class MainWindowViewModel : ObservableObject
         _online = new OnlineService(_proxy);
         _catalog = PackageCatalogStore.Load();
         _tagStore = PackageTagStore.Load();
+        _repoNewIndex = RepoPackageIndex.Load();
         // Existing snapshots are a safe source of historical packages with a
         // known backend, so seed the catalogue before the first live refresh.
         if (PackageCatalogMerger.SeedFromSnapshots(_catalog, SnapshotStore.Load()))
@@ -95,6 +109,7 @@ public partial class MainWindowViewModel : ObservableObject
         _checkUpdatesOnStart = _config.GetBool("General", "CheckUpdatesOnStart", true);
         _showBuildAgeTag = _config.GetBool("General", "ShowBuildAgeTag", true);
         _showDesktopAppTag = _config.GetBool("General", "ShowDesktopAppTag", true);
+        _enableRepoNewFilter = _config.GetBool("General", "EnableRepoNewFilter", true);
         _languageSetting = _config.GetString("General", "Language", "system");
         LoadBackendSettings();
         LoadIgnoredPackages();
@@ -140,6 +155,7 @@ public partial class MainWindowViewModel : ObservableObject
         BuildSortOptions();
         BuildReasonOptions();
         BuildTagOptions();
+        BuildRepoNewOptions();
         BuildSidebar();
         LoadSearchHistory();
         RefreshBackendUi();
@@ -521,6 +537,7 @@ public partial class MainWindowViewModel : ObservableObject
         || IsSelectionMode
         || (_activeBackend is null && _installState != InstallStateFilter.Installed)
         || ReasonFilterValue != "any"
+        || RepoNewFilterValue != "any"
         || TagFilterValue.Length > 0
         || HasOriginFilter;
 
@@ -571,6 +588,9 @@ public partial class MainWindowViewModel : ObservableObject
         _suppressReasonChange = true;
         SelectedReasonOption = ReasonOptions[0];
         _suppressReasonChange = false;
+        _suppressRepoNewChange = true;
+        SelectedRepoNewOption = RepoNewOptions[0];
+        _suppressRepoNewChange = false;
         SelectChip(ChipKind.All);
         UpdateActionBar();
         UpdateSidebarState();
@@ -737,6 +757,14 @@ public partial class MainWindowViewModel : ObservableObject
         ClearInlineScopes();
         _suppressSectionEvents = true;
         _installState = state;
+        // "New in repository" is about discovering packages that are not
+        // installed yet, so the installed scope neither shows nor keeps it.
+        if (state == InstallStateFilter.Installed && RepoNewFilterValue != "any")
+        {
+            _suppressRepoNewChange = true;
+            SelectedRepoNewOption = RepoNewOptions[0];
+            _suppressRepoNewChange = false;
+        }
         ShowUpdatesOnly = updates;
         ShowOrphansOnly = orphans;
         _suppressSectionEvents = false;
@@ -744,6 +772,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsInstalledFilter));
         OnPropertyChanged(nameof(IsNotInstalledFilter));
         OnPropertyChanged(nameof(IsAllPackagesFilter));
+        OnPropertyChanged(nameof(ShowRepoNewFilter));
         if (stateChanged || scopeChanged)
             RebuildOriginChips();
         SyncFilterSelection();
@@ -792,6 +821,14 @@ public partial class MainWindowViewModel : ObservableObject
                 ?? ReasonOptions.FirstOrDefault();
             _suppressReasonChange = false;
         }
+        if (RepoNewFilterValue != "any")
+        {
+            _suppressRepoNewChange = true;
+            SelectedRepoNewOption = RepoNewOptions.FirstOrDefault(
+                    option => option.Value == "any")
+                ?? RepoNewOptions.FirstOrDefault();
+            _suppressRepoNewChange = false;
+        }
 
         OnPropertyChanged(nameof(IsInstalledFilter));
         OnPropertyChanged(nameof(IsNotInstalledFilter));
@@ -813,6 +850,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ActiveBackendName));
         OnPropertyChanged(nameof(ShowBackendHint));
         OnPropertyChanged(nameof(ShowReasonFilter));
+        OnPropertyChanged(nameof(ShowRepoNewFilter));
         OnPropertyChanged(nameof(HasOriginFilter));
         OnPropertyChanged(nameof(ShowEmpty));
         OnPropertyChanged(nameof(HasActiveFilters));
@@ -1010,6 +1048,202 @@ public partial class MainWindowViewModel : ObservableObject
         SelectedReasonOption = ReasonOptions.FirstOrDefault(
             option => option.Value == selected) ?? ReasonOptions[0];
         _suppressReasonChange = false;
+    }
+
+    // --------------------------------------------------------- new package filter
+
+    public ObservableCollection<OptionItem> RepoNewOptions { get; } = [];
+
+    [ObservableProperty]
+    private OptionItem? _selectedRepoNewOption;
+
+    private bool _suppressRepoNewChange;
+
+    /// <summary>
+    /// Repository addition dates only make sense for the pacman/AUR scope.
+    /// APT and the isolated backend lists hide this filter.
+    /// </summary>
+    public bool ShowRepoNewFilter =>
+        _enableRepoNewFilter
+        && _activeBackend is null
+        && SystemBackend == Backend.Pacman
+        && _installState != InstallStateFilter.Installed;
+
+    public string RepoNewFilterValue => SelectedRepoNewOption?.Value ?? "any";
+
+    partial void OnSelectedRepoNewOptionChanged(OptionItem? value)
+    {
+        if (_suppressRepoNewChange)
+            return;
+        EnsureRepoBaseline();
+        ApplyFilter();
+        SyncFilterSelection();
+        UpdateCounters();
+        NotifyFilterState();
+    }
+
+    private void BuildRepoNewOptions()
+    {
+        AddRepoNewOptions();
+        _suppressRepoNewChange = true;
+        SelectedRepoNewOption = RepoNewOptions[0];
+        _suppressRepoNewChange = false;
+    }
+
+    private void AddRepoNewOptions()
+    {
+        RepoNewOptions.Add(new OptionItem { Value = "any", Label = Loc.T("Any addition time") });
+        RepoNewOptions.Add(new OptionItem { Value = "7", Label = Loc.T("New in the last 7 days") });
+        RepoNewOptions.Add(new OptionItem { Value = "30", Label = Loc.T("New in the last 30 days") });
+        RepoNewOptions.Add(new OptionItem { Value = "60", Label = Loc.T("New in the last 60 days") });
+    }
+
+    private void RefreshRepoNewOptionLabels()
+    {
+        var selected = RepoNewFilterValue;
+        _suppressRepoNewChange = true;
+        RepoNewOptions.Clear();
+        AddRepoNewOptions();
+        SelectedRepoNewOption = RepoNewOptions.FirstOrDefault(
+            option => option.Value == selected) ?? RepoNewOptions[0];
+        _suppressRepoNewChange = false;
+    }
+
+    /// <summary>
+    /// Shows repository packages that were first observed inside the selected
+    /// window. A snapshot of the repository from 60 days ago provides the
+    /// authoritative "did not exist then" answer; the build date then
+    /// separates a brand-new package from one added earlier in the window.
+    /// The local first-seen index is the offline fallback.
+    /// </summary>
+    private bool MatchesRepoNew(PackageItemViewModel item)
+    {
+        var value = RepoNewFilterValue;
+        if (value == "any" || !_enableRepoNewFilter)
+            return true;
+        if (item.Model.Backend != Backend.Pacman)
+            return false;
+        if (!int.TryParse(value, out var days))
+            return true;
+
+        var cutoff = DateTimeOffset.Now.AddDays(-days);
+        var repo = item.Model.Origin;
+        if (!RepoBaseline.IsSupportedRepository(repo))
+            return false;
+        if (_repoBaselineLoaded
+            && _repoBaselineNames is not null
+            && repo.Length > 0
+            && _repoBaselineRepos.Contains(repo))
+        {
+            if (_repoBaselineNames.Contains(item.Model.Name))
+                return false;
+            // Everything absent from the 60-day snapshot was added inside
+            // that window; shorter windows use the build date as a proxy.
+            return days >= 60 || LocalFirstSeen(item) >= cutoff;
+        }
+
+        // While the snapshot downloads, an unfiltered list would be
+        // misleading, so keep it empty until the result arrives.
+        if (_repoBaselineLoading)
+            return false;
+
+        return _repoNewIndex.TryGetFirstSeen(item.Model.Name, out var firstSeen)
+            && firstSeen >= cutoff;
+    }
+
+    private DateTimeOffset LocalFirstSeen(PackageItemViewModel item)
+    {
+        if (_repoNewIndex.TryGetFirstSeen(item.Model.Name, out var firstSeen))
+            return firstSeen;
+        return HumanDate.TryParse(item.Model.BuildDate, out var built)
+            ? new DateTimeOffset(built)
+            : DateTimeOffset.MinValue;
+    }
+
+    /// <summary>
+    /// Starts downloading the 60-day repository snapshot the first time a
+    /// "new packages" window is selected.
+    /// </summary>
+    private void EnsureRepoBaseline()
+    {
+        if (RepoNewFilterValue == "any"
+            || !_enableRepoNewFilter
+            || !SupportsRepoBaseline
+            || !ShowRepoNewFilter
+            || _repoBaselineLoading
+            || _repoBaselineFailed)
+        {
+            return;
+        }
+
+        var currentNames = CurrentOfficialNames();
+        if (_repoBaselineLoaded
+            && _repoBaselineSeenNames is not null
+            && currentNames.All(name => _repoBaselineSeenNames.Contains(name)))
+        {
+            return;
+        }
+
+        // New package names invalidate the cached baseline even within the
+        // same session, so the next comparison uses a fresh reference date.
+        _repoBaselineLoaded = false;
+        _repoBaselineNames = null;
+        _repoBaselineLoading = true;
+        StatusMessage = Loc.T("Loading repository history…");
+        _ = LoadRepoBaselineAsync();
+    }
+
+    private HashSet<string> CurrentOfficialNames()
+        => _all
+            .Where(item => item.Model.Backend == Backend.Pacman
+                && item.Model.Origin.Length > 0
+                && RepoBaseline.IsSupportedRepository(item.Model.Origin))
+            .Select(item => item.Model.Name)
+            .ToHashSet(StringComparer.Ordinal);
+
+    private async Task LoadRepoBaselineAsync()
+    {
+        var repositories = _all
+            .Where(item => item.Model.Backend == Backend.Pacman)
+            .Select(item => item.Model.Origin)
+            .Where(origin => RepoBaseline.IsSupportedRepository(origin))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(origin => origin, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (repositories.Count == 0)
+        {
+            // No package list yet; a later refresh retries the download.
+            _repoBaselineLoading = false;
+            return;
+        }
+        var currentNames = CurrentOfficialNames();
+        var date = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-60));
+        try
+        {
+            var baseline = await RepoBaseline.LoadOrFetchAsync(
+                _online, date, repositories, currentNames, CancellationToken.None);
+            _repoBaselineNames = baseline.Names;
+            _repoBaselineRepos.Clear();
+            _repoBaselineRepos.UnionWith(baseline.Repos);
+            _repoBaselineSeenNames = currentNames;
+            _repoBaselineLoaded = baseline.Repos.Count > 0;
+            _repoBaselineFailed = !_repoBaselineLoaded;
+        }
+        catch
+        {
+            _repoBaselineFailed = true;
+        }
+        finally
+        {
+            _repoBaselineLoading = false;
+            StatusMessage = _repoBaselineLoaded
+                ? Loc.T("Repository history loaded")
+                : Loc.T("Could not load repository history");
+            ApplyFilter();
+            SyncFilterSelection();
+            UpdateCounters();
+            NotifyFilterState();
+        }
     }
 
     // -------------------------------------------------------------- tag filter
@@ -1269,6 +1503,12 @@ public partial class MainWindowViewModel : ObservableObject
         if (_installState != state)
         {
             _installState = state;
+            if (state == InstallStateFilter.Installed && RepoNewFilterValue != "any")
+            {
+                _suppressRepoNewChange = true;
+                SelectedRepoNewOption = RepoNewOptions[0];
+                _suppressRepoNewChange = false;
+            }
             RebuildOriginChips();
             SyncFilterSelection();
             ApplyFilter();
@@ -1276,6 +1516,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsInstalledFilter));
         OnPropertyChanged(nameof(IsNotInstalledFilter));
         OnPropertyChanged(nameof(IsAllPackagesFilter));
+        OnPropertyChanged(nameof(ShowRepoNewFilter));
         UpdateCounters();
         UpdateSidebarState();
         NotifyFilterState();
@@ -2083,6 +2324,9 @@ public partial class MainWindowViewModel : ObservableObject
             if (!MatchesReason(item))
                 return false;
 
+            if (!MatchesRepoNew(item))
+                return false;
+
             if (_selectedChip != ChipKind.All && (Backend)_selectedChip != backend)
                 return false;
 
@@ -2332,6 +2576,11 @@ public partial class MainWindowViewModel : ObservableObject
                 _desktopApps = DesktopAppIndex.Empty;
             }
             UpdateCatalog(packages, load.LoadedBackends, includeAppImages: true);
+            if (_enableRepoNewFilter
+                && _repoNewIndex.Observe(packages, DateTimeOffset.Now))
+            {
+                _repoNewIndex.Save();
+            }
             var selection = CaptureSelection();
             _all.Clear();
             foreach (var package in packages.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
@@ -2350,6 +2599,7 @@ public partial class MainWindowViewModel : ObservableObject
             if (GroupFilter.Length > 0 && !_all.Any(item => item.HasGroup(GroupFilter)))
                 GroupFilter = string.Empty;
             RebuildOriginChips();
+            EnsureRepoBaseline();
             ApplyFilter();
             SyncFilterSelection();
             UpdateCounters();
@@ -2419,6 +2669,11 @@ public partial class MainWindowViewModel : ObservableObject
                 return false;
             }
             UpdateCatalog(packages, refreshedBackends, includeAppImages: false);
+            if (_enableRepoNewFilter
+                && _repoNewIndex.Observe(packages, DateTimeOffset.Now))
+            {
+                _repoNewIndex.Save();
+            }
 
             var selection = CaptureSelection();
             for (var i = _all.Count - 1; i >= 0; --i)
@@ -2443,6 +2698,7 @@ public partial class MainWindowViewModel : ObservableObject
             if (GroupFilter.Length > 0 && !_all.Any(item => item.HasGroup(GroupFilter)))
                 GroupFilter = string.Empty;
             RebuildOriginChips();
+            EnsureRepoBaseline();
             ApplyFilter();
             SyncFilterSelection();
             UpdateCounters();
@@ -2830,6 +3086,14 @@ public partial class MainWindowViewModel : ObservableObject
                 : InstallStateFilter.NotInstalled);
         if (!MatchesOrigin(item))
             SelectedOrigin = _allOriginsLabel;
+        if (!MatchesRepoNew(item))
+        {
+            _suppressRepoNewChange = true;
+            SelectedRepoNewOption = RepoNewOptions.FirstOrDefault(
+                    option => option.Value == "any")
+                ?? RepoNewOptions[0];
+            _suppressRepoNewChange = false;
+        }
         if (!MatchesReason(item))
         {
             // Reset through the normal setter: the list must be re-filtered
@@ -3826,6 +4090,26 @@ public partial class MainWindowViewModel : ObservableObject
         if (showDesktopApp != _showDesktopAppTag)
             await ApplyDesktopTagSettingAsync(showDesktopApp);
 
+        var enableRepoNew = _config.GetBool("General", "EnableRepoNewFilter", true);
+        if (enableRepoNew != _enableRepoNewFilter)
+        {
+            _enableRepoNewFilter = enableRepoNew;
+            if (!enableRepoNew)
+            {
+                _suppressRepoNewChange = true;
+                SelectedRepoNewOption = RepoNewOptions[0];
+                _suppressRepoNewChange = false;
+                _repoBaselineLoaded = false;
+                _repoBaselineNames = null;
+                _repoBaselineSeenNames = null;
+            }
+            OnPropertyChanged(nameof(ShowRepoNewFilter));
+            ApplyFilter();
+            SyncFilterSelection();
+            UpdateCounters();
+            NotifyFilterState();
+        }
+
         var backendsChanged = viewModel.BackendsChanged;
         LoadBackendSettings();
         LoadIgnoredPackages();
@@ -4393,6 +4677,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ActiveBackendName));
         RefreshSortOptionLabels();
         RefreshReasonOptionLabels();
+        RefreshRepoNewOptionLabels();
         RefreshTagOptions();
         foreach (var item in _all)
         {

@@ -294,6 +294,11 @@
                   MinWidth="96" FontSize="12" VerticalAlignment="Center"
                   IsVisible="{Binding ShowReasonFilter}"
                   ToolTip.Tip="{Binding L.ReasonFilterHint}"/>
+        <ComboBox ItemsSource="{Binding RepoNewOptions}"
+                  SelectedItem="{Binding SelectedRepoNewOption, Mode=TwoWay}"
+                  MinWidth="118" FontSize="12" VerticalAlignment="Center"
+                  IsVisible="{Binding ShowRepoNewFilter}"
+                  ToolTip.Tip="{Binding L.RepoNewFilterHint}"/>
         <ComboBox ItemsSource="{Binding TagOptions}"
                   SelectedItem="{Binding SelectedTagOption, Mode=TwoWay}"
                   MinWidth="96" FontSize="12" VerticalAlignment="Center"
