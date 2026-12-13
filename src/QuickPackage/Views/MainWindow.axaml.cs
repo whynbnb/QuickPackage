@@ -308,7 +308,10 @@ public partial class MainWindow : Window, IDialogService
         SaveContentSplitRatio();
 
         if (!_viewModel.IsBusy || _closeConfirmed)
+        {
+            _viewModel.Dispose();
             return;
+        }
         e.Cancel = true;
         var confirmed = await ConfirmAsync(
             Loc.T("Operation in Progress"),
@@ -352,12 +355,6 @@ public partial class MainWindow : Window, IDialogService
         return await dialog.ShowDialog<bool>(this);
     }
 
-    public async Task ShowSnapshotsAsync(SnapshotsViewModel viewModel)
-    {
-        var dialog = new SnapshotWindow { DataContext = viewModel };
-        await dialog.ShowDialog(this);
-    }
-
     public async Task ShowFlatpakPermissionsAsync(FlatpakPermissionsViewModel viewModel)
     {
         var dialog = new FlatpakPermissionsWindow { DataContext = viewModel };
@@ -373,12 +370,6 @@ public partial class MainWindow : Window, IDialogService
     public async Task ShowDiagnosticsAsync(DiagnosticsViewModel viewModel)
     {
         var dialog = new DiagnosticsWindow { DataContext = viewModel };
-        await dialog.ShowDialog(this);
-    }
-
-    public async Task ShowSoftwareHistoryAsync(SoftwareHistoryViewModel viewModel)
-    {
-        var dialog = new SoftwareHistoryWindow { DataContext = viewModel };
         await dialog.ShowDialog(this);
     }
 

@@ -1,14 +1,10 @@
-<Window xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:vm="using:QuickPackage.ViewModels"
-        x:Class="QuickPackage.Views.SoftwareHistoryWindow"
-        x:DataType="vm:SoftwareHistoryViewModel"
-        Width="1180" Height="760"
-        MinWidth="980" MinHeight="600"
-        WindowStartupLocation="CenterOwner"
-        ShowInTaskbar="False">
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:QuickPackage.ViewModels"
+             x:Class="QuickPackage.Views.SoftwareHistoryView"
+             x:DataType="vm:SoftwareHistoryViewModel">
 
-  <Window.DataTemplates>
+  <UserControl.DataTemplates>
     <!-- Header of the selected catalogue entry. The ContentControl only
          creates it while an entry is selected, so the bindings never run
          against a null selection. -->
@@ -49,19 +45,15 @@
         </ItemsControl>
       </StackPanel>
     </DataTemplate>
-  </Window.DataTemplates>
+  </UserControl.DataTemplates>
 
-  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="20" RowSpacing="12">
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="4" RowSpacing="10">
 
-    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
-      <StackPanel Spacing="2">
-        <TextBlock Text="{Binding Title}" Classes="h1"/>
-        <TextBlock Text="{Binding Subtitle}" Classes="subtle" FontSize="12"
-                   TextWrapping="Wrap"/>
-      </StackPanel>
-      <Button Grid.Column="1" Content="{Binding CloseText}" MinWidth="88"
-              VerticalAlignment="Center" Click="OnClose"/>
-    </Grid>
+    <StackPanel Grid.Row="0" Spacing="2">
+      <TextBlock Text="{Binding Title}" Classes="h1"/>
+      <TextBlock Text="{Binding Subtitle}" Classes="subtle" FontSize="12"
+                 TextWrapping="Wrap"/>
+    </StackPanel>
 
     <Grid Grid.Row="1" ColumnDefinitions="*,170,160,170" ColumnSpacing="8">
       <TextBox Text="{Binding SearchText, Mode=TwoWay}"
@@ -213,4 +205,4 @@
     <TextBlock Grid.Row="3" Text="{Binding CountText}" Classes="subtle"
                FontSize="11" HorizontalAlignment="Right"/>
   </Grid>
-</Window>
+</UserControl>

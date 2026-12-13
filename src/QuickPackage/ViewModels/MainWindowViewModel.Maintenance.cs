@@ -90,7 +90,7 @@ public partial class MainWindowViewModel
     private void ShowMaintenance()
     {
         CancelRemoteSearch();
-        IsAppImageScope = false;
+        ClearInlineScopes();
         IsMaintenanceScope = true;
         if (!ShowMaintenanceOrphans && MaintenanceTabIndex == 0)
         {

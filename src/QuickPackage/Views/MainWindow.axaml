@@ -900,9 +900,20 @@
       <views:AppImagesView DataContext="{Binding AppImages}"/>
     </Panel>
 
+    <!-- Software history centre and snapshots are inline pages too, so the
+         package list and its filters hide while either is active. -->
+    <Panel Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" Margin="12,8,12,8"
+           IsVisible="{Binding IsSoftwareHistoryScope}">
+      <views:SoftwareHistoryView DataContext="{Binding SoftwareHistoryPage}"/>
+    </Panel>
+
+    <Panel Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" Margin="12,8,12,8"
+           IsVisible="{Binding IsSnapshotsScope}">
+      <views:SnapshotsView DataContext="{Binding SnapshotsPage}"/>
+    </Panel>
+
     <!-- Maintenance is the inline home for orphans, package caches and the
-         transaction history. The full cache window (including Flatpak) is a
-         navigation button inside the page. -->
+         transaction history. -->
     <Panel Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" Margin="12,8,12,8"
            IsVisible="{Binding IsMaintenanceScope}">
       <views:MaintenanceView/>

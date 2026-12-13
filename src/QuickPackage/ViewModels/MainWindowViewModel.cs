@@ -154,6 +154,12 @@ public partial class MainWindowViewModel : ObservableObject
     /// </summary>
     public AppImagesViewModel AppImages { get; }
 
+    /// <summary>Inline software history centre, built on first use.</summary>
+    public SoftwareHistoryViewModel? SoftwareHistoryPage { get; private set; }
+
+    /// <summary>Inline snapshot manager, built on first use.</summary>
+    public SnapshotsViewModel? SnapshotsPage { get; private set; }
+
     /// <summary>The system package manager in use on this machine (pacman or APT).</summary>
     public Backend SystemBackend => _manager.SystemBackend;
 
@@ -730,8 +736,7 @@ public partial class MainWindowViewModel : ObservableObject
         var stateChanged = _installState != state;
         var scopeChanged = _activeBackend is not null;
         _activeBackend = null;
-        IsAppImageScope = false;
-        IsMaintenanceScope = false;
+        ClearInlineScopes();
         _suppressSectionEvents = true;
         _installState = state;
         ShowUpdatesOnly = updates;
@@ -765,8 +770,7 @@ public partial class MainWindowViewModel : ObservableObject
         CancelRemoteSearch();
         RemoveAllRemoteResults();
         _activeBackend = backend;
-        IsAppImageScope = false;
-        IsMaintenanceScope = false;
+        ClearInlineScopes();
         _suppressSectionEvents = true;
         _installState = InstallStateFilter.All;
         ShowUpdatesOnly = false;
@@ -821,9 +825,10 @@ public partial class MainWindowViewModel : ObservableObject
 
     /// <summary>
     /// The package list, its filters and the search bar are hidden on the
-    /// inline AppImage manager and the inline maintenance page.
+    /// inline tool pages and the inline AppImage manager.
     /// </summary>
-    public bool ShowPackageUi => !IsAppImageScope && !IsMaintenanceScope;
+    public bool ShowPackageUi =>
+        !IsAppImageScope && !IsMaintenanceScope && !IsSoftwareHistoryScope && !IsSnapshotsScope;
 
     /// <summary>
     /// AppImages have their own inline manager instead of the package list,
@@ -836,6 +841,33 @@ public partial class MainWindowViewModel : ObservableObject
     {
         UpdateSidebarState();
         OnPropertyChanged(nameof(ShowPackageUi));
+    }
+
+    [ObservableProperty]
+    private bool _isSoftwareHistoryScope;
+
+    partial void OnIsSoftwareHistoryScopeChanged(bool value)
+    {
+        UpdateSidebarState();
+        OnPropertyChanged(nameof(ShowPackageUi));
+    }
+
+    [ObservableProperty]
+    private bool _isSnapshotsScope;
+
+    partial void OnIsSnapshotsScopeChanged(bool value)
+    {
+        UpdateSidebarState();
+        OnPropertyChanged(nameof(ShowPackageUi));
+    }
+
+    /// <summary>Leaves every inline page so exactly one scope is active.</summary>
+    private void ClearInlineScopes()
+    {
+        IsAppImageScope = false;
+        IsMaintenanceScope = false;
+        IsSoftwareHistoryScope = false;
+        IsSnapshotsScope = false;
     }
 
     public bool ShowSourceChips => _activeBackend is null;
@@ -860,16 +892,21 @@ public partial class MainWindowViewModel : ObservableObject
                 _ => "all",
             };
 
+        var toolScope = IsMaintenanceScope || IsSoftwareHistoryScope || IsSnapshotsScope;
         foreach (var item in PackageNavItems)
-            item.IsActive = !IsAppImageScope && !IsMaintenanceScope
+            item.IsActive = !toolScope && !IsAppImageScope
                 && _activeBackend is null && item.Key == section;
         foreach (var item in BackendNavItems)
-            item.IsActive = !IsMaintenanceScope
+            item.IsActive = !toolScope
                 && (IsAppImageScope
                     ? item.PackageBackend == Backend.AppImage
                     : item.PackageBackend == _activeBackend);
         if (_sidebarItems.TryGetValue("maintenance", out var maintenance))
             maintenance.IsActive = IsMaintenanceScope;
+        if (_sidebarItems.TryGetValue("software-history", out var softwareHistory))
+            softwareHistory.IsActive = IsSoftwareHistoryScope;
+        if (_sidebarItems.TryGetValue("snapshots", out var snapshots))
+            snapshots.IsActive = IsSnapshotsScope;
     }
 
     /// <summary>Menu shortcut for the Updates sidebar section.</summary>
@@ -1491,6 +1528,9 @@ public partial class MainWindowViewModel : ObservableObject
 
     /// <summary>Cancels a running operation (called when the window closes).</summary>
     public void CancelCurrentOperation() => _operationCts?.Cancel();
+
+    /// <summary>Releases inline view models that cache decoded snapshot icons.</summary>
+    public void Dispose() => SnapshotsPage?.Dispose();
 
     // -------------------------------------------------------------- navigation
 
@@ -3815,25 +3855,41 @@ public partial class MainWindowViewModel : ObservableObject
     {
         CancelRemoteSearch();
         AppImages.Load();
-        IsMaintenanceScope = false;
+        ClearInlineScopes();
         IsAppImageScope = true;
         UpdateSidebarState();
     }
 
+    /// <summary>
+    /// Shows the inline software history centre. The view model is rebuilt on
+    /// every visit so freshly seen packages and tags are included.
+    /// </summary>
     [RelayCommand]
-    private async Task SoftwareHistoryAsync()
+    private void SoftwareHistory()
     {
+        CancelRemoteSearch();
         if (MergeAppImagesIntoCatalog())
             PackageCatalogStore.Save(_catalog);
-        var viewModel = new SoftwareHistoryViewModel(_catalog, _tagStore);
-        await _dialogs.ShowSoftwareHistoryAsync(viewModel);
+        SoftwareHistoryPage = new SoftwareHistoryViewModel(_catalog, _tagStore);
+        OnPropertyChanged(nameof(SoftwareHistoryPage));
+        ClearInlineScopes();
+        IsSoftwareHistoryScope = true;
+        UpdateSidebarState();
     }
 
+    /// <summary>Shows the inline snapshot manager.</summary>
     [RelayCommand]
-    private async Task SnapshotsAsync()
+    private void Snapshots()
     {
-        var viewModel = new SnapshotsViewModel(_manager);
-        await _dialogs.ShowSnapshotsAsync(viewModel);
+        CancelRemoteSearch();
+        if (SnapshotsPage is null)
+        {
+            SnapshotsPage = new SnapshotsViewModel(_manager);
+            OnPropertyChanged(nameof(SnapshotsPage));
+        }
+        ClearInlineScopes();
+        IsSnapshotsScope = true;
+        UpdateSidebarState();
     }
 
     [RelayCommand]
@@ -4298,6 +4354,19 @@ public partial class MainWindowViewModel : ObservableObject
         CultureInfo.CurrentUICulture = culture;
 
         L.NotifyAll();
+        // Persistent inline pages must pick up the new language instead of
+        // keeping the old strings until a restart.
+        if (SoftwareHistoryPage is not null)
+        {
+            SoftwareHistoryPage = new SoftwareHistoryViewModel(_catalog, _tagStore);
+            OnPropertyChanged(nameof(SoftwareHistoryPage));
+        }
+        if (SnapshotsPage is not null)
+        {
+            SnapshotsPage.Dispose();
+            SnapshotsPage = new SnapshotsViewModel(_manager);
+            OnPropertyChanged(nameof(SnapshotsPage));
+        }
         // The maintenance page is persistent, so its labels and sub-view
         // models must pick up the new language instead of keeping the old
         // strings until a restart.

@@ -6,31 +6,23 @@ using QuickPackage.ViewModels;
 
 namespace QuickPackage.Views;
 
-public partial class SnapshotWindow : Window
+public partial class SnapshotsView : UserControl
 {
-    public SnapshotWindow()
+    public SnapshotsView()
     {
         InitializeComponent();
         FontStrategy.ApplyTextOptions(this);
     }
 
-    protected override void OnOpened(EventArgs e)
-    {
-        base.OnOpened(e);
-        if (DataContext is SnapshotsViewModel viewModel)
-            Title = viewModel.Title;
-    }
+    private SnapshotsViewModel? ViewModel => DataContext as SnapshotsViewModel;
 
-    protected override void OnClosed(EventArgs e)
-    {
-        if (DataContext is SnapshotsViewModel viewModel)
-            viewModel.Dispose();
-        base.OnClosed(e);
-    }
+    private Window? OwnerWindow => TopLevel.GetTopLevel(this) as Window;
+
+    private IStorageProvider? Storage => TopLevel.GetTopLevel(this)?.StorageProvider;
 
     private async void OnDelete(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not SnapshotsViewModel viewModel)
+        if (ViewModel is not { } viewModel)
             return;
         if (viewModel.SelectedItem is null)
             return;
@@ -39,7 +31,7 @@ public partial class SnapshotWindow : Window
             Loc.T("Delete the selected snapshot?"),
             Loc.T("OK"),
             Loc.T("Cancel"));
-        if (await dialog.ShowDialog<bool>(this))
+        if (await ConfirmAsync(dialog))
         {
             try
             {
@@ -54,9 +46,11 @@ public partial class SnapshotWindow : Window
 
     private async void OnExport(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not SnapshotsViewModel viewModel)
+        if (ViewModel is not { } viewModel)
             return;
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        if (Storage is not { } storage)
+            return;
+        var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = Loc.T("Export snapshots"),
             SuggestedFileName = $"quickpackage-snapshots-{DateTime.Now:yyyyMMdd}.json",
@@ -81,9 +75,11 @@ public partial class SnapshotWindow : Window
 
     private async void OnImport(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not SnapshotsViewModel viewModel)
+        if (ViewModel is not { } viewModel)
             return;
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        if (Storage is not { } storage)
+            return;
+        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = Loc.T("Import snapshots"),
             AllowMultiple = false,
@@ -107,14 +103,14 @@ public partial class SnapshotWindow : Window
 
     private async void OnRestore(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not SnapshotsViewModel viewModel)
+        if (ViewModel is not { } viewModel)
             return;
         var confirm = new MessageWindow(
             Loc.T("Restore missing packages"),
             Loc.T("Install packages from this snapshot that are missing now?"),
             Loc.T("OK"),
             Loc.T("Cancel"));
-        if (!await confirm.ShowDialog<bool>(this))
+        if (!await ConfirmAsync(confirm))
             return;
         var count = await viewModel.RestoreMissingAsync();
         if (count > 0)
@@ -125,6 +121,12 @@ public partial class SnapshotWindow : Window
         }
     }
 
-    private async Task ShowInfoAsync(string title, string message)
-        => await new MessageWindow(title, message, Loc.T("OK"), null).ShowDialog(this);
+    private Task<bool> ConfirmAsync(MessageWindow dialog)
+        => OwnerWindow is { } owner ? dialog.ShowDialog<bool>(owner) : Task.FromResult(false);
+
+    private Task ShowInfoAsync(string title, string message)
+    {
+        var dialog = new MessageWindow(title, message, Loc.T("OK"), null);
+        return OwnerWindow is { } owner ? dialog.ShowDialog(owner) : Task.CompletedTask;
+    }
 }

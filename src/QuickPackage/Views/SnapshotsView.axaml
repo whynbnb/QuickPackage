@@ -1,14 +1,10 @@
-<Window xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:vm="using:QuickPackage.ViewModels"
-        x:Class="QuickPackage.Views.SnapshotWindow"
-        x:DataType="vm:SnapshotsViewModel"
-        Width="1320" Height="820"
-        MinWidth="1100" MinHeight="640"
-        WindowStartupLocation="CenterOwner"
-        ShowInTaskbar="False">
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:QuickPackage.ViewModels"
+             x:Class="QuickPackage.Views.SnapshotsView"
+             x:DataType="vm:SnapshotsViewModel">
 
-  <Window.DataTemplates>
+  <UserControl.DataTemplates>
     <!-- Detail card for the selected snapshot package. Instantiating it from
          the ContentControl only while a package is selected keeps every
          binding away from a null selection. -->
@@ -58,9 +54,9 @@
         </ScrollViewer>
       </Border>
     </DataTemplate>
-  </Window.DataTemplates>
+  </UserControl.DataTemplates>
 
-  <Grid RowDefinitions="Auto,*,Auto" Margin="20" RowSpacing="12">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="4" RowSpacing="10">
 
     <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="10">
       <StackPanel Spacing="2">
@@ -374,4 +370,4 @@
                  FontSize="11"/>
     </Grid>
   </Grid>
-</Window>
+</UserControl>

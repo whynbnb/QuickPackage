@@ -14,15 +14,11 @@ public interface IDialogService
 
     Task<bool> ShowSettingsAsync(SettingsViewModel viewModel);
 
-    Task ShowSnapshotsAsync(SnapshotsViewModel viewModel);
-
     Task ShowFlatpakPermissionsAsync(FlatpakPermissionsViewModel viewModel);
 
     Task ShowFlatpakCleanupAsync(CacheViewModel viewModel);
 
     Task ShowDiagnosticsAsync(DiagnosticsViewModel viewModel);
-
-    Task ShowSoftwareHistoryAsync(SoftwareHistoryViewModel viewModel);
 
     Task<bool> ShowTagEditorAsync(TagEditorViewModel viewModel);
 
