@@ -76,7 +76,23 @@ public partial class PackageItemViewModel : ObservableObject
         Model = model;
         _filterByGroup = filterByGroup;
         _isSelected = model.Selected;
+        // The build date never changes for a package, so the age check only
+        // needs to run once instead of on every filter pass.
+        BuildIsOld = model.Backend is Backend.Pacman or Backend.Aur
+            && HumanDate.TryParse(model.BuildDate, out var built)
+            && built < DateTime.Now.AddYears(-1);
     }
+
+    /// <summary>True when a pacman/AUR package was built more than a year ago.</summary>
+    public bool BuildIsOld { get; }
+
+    /// <summary>Set by the view model from the setting and <see cref="BuildIsOld"/>.</summary>
+    [ObservableProperty]
+    private bool _showBuildAge;
+
+    public string BuildAgeText => Loc.T("Built %1", HumanDate.FormatDate(Model.BuildDate));
+
+    public string BuildAgeTooltip => Loc.T("Build time: %1", HumanDate.Format(Model.BuildDate));
 
     [ObservableProperty]
     private bool _isSelected;
@@ -432,6 +448,8 @@ public partial class PackageItemViewModel : ObservableObject
         OnPropertyChanged(nameof(TagFontWeight));
         OnPropertyChanged(nameof(TagBackground));
         OnPropertyChanged(nameof(TagForeground));
+        OnPropertyChanged(nameof(BuildAgeText));
+        OnPropertyChanged(nameof(BuildAgeTooltip));
         OnPropertyChanged(nameof(ShowBadge));
         OnPropertyChanged(nameof(BadgeText));
         OnPropertyChanged(nameof(BadgeBackground));

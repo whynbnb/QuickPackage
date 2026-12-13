@@ -476,6 +476,14 @@
                               <TextBlock Text="{Binding OrphanText}" FontSize="10.5"
                                          Foreground="{DynamicResource DangerBrush}"/>
                             </Border>
+                            <Border Classes="pill tag" IsVisible="{Binding ShowBuildAge}"
+                                    VerticalAlignment="Center"
+                                    Background="{DynamicResource WarningSoftBrush}"
+                                    BorderBrush="{DynamicResource WarningBrush}"
+                                    ToolTip.Tip="{Binding BuildAgeTooltip}">
+                              <TextBlock Text="{Binding BuildAgeText}" FontSize="10.5"
+                                         Foreground="{DynamicResource WarningBrush}"/>
+                            </Border>
                             <ItemsControl ItemsSource="{Binding GroupChips}"
                                           IsVisible="{Binding HasGroups}"
                                           VerticalAlignment="Center">

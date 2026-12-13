@@ -45,4 +45,10 @@ public static class HumanDate
         => TryParse(value, out var date)
             ? date.ToString("G", CultureInfo.CurrentCulture)
             : value;
+
+    /// <summary>Localizes just the date part, for compact tags.</summary>
+    public static string FormatDate(string value)
+        => TryParse(value, out var date)
+            ? date.ToString("d", CultureInfo.CurrentCulture)
+            : value;
 }

@@ -68,6 +68,7 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _miseEnabled;
     private bool _rustupEnabled;
     private bool _fvmEnabled;
+    private bool _showBuildAgeTag = true;
     private readonly HashSet<string> _ignoredPackages = new(StringComparer.Ordinal);
     private readonly ObservableCollection<string> _searchHistory = [];
 
@@ -88,6 +89,7 @@ public partial class MainWindowViewModel : ObservableObject
         _manager.SetPasswordProvider(AskSudoPasswordAsync);
 
         _checkUpdatesOnStart = _config.GetBool("General", "CheckUpdatesOnStart", true);
+        _showBuildAgeTag = _config.GetBool("General", "ShowBuildAgeTag", true);
         _languageSetting = _config.GetString("General", "Language", "system");
         LoadBackendSettings();
         LoadIgnoredPackages();
@@ -1656,6 +1658,7 @@ public partial class MainWindowViewModel : ObservableObject
             // keeps AUR rows labelled because those are mixed in.
             item.HideBackendTag = _activeBackend is not null
                 || item.Model.Backend is Backend.Pacman or Backend.Apt;
+            item.ShowBuildAge = _showBuildAgeTag && item.BuildIsOld;
         }
 
         // Sorting performs O(n log n) comparisons, and searching re-runs this on
@@ -3522,6 +3525,13 @@ public partial class MainWindowViewModel : ObservableObject
         {
             _languageSetting = newLanguage;
             ApplyLanguage(newLanguage);
+        }
+
+        var showBuildAge = _config.GetBool("General", "ShowBuildAgeTag", true);
+        if (showBuildAge != _showBuildAgeTag)
+        {
+            _showBuildAgeTag = showBuildAge;
+            ApplyFilter();
         }
 
         var backendsChanged = viewModel.BackendsChanged;

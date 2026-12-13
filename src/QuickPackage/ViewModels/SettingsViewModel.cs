@@ -71,6 +71,7 @@ public partial class SettingsViewModel : ObservableObject
         SelectedTheme = Themes.FirstOrDefault(option => option.Value == _initialTheme) ?? Themes[0];
         CheckUpdatesOnStart = config.GetBool("General", "CheckUpdatesOnStart", true);
         ParallelUninstall = config.GetBool("General", "ParallelUninstall", true);
+        ShowBuildAgeTag = config.GetBool("General", "ShowBuildAgeTag", true);
         QueryTimeout = Math.Clamp(config.GetInt("General", "CommandTimeout", 30), 5, 600);
         DownloadTimeout = Math.Clamp(
             config.GetInt("General", "DownloadTimeout", 3600), 60, 86_400);
@@ -124,6 +125,9 @@ public partial class SettingsViewModel : ObservableObject
     public string ParallelUninstallText => Loc.T("Uninstall packages in parallel");
     public string ParallelUninstallHint => Loc.T(
         "Backends are uninstalled concurrently; removals inside one backend are queued to respect package-manager locks. Disable for the previous strictly serial behavior.");
+    public string BuildAgeText => Loc.T("Tag packages built over a year ago");
+    public string BuildAgeHint => Loc.T(
+        "pacman and AUR only; the tag shows the concrete build date.");
     public string QueryTimeoutLabel => Loc.T("Query timeout (s):");
     public string QueryTimeoutHint => Loc.T("Local package listings and metadata queries.");
     public string DownloadTimeoutLabel => Loc.T("Download/update timeout (s):");
@@ -179,6 +183,9 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _parallelUninstall = true;
+
+    [ObservableProperty]
+    private bool _showBuildAgeTag = true;
 
     [ObservableProperty]
     private decimal _queryTimeout = 30;
@@ -317,6 +324,7 @@ public partial class SettingsViewModel : ObservableObject
         _config.Set("General", "Theme", SelectedTheme?.Value ?? "system");
         _config.Set("General", "CheckUpdatesOnStart", CheckUpdatesOnStart);
         _config.Set("General", "ParallelUninstall", ParallelUninstall);
+        _config.Set("General", "ShowBuildAgeTag", ShowBuildAgeTag);
         _config.Set("General", "CommandTimeout", Math.Clamp((int)QueryTimeout, 5, 600));
         _config.Set("General", "DownloadTimeout", Math.Clamp((int)DownloadTimeout, 60, 86_400));
         _config.Set("General", "NetworkRetries", Math.Clamp((int)NetworkRetries, 0, 10));
