@@ -2893,7 +2893,7 @@ public partial class MainWindowViewModel : ObservableObject
             item.Model.Orphan && IsCoreBackend(item.Model.Backend));
         var scopedUpdates = _activeBackend is { } activeBackend
             ? CountUpdates(activeBackend)
-            : _selectedChip == ChipKind.All ? coreUpdates : CountUpdates((Backend)_selectedChip);
+            : CountMainUpdates();
 
         static string ChipText(string label, int total, int updates)
             => updates > 0
@@ -2982,6 +2982,33 @@ public partial class MainWindowViewModel : ObservableObject
         HasSelection = selected > 0;
         SelectedCount = selected;
         UpdateActionBar();
+    }
+
+    private int CountMainUpdates()
+    {
+        var count = 0;
+        var hasOrigin = HasOriginFilter;
+        foreach (var item in _all)
+        {
+            var model = item.Model;
+            if (model.Status != PackageStatus.NeedsUpdate
+                || !IsCoreBackend(model.Backend)
+                || !MatchesInstallState(item))
+            {
+                continue;
+            }
+            if (model.Backend == Backend.Aur
+                && _installState != InstallStateFilter.Installed)
+            {
+                continue;
+            }
+            if (_selectedChip != ChipKind.All && (Backend)_selectedChip != model.Backend)
+                continue;
+            if (hasOrigin && !MatchesOrigin(item))
+                continue;
+            ++count;
+        }
+        return count;
     }
 
     private int CountUpdates(Backend backend)
