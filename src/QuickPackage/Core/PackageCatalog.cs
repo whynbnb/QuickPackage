@@ -623,7 +623,9 @@ public static class PackageCatalogMerger
             existing.LastSeen = time > existing.LastSeen ? time : existing.LastSeen;
             return true;
         }
-        entry.Versions.Add(new PackageCatalogVersion
+        // Snapshots are seeded in ascending time order; keep the newest
+        // version at the front so trimming the tail drops the oldest one.
+        entry.Versions.Insert(0, new PackageCatalogVersion
         {
             Version = version,
             FirstSeen = time,
