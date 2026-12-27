@@ -3533,7 +3533,10 @@ public partial class MainWindowViewModel : ObservableObject
 
         if (_activeBackend is null)
         {
-            var chip = (ChipKind)backend;
+            // Installed AUR packages appear in the main Installed list, but
+            // there is no AUR backend chip in that scope. Fall back to "All"
+            // instead of selecting a chip that does not exist.
+            var chip = backend == Backend.Aur ? ChipKind.All : (ChipKind)backend;
             if (_selectedChip != ChipKind.All && _selectedChip != chip)
                 SelectChip(chip);
         }
