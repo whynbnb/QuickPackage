@@ -74,13 +74,14 @@ public sealed partial class AppImageManager
         var missing = entries
             .Where(entry => entry.FilePath.Length == 0 || !File.Exists(entry.FilePath))
             .ToList();
+        var remaining = entries.Where(entry => !missing.Contains(entry)).ToList();
         foreach (var entry in missing)
         {
-            if (IsWithinDirectory(ApplicationsDirectory, entry.DesktopFilePath))
-                TryDelete(entry.DesktopFilePath);
-            var directory = Path.GetDirectoryName(entry.FilePath);
-            if (!string.IsNullOrEmpty(directory) && IsManagedPath(directory))
+            TryDeleteOwnedDesktopEntry(entry.DesktopFilePath, entry.Id, remaining);
+            if (ManagedDirectoryFor(entry) is { } directory)
                 TryDeleteDirectory(directory);
+            else
+                TryDeleteLooseEntryFiles(entry, remaining);
         }
         if (missing.Count > 0)
         {
@@ -262,22 +263,21 @@ public sealed partial class AppImageManager
     public void Remove(AppImageEntry entry)
     {
         var entries = ReadManifest();
+        var stored = entries.FirstOrDefault(existing => existing.Id == entry.Id);
+        if (stored is null)
+            return;
+
         entries.RemoveAll(existing => existing.Id == entry.Id);
         WriteManifest(entries);
 
-        if (IsWithinDirectory(ApplicationsDirectory, entry.DesktopFilePath))
-            TryDelete(entry.DesktopFilePath);
-        var directory = Path.GetDirectoryName(entry.FilePath);
-        if (!string.IsNullOrEmpty(directory) && IsManagedPath(directory))
+        TryDeleteOwnedDesktopEntry(stored.DesktopFilePath, stored.Id, entries);
+        if (ManagedDirectoryFor(stored) is { } directory)
         {
             TryDeleteDirectory(directory);
         }
         else
         {
-            if (IsWithinDirectory(RootDirectory, entry.FilePath))
-                TryDelete(entry.FilePath);
-            if (IsWithinDirectory(RootDirectory, entry.IconPath))
-                TryDelete(entry.IconPath);
+            TryDeleteLooseEntryFiles(stored, entries);
         }
         UpdateDesktopDatabase();
     }
@@ -1511,8 +1511,67 @@ public sealed partial class AppImageManager
         File.Move(temporary, ManifestPath, overwrite: true);
     }
 
-    private static bool IsManagedPath(string path)
-        => IsWithinDirectory(RootDirectory, path);
+    private static bool IsSafeAppId(string id)
+        => id.Length > 0
+            && id is not "." and not ".."
+            && id.All(character =>
+                char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.');
+
+    /// <summary>
+    /// Returns the managed directory for an entry only when its stored file
+    /// path lives in the exact per-id directory created by Install.
+    /// </summary>
+    private static string? ManagedDirectoryFor(AppImageEntry entry)
+    {
+        if (!IsSafeAppId(entry.Id) || string.IsNullOrEmpty(entry.FilePath))
+            return null;
+        var expected = Path.Combine(RootDirectory, entry.Id);
+        var directory = Path.GetDirectoryName(entry.FilePath);
+        if (string.IsNullOrEmpty(directory) || !PathsEqual(directory, expected))
+            return null;
+        return IsWithinDirectory(RootDirectory, expected) ? expected : null;
+    }
+
+    /// <summary>
+    /// Removes only files stored directly under the AppImage root for legacy
+    /// entries that do not follow the per-id directory layout. Files inside
+    /// another application's directory are never touched.
+    /// </summary>
+    private static void TryDeleteLooseEntryFiles(
+        AppImageEntry entry, IReadOnlyList<AppImageEntry> remaining)
+    {
+        foreach (var path in new[] { entry.FilePath, entry.IconPath })
+        {
+            if (string.IsNullOrEmpty(path)
+                || PathsEqual(path, ManifestPath)
+                || !IsDirectChildOfRoot(path))
+            {
+                continue;
+            }
+            if (remaining.Any(other =>
+                    PathsEqual(other.FilePath, path) || PathsEqual(other.IconPath, path)))
+            {
+                continue;
+            }
+            TryDelete(path);
+        }
+    }
+
+    private static bool IsDirectChildOfRoot(string path)
+    {
+        try
+        {
+            var root = Path.GetFullPath(RootDirectory)
+                .TrimEnd(Path.DirectorySeparatorChar);
+            var full = Path.GetFullPath(path);
+            return string.Equals(
+                Path.GetDirectoryName(full), root, StringComparison.Ordinal);
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     private static bool IsWithinDirectory(string directory, string path)
     {
