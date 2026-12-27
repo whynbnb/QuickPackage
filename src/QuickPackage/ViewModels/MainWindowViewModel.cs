@@ -2067,6 +2067,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(CanBulkUpdate));
         OnPropertyChanged(nameof(CanBulkInstall));
         OnPropertyChanged(nameof(CanBulkUninstall));
+        OnPropertyChanged(nameof(CanRemoveMaintenanceOrphans));
         NotifySearchAvailability();
     }
 
