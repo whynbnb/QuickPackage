@@ -826,13 +826,76 @@ public sealed partial class AppImageManager
             return null;
         try
         {
+            var rootPath = Path.GetFullPath(root);
             var fullPath = Path.GetFullPath(path);
-            if (!IsWithinRoot(root, fullPath))
+            if (!IsWithinRoot(rootPath, fullPath))
                 return null;
-            var target = File.ResolveLinkTarget(fullPath, returnFinalTarget: true);
-            if (target is not null && !IsWithinRoot(root, target.FullName))
+            var canonicalRoot = ResolveCanonicalPath(rootPath, 0);
+            var canonicalPath = ResolveCanonicalPath(fullPath, 0);
+            if (canonicalRoot is null
+                || canonicalPath is null
+                || !IsWithinRoot(canonicalRoot, canonicalPath))
+            {
                 return null;
-            return fullPath;
+            }
+            return canonicalPath;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Resolves every symlink along an absolute path, including intermediate
+    /// directory links. Returns null for loops, missing targets or errors.
+    /// </summary>
+    private static string? ResolveCanonicalPath(string fullPath, int depth)
+    {
+        if (depth > 40)
+            return null;
+        try
+        {
+            var normalized = Path.GetFullPath(fullPath);
+            var root = Path.GetPathRoot(normalized) ?? string.Empty;
+            var parts = normalized[root.Length..].Split(
+                Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+            var current = root;
+            for (var index = 0; index < parts.Length; ++index)
+            {
+                var part = parts[index];
+                if (part == ".")
+                    continue;
+                if (part == "..")
+                {
+                    current = Path.GetDirectoryName(
+                        current.TrimEnd(Path.DirectorySeparatorChar)) ?? root;
+                    continue;
+                }
+                var candidate = Path.Combine(current, part);
+                string? link;
+                try
+                {
+                    link = Directory.Exists(candidate)
+                        ? new DirectoryInfo(candidate).LinkTarget
+                        : new FileInfo(candidate).LinkTarget;
+                }
+                catch
+                {
+                    link = null;
+                }
+                if (!string.IsNullOrEmpty(link))
+                {
+                    var target = Path.IsPathRooted(link)
+                        ? link
+                        : Path.Combine(current, link);
+                    for (var rest = index + 1; rest < parts.Length; ++rest)
+                        target = Path.Combine(target, parts[rest]);
+                    return ResolveCanonicalPath(target, depth + 1);
+                }
+                current = candidate;
+            }
+            return current;
         }
         catch
         {
