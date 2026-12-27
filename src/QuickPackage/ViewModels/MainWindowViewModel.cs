@@ -3054,9 +3054,24 @@ public partial class MainWindowViewModel : ObservableObject
             {
                 _desktopApps = await desktopTask;
             }
+            catch (OperationCanceledException) when (cts.IsCancellationRequested)
+            {
+                StatusMessage = Loc.T("Cancelled");
+                return;
+            }
             catch (OperationCanceledException)
             {
                 _desktopApps = DesktopAppIndex.Empty;
+            }
+            if (cts.IsCancellationRequested)
+            {
+                StatusMessage = Loc.T("Cancelled");
+                return;
+            }
+            if (load.LoadedBackends.Count == 0 && _manager.HasEnabledBackends)
+            {
+                StatusMessage = Loc.T("Could not refresh the package list.");
+                return;
             }
             UpdateCatalog(packages, load.LoadedBackends, includeAppImages: true);
             if (_enableRepoNewFilter

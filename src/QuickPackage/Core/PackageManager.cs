@@ -101,6 +101,18 @@ public sealed partial class PackageManager
 
     public bool IsBackendEnabled(Backend backend) => _enabled.GetValueOrDefault(backend);
 
+    /// <summary>True when at least one queryable backend is enabled.</summary>
+    public bool HasEnabledBackends
+        => (SystemBackend == Backend.Pacman
+                && (_enabled.GetValueOrDefault(Backend.Pacman)
+                    || _enabled.GetValueOrDefault(Backend.Aur)))
+            || (SystemBackend == Backend.Apt && _enabled.GetValueOrDefault(Backend.Apt))
+            || _enabled.GetValueOrDefault(Backend.Flatpak)
+            || _enabled.GetValueOrDefault(Backend.Cargo)
+            || _enabled.GetValueOrDefault(Backend.Mise)
+            || _enabled.GetValueOrDefault(Backend.Rustup)
+            || _enabled.GetValueOrDefault(Backend.Fvm);
+
     /// <summary>
     /// The system package manager actually usable on this machine. pacman and
     /// APT occupy the same role, so a system normally uses only one of them;
