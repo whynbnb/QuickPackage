@@ -195,13 +195,11 @@ public static class PackageCatalogMerger
         DateTimeOffset now)
     {
         var changed = Deduplicate(catalog);
+        // "authoritative" lists the backends whose query actually succeeded
+        // and covered their full package set. Do not widen pacman to AUR (or
+        // back): with one of them disabled its packages are not queried and
+        // must not be marked as removed.
         var scope = new HashSet<Backend>(authoritative);
-        if (scope.Contains(Backend.Pacman) || scope.Contains(Backend.Aur))
-        {
-            // The pacman query reports both native and foreign packages.
-            scope.Add(Backend.Pacman);
-            scope.Add(Backend.Aur);
-        }
 
         var index = new Dictionary<(Backend, string), PackageCatalogEntry>();
         foreach (var entry in catalog.Packages)
