@@ -39,9 +39,15 @@ public partial class HistoryViewModel : ObservableObject
         _selectedActionFilter = ActionFilters[0];
     }
 
+    private bool _loading;
+
     /// <summary>Reads the system transaction log off the UI thread.</summary>
     public async Task LoadAsync()
     {
+        if (_loading)
+            return;
+        _loading = true;
+        IsLoading = true;
         var apt = _apt;
         try
         {
@@ -49,6 +55,7 @@ public partial class HistoryViewModel : ObservableObject
         }
         finally
         {
+            _loading = false;
             IsLoading = false;
             Apply();
         }
