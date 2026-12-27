@@ -2152,6 +2152,7 @@ public partial class MainWindowViewModel : ObservableObject
     /// </summary>
     private void RefreshBackendUi()
     {
+        var leavingAur = _activeBackend == Backend.Aur;
         if (_activeBackend is { } active && !IsOtherBackendEnabled(active))
         {
             _activeBackend = null;
@@ -2159,6 +2160,11 @@ public partial class MainWindowViewModel : ObservableObject
             ShowUpdatesOnly = false;
             ShowOrphansOnly = false;
             ResetAurNewFilter();
+            if (leavingAur)
+            {
+                RefreshSortOptionLabels();
+                ApplySortSuppressed(_sortBeforeAur, _sortDescendingBeforeAur);
+            }
         }
 
         // pacman and APT are alternative system managers. Rebuilding the chips
