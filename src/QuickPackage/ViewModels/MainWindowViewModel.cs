@@ -32,7 +32,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly Dictionary<string, string> _descriptionCache = new(StringComparer.Ordinal);
     private readonly Dictionary<string, FlatpakDetails> _flatpakDetailsCache = new(StringComparer.Ordinal);
     private readonly HashSet<string> _flatpakDetailsLoading = new(StringComparer.Ordinal);
-    private readonly bool _checkUpdatesOnStart;
+    private bool _checkUpdatesOnStart;
     private readonly ConcurrentQueue<Action> _pendingLog = new();
     private readonly Dictionary<long, LogItemViewModel> _commandsByActivity = [];
     private readonly Dictionary<long, string> _activeCommands = [];
@@ -4625,6 +4625,10 @@ public partial class MainWindowViewModel : ObservableObject
         if (!await _dialogs.ShowSettingsAsync(viewModel))
             return;
 
+        var checkUpdatesOnStart = _config.GetBool("General", "CheckUpdatesOnStart", true);
+        var updatesSettingChanged = checkUpdatesOnStart != _checkUpdatesOnStart;
+        _checkUpdatesOnStart = checkUpdatesOnStart;
+
         var newLanguage = viewModel.SelectedLanguage?.Value ?? "system";
         if (!string.Equals(newLanguage, _languageSetting, StringComparison.Ordinal))
         {
@@ -4720,8 +4724,15 @@ public partial class MainWindowViewModel : ObservableObject
         if (backendsChanged)
         {
             await RefreshAsync();
-            if (_checkUpdatesOnStart)
+            // A backend selected after startup needs its update badges even
+            // when the automatic startup check was disabled, as long as
+            // updates have already been loaded in this session.
+            if (_updatesLoaded || _checkUpdatesOnStart)
                 await CheckUpdatesAsync();
+        }
+        else if (updatesSettingChanged && _checkUpdatesOnStart)
+        {
+            await CheckUpdatesAsync();
         }
     }
 
