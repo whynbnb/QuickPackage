@@ -333,7 +333,11 @@ public partial class CacheViewModel : ObservableObject
         AurEntries.Clear();
         if (HasAurHelper)
         {
-            var clone = Path.Combine(AurPath, "clone");
+            // paru keeps clones in <cache>/paru/clone; yay stores package
+            // directories directly under <cache>/yay.
+            var clone = string.Equals(AurHelper, "paru", StringComparison.OrdinalIgnoreCase)
+                ? Path.Combine(AurPath, "clone")
+                : AurPath;
             if (Directory.Exists(clone))
             {
                 foreach (var directory in Directory.EnumerateDirectories(clone)
