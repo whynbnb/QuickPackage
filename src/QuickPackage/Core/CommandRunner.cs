@@ -74,6 +74,12 @@ public static class CommandRunner
         Process? process = null;
         try
         {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                endReason = CommandEndReason.Cancelled;
+                return new Result(false, string.Empty);
+            }
+
             process = Process.Start(startInfo);
             if (process is null)
                 return new Result(false, string.Empty);
@@ -90,11 +96,12 @@ public static class CommandRunner
                 }
             }
 
-            var stdoutTask = PumpAsync(process.StandardOutput, logOutput);
-            var stderrTask = PumpAsync(process.StandardError, logOutput);
-
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(timeoutMilliseconds);
+            using var pumpCancellation =
+                CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+            var stdoutTask = PumpAsync(process.StandardOutput, logOutput, pumpCancellation.Token);
+            var stderrTask = PumpAsync(process.StandardError, logOutput, pumpCancellation.Token);
             try
             {
                 await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
@@ -105,11 +112,16 @@ public static class CommandRunner
                     ? CommandEndReason.Cancelled
                     : CommandEndReason.TimedOut;
                 TryKill(process);
-                await SafeAwaitAsync(stdoutTask, stderrTask);
+                pumpCancellation.Cancel();
+                await DrainPumpsAsync(process, stdoutTask, stderrTask).ConfigureAwait(false);
                 return new Result(false, Snapshot(), exitCode);
             }
 
-            await SafeAwaitAsync(stdoutTask, stderrTask);
+            // A detached child process can inherit the pipes and keep them
+            // open after the direct child exits. Do not wait forever for EOF:
+            // stop the pumps and close our ends once the output has drained.
+            await DrainPumpsAsync(process, stdoutTask, stderrTask, pumpCancellation)
+                .ConfigureAwait(false);
             exitCode = process.ExitCode;
             ok = exitCode == 0;
             return new Result(ok, Snapshot(), exitCode);
@@ -133,7 +145,7 @@ public static class CommandRunner
 
         // Read both streams concurrently: awaiting one stream fully would
         // deadlock as soon as the other pipe buffer fills up.
-        async Task PumpAsync(StreamReader reader, bool log)
+        async Task PumpAsync(StreamReader reader, bool log, CancellationToken token)
         {
             var batch = new StringBuilder();
             var batchStarted = Environment.TickCount64;
@@ -143,7 +155,7 @@ public static class CommandRunner
                 string? line;
                 try
                 {
-                    line = await reader.ReadLineAsync().ConfigureAwait(false);
+                    line = await reader.ReadLineAsync(token).ConfigureAwait(false);
                 }
                 catch
                 {
@@ -229,11 +241,36 @@ public static class CommandRunner
         return builder.ToString().TrimEnd();
     }
 
-    private static async Task SafeAwaitAsync(params Task[] tasks)
+    private static async Task DrainPumpsAsync(
+        Process process, Task stdoutTask, Task stderrTask,
+        CancellationTokenSource? cancellation = null, int graceMilliseconds = 2000)
     {
+        var all = Task.WhenAll(stdoutTask, stderrTask);
         try
         {
-            await Task.WhenAll(tasks).ConfigureAwait(false);
+            var completed = await Task.WhenAny(
+                all, Task.Delay(graceMilliseconds)).ConfigureAwait(false);
+            if (completed != all)
+            {
+                cancellation?.Cancel();
+                try
+                {
+                    process.StandardOutput.Close();
+                }
+                catch
+                {
+                    // The stream is already closed.
+                }
+                try
+                {
+                    process.StandardError.Close();
+                }
+                catch
+                {
+                    // The stream is already closed.
+                }
+                await Task.WhenAny(all, Task.Delay(500)).ConfigureAwait(false);
+            }
         }
         catch
         {
