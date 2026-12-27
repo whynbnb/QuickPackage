@@ -1510,18 +1510,27 @@ public partial class MainWindowViewModel : ObservableObject
             if (existing.TryGetValue(entry.Name, out var item))
             {
                 if (!item.Model.Installed)
+                {
+                    if (item.Model.RemoteSearch)
+                    {
+                        // Replace an RPC-search row with the full archive row so
+                        // it gains first-submission metadata and is not removed
+                        // when the remote search results are cleared.
+                        var index = _all.IndexOf(item);
+                        item.PropertyChanged -= OnPackagePropertyChanged;
+                        var replacement = CreatePackageItem(entry.ToPackage());
+                        replacement.PropertyChanged += OnPackagePropertyChanged;
+                        if (index >= 0)
+                            _all[index] = replacement;
+                        else
+                            _all.Add(replacement);
+                        existing[entry.Name] = replacement;
+                        continue;
+                    }
+                    ApplyAurMetadata(item, entry, updatePackageFields: true);
                     continue;
-                var model = item.Model;
-                model.Votes = entry.Votes;
-                model.Popularity = entry.Popularity;
-                model.FirstSubmitted = entry.FirstSubmitted;
-                model.LastModified = entry.LastModified;
-                model.OutOfDate = entry.OutOfDate > 0;
-                if (model.Maintainer.Length == 0)
-                    model.Maintainer = entry.Maintainer;
-                if (model.Url.Length == 0)
-                    model.Url = entry.Url;
-                item.RefreshAurMetadata();
+                }
+                ApplyAurMetadata(item, entry, updatePackageFields: false);
                 continue;
             }
             var row = CreatePackageItem(entry.ToPackage());
@@ -1529,6 +1538,29 @@ public partial class MainWindowViewModel : ObservableObject
             _all.Add(row);
             existing[entry.Name] = row;
         }
+    }
+
+    private static void ApplyAurMetadata(
+        PackageItemViewModel item, AurIndexEntry entry, bool updatePackageFields)
+    {
+        var model = item.Model;
+        model.Votes = entry.Votes;
+        model.Popularity = entry.Popularity;
+        model.FirstSubmitted = entry.FirstSubmitted;
+        model.LastModified = entry.LastModified;
+        model.OutOfDate = entry.OutOfDate > 0;
+        if (model.Maintainer.Length == 0)
+            model.Maintainer = entry.Maintainer;
+        if (model.Url.Length == 0)
+            model.Url = entry.Url;
+        if (updatePackageFields)
+        {
+            if (entry.Version.Length > 0)
+                model.Version = entry.Version;
+            if (entry.Description.Length > 0)
+                model.Description = entry.Description;
+        }
+        item.RefreshAurMetadata();
     }
 
     private void RemoveFullAurEntries()
@@ -2582,6 +2614,8 @@ public partial class MainWindowViewModel : ObservableObject
             if (cts.IsCancellationRequested)
                 return;
             RemoveRemoteResults(backend);
+            if (backend == Backend.Aur)
+                MergeFullAurEntries();
             if (_installState == InstallStateFilter.Installed)
                 SetInstallState(InstallStateFilter.All);
 
