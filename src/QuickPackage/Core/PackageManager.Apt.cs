@@ -964,6 +964,6 @@ public sealed partial class PackageManager
     private static partial Regex AptRemovePreviewRegex();
 
     [GeneratedRegex(
-        @"After this operation,\s+(?<size>[\d.,]+ [kKmMgGtT]?B)\s+of additional disk space will be used")]
+        @"After this operation,\s+(?<size>[\d.,]+ [kKmMgGtT]?B)\s+(?:of additional disk space will be used|disk space will be freed)")]
     private static partial Regex AptDiskChangeRegex();
 }
