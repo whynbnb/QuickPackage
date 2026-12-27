@@ -488,8 +488,15 @@ public sealed partial class PackageManager
             var run = await RunNetworkAsync(
                 "flatpak", ["update", "--appstream"], _downloadTimeoutMilliseconds,
                 ProxyEnvironment(Backend.Flatpak), cancellationToken, operation: true).ConfigureAwait(false);
-            if (!run.Ok && run.Output.Length > 0)
-                messages.Add(run.Output.Trim());
+            if (!run.Ok)
+            {
+                if (run.Output.Length > 0)
+                    messages.Add(run.Output.Trim());
+                else
+                    messages.Add(Loc.T("Failed: %1", "Flatpak"));
+                Report(Loc.T("Failed: %1", "Flatpak"));
+                return new CommandRunner.Result(false, string.Join("\n", messages));
+            }
         }
 
         Report(Loc.T("Databases synced"));
