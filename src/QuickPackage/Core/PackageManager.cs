@@ -1977,12 +1977,14 @@ public sealed partial class PackageManager
                 items = items
                     .Select(item => item with { InstalledBytes = sizes.GetValueOrDefault(item.Name) })
                     .ToList();
-                foreach (var package in pacmanAndAur)
+                var previewArguments = new List<string>
                 {
-                    var arguments = BuildArguments(operation, package, package.EffectiveId, new OperationState());
-                    if (arguments is not null)
-                        commands.Add(CommandRunner.FormatCommand(arguments[0], arguments.Skip(1).ToList()));
-                }
+                    "pacman", "-Rns", "--noconfirm",
+                };
+                previewArguments.AddRange(ids);
+                var pacmanArguments = PacmanSudo(previewArguments.ToArray());
+                commands.Add(CommandRunner.FormatCommand(
+                    pacmanArguments[0], pacmanArguments.Skip(1).ToList()));
                 notes = Loc.T("The real removal uses -Rns, so unneeded dependencies and backup files are removed too.");
             }
         }
@@ -2605,6 +2607,13 @@ public sealed partial class PackageManager
         IReadOnlyList<Package> packages, OperationState state,
         CancellationToken cancellationToken)
     {
+        if (packages.Count > 0
+            && packages.All(package => package.Backend is Backend.Pacman or Backend.Aur))
+        {
+            await RemovePacmanBatchAsync(packages, state, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         foreach (var package in packages)
         {
             if (cancellationToken.IsCancellationRequested)
@@ -2652,6 +2661,63 @@ public sealed partial class PackageManager
                 state.LastError = exception.Message;
                 Report(Loc.T("Failed: %1", package.Name));
             }
+        }
+    }
+
+    private async Task RemovePacmanBatchAsync(
+        IReadOnlyList<Package> packages, OperationState state,
+        CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            state.Ok = false;
+            state.LastError = Loc.T("Cancelled");
+            return;
+        }
+
+        var ids = packages
+            .Select(package => package.EffectiveId)
+            .Where(id => id.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (ids.Count == 0)
+            return;
+
+        var names = string.Join(", ", packages.Select(package => package.Name));
+        foreach (var package in packages)
+            Report(Loc.T("Removing %1…", package.Name));
+
+        var removeArguments = new List<string> { "pacman", "-Rns", "--noconfirm" };
+        removeArguments.AddRange(ids);
+        var arguments = PacmanSudo(removeArguments.ToArray());
+        try
+        {
+            // Remove all selected packages (and their cascade) in one pacman
+            // transaction, matching the transaction preview.
+            var run = await CommandRunner.RunAsync(
+                arguments[0], arguments.Skip(1), _downloadTimeoutMilliseconds,
+                ProxyEnvironment(Backend.Pacman), cancellationToken,
+                operation: true).ConfigureAwait(false);
+            if (!run.Ok)
+            {
+                state.Ok = false;
+                state.LastError = Loc.T("%1: %2", names, Tail(run.Output));
+                Report(Loc.T("Failed: %1", names));
+                return;
+            }
+            foreach (var package in packages)
+                Report(Loc.T("Done: %1", package.Name));
+        }
+        catch (OperationCanceledException)
+        {
+            state.Ok = false;
+            state.LastError = Loc.T("Cancelled");
+        }
+        catch (Exception exception)
+        {
+            state.Ok = false;
+            state.LastError = exception.Message;
+            Report(Loc.T("Failed: %1", names));
         }
     }
 
