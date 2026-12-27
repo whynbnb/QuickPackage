@@ -53,6 +53,7 @@ public sealed partial class FlatpakPermissionToggleViewModel : ObservableObject
 public sealed partial class FlatpakPortalViewModel : ObservableObject
 {
     private readonly Action _changed;
+    private readonly string _originalValue;
 
     public FlatpakPortalViewModel(
         FlatpakPortalDefinition definition, FlatpakPortalState state, Action changed)
@@ -65,12 +66,13 @@ public sealed partial class FlatpakPortalViewModel : ObservableObject
             new OptionItem { Value = "allowed", Label = Loc.T("Allowed") },
             new OptionItem { Value = "denied", Label = Loc.T("Denied") },
         ];
-        _selectedState = States.First(item => item.Value == state switch
+        _originalValue = state switch
         {
             FlatpakPortalState.Allowed => "allowed",
             FlatpakPortalState.Denied => "denied",
             _ => "unset",
-        });
+        };
+        _selectedState = States.First(item => item.Value == _originalValue);
     }
 
     public FlatpakPortalDefinition Definition { get; }
@@ -88,7 +90,13 @@ public sealed partial class FlatpakPortalViewModel : ObservableObject
 
     partial void OnSelectedStateChanged(OptionItem value)
     {
-        IsChanged = true;
+        var changed = !string.Equals(
+            value?.Value ?? "unset", _originalValue, StringComparison.Ordinal);
+        if (IsChanged != changed)
+        {
+            IsChanged = changed;
+            OnPropertyChanged(nameof(IsChanged));
+        }
         _changed();
     }
 }
@@ -326,6 +334,7 @@ public partial class FlatpakPermissionsViewModel : ObservableObject
         StatusMessage = Loc.T("Applying permissions…");
         try
         {
+            var persisted = false;
             if (_staticDirty)
             {
                 if (FilesystemsText != _loadedFilesystemsText)
@@ -352,6 +361,8 @@ public partial class FlatpakPermissionsViewModel : ObservableObject
                     _editor.SetUserUsb(Lines(UsbAllowedText), Lines(UsbBlockedText));
                 }
                 await _manager.SaveAsync(_editor.Snapshot, CancellationToken.None);
+                _staticDirty = false;
+                persisted = true;
                 Applied = true;
             }
 
@@ -377,9 +388,21 @@ public partial class FlatpakPermissionsViewModel : ObservableObject
                 StatusMessage = Loc.T("Permissions saved. Restart the application to apply them.");
                 Applied = true;
             }
+            _ = persisted;
         }
         catch (Exception exception)
         {
+            // Reload the real on-disk state so a partial save does not leave
+            // the window claiming changes that were already written are dirty.
+            try
+            {
+                await LoadAsync();
+            }
+            catch
+            {
+                // Keep the original error if the reload also fails.
+            }
+            IsBusy = true;
             SetError(exception);
         }
         finally
@@ -514,7 +537,15 @@ public partial class FlatpakPermissionsViewModel : ObservableObject
     {
         if (_loading)
             return;
-        MarkDirtyCore();
+        if (_staticDirty || PortalPermissions.Any(portal => portal.IsChanged))
+        {
+            MarkDirtyCore();
+        }
+        else
+        {
+            IsDirty = false;
+            StatusMessage = Loc.T("Permissions loaded.");
+        }
     }
 
     private void MarkDirtyCore()

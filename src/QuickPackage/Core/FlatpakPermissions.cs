@@ -439,7 +439,7 @@ public sealed class FlatpakPermissionManager
         var run = await CommandRunner.RunAsync(
             "flatpak", ["permission-remove", portal.Table, portal.Id, appId],
             30_000, null, cancellationToken).ConfigureAwait(false);
-        if (!run.Ok)
+        if (!run.Ok && !IsMissingPortalEntry(run.Output))
             throw new InvalidOperationException(run.Output.Trim());
     }
 
@@ -452,6 +452,11 @@ public sealed class FlatpakPermissionManager
                 30_000, null, cancellationToken).ConfigureAwait(false);
         }
     }
+
+    private static bool IsMissingPortalEntry(string output)
+        => output.Contains("No entry", StringComparison.OrdinalIgnoreCase)
+            || output.Contains("not found", StringComparison.OrdinalIgnoreCase)
+            || output.Contains("does not exist", StringComparison.OrdinalIgnoreCase);
 
     private static List<string> InfoArguments(
         string appId, string installation, bool metadata)
