@@ -3360,6 +3360,7 @@ public partial class MainWindowViewModel : ObservableObject
     /// </summary>
     private PackageItemViewModel? FindCorePackage(string name)
     {
+        PackageItemViewModel? provider = null;
         foreach (var item in _all)
         {
             if (!IsCoreBackend(item.Model.Backend))
@@ -3367,8 +3368,59 @@ public partial class MainWindowViewModel : ObservableObject
             if (string.Equals(item.Model.Name, name, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(item.Model.PackageId, name, StringComparison.OrdinalIgnoreCase))
                 return item;
+            if (provider is null && PackageProvides(item.Model, name))
+                provider = item;
         }
-        return null;
+        return provider;
+    }
+
+    private static bool PackageProvides(Package model, string name)
+    {
+        foreach (var raw in model.Provides.Split(
+                     [',', '|', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var cut = raw.IndexOfAny(['<', '>', '=', ':']);
+            var provided = (cut >= 0 ? raw[..cut] : raw).Trim();
+            if (string.Equals(provided, name, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Resolves one dependency token, which may contain "a|b" alternatives.
+    /// Prefers an installed match, then any available package, and otherwise
+    /// keeps all alternatives in the displayed label.
+    /// </summary>
+    private (string Name, PackageItemViewModel? Target) ResolveDependencyToken(string token)
+    {
+        var alternatives = new List<string>();
+        foreach (var raw in token.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var cut = raw.IndexOfAny(['<', '>', '=']);
+            var name = (cut >= 0 ? raw[..cut] : raw).Trim();
+            if (name.Length > 0 && !alternatives.Contains(name, StringComparer.OrdinalIgnoreCase))
+                alternatives.Add(name);
+        }
+        if (alternatives.Count == 0)
+            return (string.Empty, null);
+
+        PackageItemViewModel? fallback = null;
+        var fallbackName = string.Empty;
+        foreach (var alternative in alternatives)
+        {
+            var target = FindCorePackage(alternative);
+            if (target is null)
+                continue;
+            if (target.Model.Installed)
+                return (alternative, target);
+            fallback ??= target;
+            if (fallbackName.Length == 0)
+                fallbackName = alternative;
+        }
+        if (fallback is not null)
+            return (fallbackName, fallback);
+        return (string.Join(" | ", alternatives), null);
     }
 
     private void PushNavigation(PackageItemViewModel item)
@@ -4159,12 +4211,12 @@ public partial class MainWindowViewModel : ObservableObject
             foreach (var raw in package.Depends.Split(
                          (char[]?)null, StringSplitOptions.RemoveEmptyEntries))
             {
-                var cut = raw.IndexOfAny(['<', '>', '=']);
-                var name = (cut >= 0 ? raw[..cut] : raw).Trim();
-                if (name.Length == 0 || name.Equals("None", StringComparison.OrdinalIgnoreCase))
+                if (raw.Equals("None", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var (name, target) = ResolveDependencyToken(raw);
+                if (name.Length == 0)
                     continue;
 
-                var target = FindCorePackage(name);
                 var node = new DependencyNodeViewModel
                 {
                     Name = name,
@@ -4924,18 +4976,16 @@ public partial class MainWindowViewModel : ObservableObject
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var token in raw.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
-            // "foo>=1.2" -> "foo"
-            var cut = token.IndexOfAny(['<', '>', '=']);
-            var name = (cut >= 0 ? token[..cut] : token).Trim();
-            if (name.Length == 0 || name.Equals("None", StringComparison.OrdinalIgnoreCase))
+            if (token.Equals("None", StringComparison.OrdinalIgnoreCase))
                 continue;
-            if (!seen.Add(name))
+            var (name, resolved) = ResolveDependencyToken(token);
+            if (name.Length == 0 || !seen.Add(name))
                 continue;
 
             target.Add(new DependencyViewModel
             {
                 Name = name,
-                IsAvailable = FindCorePackage(name) is not null,
+                IsAvailable = resolved is not null || FindCorePackage(name) is not null,
                 NavigateCommand = new RelayCommand(() => NavigateToDependency(name)),
             });
         }

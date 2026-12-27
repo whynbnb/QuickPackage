@@ -229,18 +229,26 @@ public sealed partial class PackageManager
             .Select(value => value.Trim())
             .Where(value => value.Length > 0));
 
-    /// <summary>APT alternatives and version constraints are stripped to bare names.</summary>
+    /// <summary>
+    /// Strips version constraints and keeps alternatives as "a|b" tokens, one
+    /// whitespace-separated token per dependency clause.
+    /// </summary>
     private static string NormalizeAptDependencies(string value)
     {
-        var names = new List<string>();
+        var groups = new List<string>();
         foreach (var clause in value.Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
-            var alternative = clause.Split('|')[0].Trim();
-            var name = AptDependencyName(alternative);
-            if (name.Length > 0 && !names.Contains(name, StringComparer.Ordinal))
-                names.Add(name);
+            var alternatives = new List<string>();
+            foreach (var alternative in clause.Split('|', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var name = AptDependencyName(alternative);
+                if (name.Length > 0 && !alternatives.Contains(name, StringComparer.Ordinal))
+                    alternatives.Add(name);
+            }
+            if (alternatives.Count > 0)
+                groups.Add(string.Join('|', alternatives));
         }
-        return string.Join(' ', names);
+        return string.Join(' ', groups);
     }
 
     private static string AptDependencyName(string value)
@@ -510,18 +518,47 @@ public sealed partial class PackageManager
         if (installed.Count == 0)
             return;
 
-        var reverse = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var providers = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var package in installed.Values)
         {
-            foreach (var dependency in package.Depends.Split(
-                         ' ', StringSplitOptions.RemoveEmptyEntries))
+            foreach (var provided in package.Provides.Split(
+                         [',', '|', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                if (!installed.ContainsKey(dependency))
+                var name = AptDependencyName(provided);
+                if (name.Length == 0)
                     continue;
-                if (!reverse.TryGetValue(dependency, out var list))
-                    reverse[dependency] = list = [];
+                if (!providers.TryGetValue(name, out var list))
+                    providers[name] = list = [];
                 if (!list.Contains(package.Name, StringComparer.Ordinal))
                     list.Add(package.Name);
+            }
+        }
+
+        var reverse = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        void AddDependent(string target, string dependent)
+        {
+            if (!reverse.TryGetValue(target, out var list))
+                reverse[target] = list = [];
+            if (!list.Contains(dependent, StringComparer.Ordinal))
+                list.Add(dependent);
+        }
+
+        foreach (var package in installed.Values)
+        {
+            foreach (var clause in package.Depends.Split(
+                         ' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                foreach (var alternative in clause.Split(
+                             '|', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (installed.ContainsKey(alternative))
+                        AddDependent(alternative, package.Name);
+                    if (providers.TryGetValue(alternative, out var providerNames))
+                    {
+                        foreach (var provider in providerNames)
+                            AddDependent(provider, package.Name);
+                    }
+                }
             }
         }
         foreach (var (name, dependents) in reverse)
