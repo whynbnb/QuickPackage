@@ -3627,11 +3627,17 @@ public partial class MainWindowViewModel : ObservableObject
             SelectedOrigin = _allOriginsLabel;
         if (!MatchesRepoNew(item))
         {
-            _suppressRepoNewChange = true;
+            // Use the normal setter so filter state, counters and bulk
+            // selection are refreshed together with the list.
             SelectedRepoNewOption = RepoNewOptions.FirstOrDefault(
                     option => option.Value == "any")
                 ?? RepoNewOptions[0];
-            _suppressRepoNewChange = false;
+        }
+        if (_activeBackend == Backend.Aur && !MatchesAurNew(item))
+        {
+            SelectedAurNewOption = RepoNewOptions.FirstOrDefault(
+                    option => option.Value == "any")
+                ?? RepoNewOptions[0];
         }
         if (!MatchesReason(item))
         {
