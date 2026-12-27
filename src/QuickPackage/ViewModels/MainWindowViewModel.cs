@@ -77,6 +77,8 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _enableFullAur = true;
     private IReadOnlyList<AurIndexEntry> _aurIndexEntries = [];
     private Task? _aurIndexTask;
+    private CancellationTokenSource? _aurIndexCts;
+    private int _aurIndexGeneration;
     private DesktopAppIndex _desktopApps = DesktopAppIndex.Empty;
     private readonly RepoPackageIndex _repoNewIndex;
     private HashSet<string>? _repoBaselineNames;
@@ -1464,11 +1466,21 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (!_enableFullAur || !_aurEnabled || SystemBackend != Backend.Pacman)
             return Task.CompletedTask;
-        return _aurIndexTask ??= LoadAurIndexAsync();
+        if (_aurIndexEntries.Count > 0)
+            return Task.CompletedTask;
+        if (_aurIndexTask is { IsCompleted: false })
+            return _aurIndexTask;
+        _aurIndexCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _aurIndexCts = cts;
+        var generation = ++_aurIndexGeneration;
+        _aurIndexTask = LoadAurIndexAsync(generation, cts);
+        return _aurIndexTask;
     }
 
-    private async Task LoadAurIndexAsync()
+    private async Task LoadAurIndexAsync(int generation, CancellationTokenSource cts)
     {
+        var token = cts.Token;
         var announce = _activeBackend == Backend.Aur;
         if (announce)
             StatusMessage = Loc.T("Loading the AUR index…");
@@ -1477,10 +1489,11 @@ public partial class MainWindowViewModel : ObservableObject
             // The archive download and the JSON/TSV parsing are CPU and disk
             // work; keep them off the UI thread and merge the finished list once.
             var entries = await Task.Run(
-                () => AurIndexStore.LoadOrFetchAsync(
-                    _online, CancellationToken.None));
-            // The feature or the backend may have been switched off while the
-            // archive was downloading; in that case discard the result.
+                () => AurIndexStore.LoadOrFetchAsync(_online, token), token);
+            // The feature, backend or scope generation may have changed while
+            // the archive was downloading; discard stale results.
+            if (generation != _aurIndexGeneration || token.IsCancellationRequested)
+                return;
             if (!_enableFullAur || !_aurEnabled || SystemBackend != Backend.Pacman)
             {
                 _aurIndexTask = null;
@@ -1506,11 +1519,22 @@ public partial class MainWindowViewModel : ObservableObject
             if (announce || _activeBackend == Backend.Aur)
                 StatusMessage = Loc.T("Loaded %1 AUR packages", entries.Count);
         }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
         catch (Exception exception)
         {
-            _aurIndexTask = null;
+            if (generation == _aurIndexGeneration)
+                _aurIndexTask = null;
             if (announce || _activeBackend == Backend.Aur)
                 StatusMessage = exception.Message;
+        }
+        finally
+        {
+            if (ReferenceEquals(_aurIndexCts, cts))
+                _aurIndexCts = null;
+            cts.Dispose();
         }
     }
 
@@ -1600,6 +1624,9 @@ public partial class MainWindowViewModel : ObservableObject
             _all[i].PropertyChanged -= OnPackagePropertyChanged;
             _all.RemoveAt(i);
         }
+        _aurIndexGeneration++;
+        _aurIndexCts?.Cancel();
+        _aurIndexCts = null;
         _aurIndexEntries = [];
         _aurIndexTask = null;
         if (SelectedPackage is not null && !_all.Contains(SelectedPackage))
@@ -4640,8 +4667,10 @@ public partial class MainWindowViewModel : ObservableObject
                 NotifyFilterState();
                 RebuildDetail(SelectedPackage);
             }
-            else
+            else if (_activeBackend == Backend.Aur)
             {
+                // Keep the index lazy: only an already open AUR scope starts
+                // the download again; another visit will trigger it later.
                 _ = EnsureAurIndexAsync();
             }
         }

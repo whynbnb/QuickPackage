@@ -98,7 +98,7 @@ public static class AurIndexStore
     private static async Task<List<AurIndexEntry>?> DownloadAsync(
         OnlineService online, CancellationToken cancellationToken)
     {
-        var temporary = IndexPath + ".tmp";
+        var temporary = IndexPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             using var client = online.CreateClient(
