@@ -35,6 +35,7 @@ public partial class MainWindow : Window, IDialogService
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         Opened += OnOpened;
         Closing += OnClosing;
+        SizeChanged += OnWindowSizeChanged;
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
     }
 
@@ -346,6 +347,15 @@ public partial class MainWindow : Window, IDialogService
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         Opened -= OnOpened;
         Closing -= OnClosing;
+        SizeChanged -= OnWindowSizeChanged;
+    }
+
+    private void OnWindowSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        if (Bounds.Width > 0)
+            _viewModel.ClampSidebarWidth(Bounds.Width);
+        if (Bounds.Height > 0)
+            _viewModel.ClampLogPanelHeight(Bounds.Height);
     }
 
     /// <summary>
@@ -362,6 +372,7 @@ public partial class MainWindow : Window, IDialogService
         Width = width;
         Height = height;
         _viewModel.ClampSidebarWidth(width);
+        _viewModel.ClampLogPanelHeight(height);
     }
 
     /// <summary>
@@ -386,9 +397,12 @@ public partial class MainWindow : Window, IDialogService
         var availableHeight = screen.WorkingArea.Height / scaling;
         if (width <= availableWidth && height <= availableHeight)
             return;
-        Width = Math.Max(MinWidth, Math.Min(DefaultWindowWidth, availableWidth));
-        Height = Math.Max(MinHeight, Math.Min(DefaultWindowHeight, availableHeight));
-        _viewModel.ClampSidebarWidth(Width);
+        var restoredWidth = Math.Max(MinWidth, Math.Min(DefaultWindowWidth, availableWidth));
+        var restoredHeight = Math.Max(MinHeight, Math.Min(DefaultWindowHeight, availableHeight));
+        Width = restoredWidth;
+        Height = restoredHeight;
+        _viewModel.ClampSidebarWidth(restoredWidth);
+        _viewModel.ClampLogPanelHeight(restoredHeight);
     }
 
     private void SaveWindowSize()

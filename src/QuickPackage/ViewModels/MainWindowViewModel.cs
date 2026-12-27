@@ -4691,6 +4691,14 @@ public partial class MainWindowViewModel : ObservableObject
         LogPanelHeight = Math.Clamp(LogPanelHeight + delta, MinLogPanelHeight, maximum);
     }
 
+    /// <summary>Shrinks the log panel when the window becomes too short for it.</summary>
+    public void ClampLogPanelHeight(double availableHeight)
+    {
+        var maximum = Math.Clamp(availableHeight - 320, MinLogPanelHeight, MaxLogPanelHeight);
+        if (LogPanelHeight > maximum)
+            LogPanelHeight = maximum;
+    }
+
     public void SaveLogPanelState()
     {
         _config.Set("General", "LogPanelHeight", (int)Math.Round(LogPanelHeight));
