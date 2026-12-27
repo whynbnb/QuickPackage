@@ -49,11 +49,21 @@ public static class PackageLanguages
     }
 
     public static bool IsLanguageTag(string tag)
-        => tag.StartsWith(TagPrefix, StringComparison.Ordinal);
+    {
+        if (!tag.StartsWith(TagPrefix, StringComparison.Ordinal))
+            return false;
+        var id = tag[TagPrefix.Length..];
+        foreach (var definition in All)
+        {
+            if (string.Equals(definition.Id, id, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
 
     public static string? LabelFor(string tag)
     {
-        if (!IsLanguageTag(tag))
+        if (!tag.StartsWith(TagPrefix, StringComparison.Ordinal))
             return null;
         var id = tag[TagPrefix.Length..];
         foreach (var definition in All)

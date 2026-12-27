@@ -87,12 +87,22 @@ public sealed class PackageTagStore
         }
     }
 
-    /// <summary>Trims a user-supplied tag and applies the length limit.</summary>
+    /// <summary>
+    /// Trims a user-supplied tag and applies the length limit. NUL-prefixed
+    /// values are reserved for derived tags and rejected from user input.
+    /// </summary>
     public static string NormalizeTag(string value)
     {
+        if (value.IndexOf('\0') >= 0)
+            return string.Empty;
         var tag = value.Replace('\r', ' ').Replace('\n', ' ').Trim();
         if (tag.Length > 32)
-            tag = tag[..32].TrimEnd();
+        {
+            var length = 32;
+            if (char.IsHighSurrogate(tag[length - 1]))
+                --length;
+            tag = tag[..length].TrimEnd();
+        }
         return tag;
     }
 
