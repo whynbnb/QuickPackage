@@ -232,6 +232,7 @@ public sealed class OnlineService
                 Url = GetString(entry, "URL"),
                 Backend = Backend.Aur,
                 Installed = false,
+                Foreign = true,
                 RemoteSearch = true,
                 Maintainer = GetString(entry, "Maintainer"),
                 Votes = GetInt(entry, "NumVotes"),

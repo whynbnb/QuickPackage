@@ -31,6 +31,7 @@ public sealed class AurIndexEntry
         Url = Url,
         Backend = Backend.Aur,
         Installed = false,
+        Foreign = true,
         Maintainer = Maintainer,
         Votes = Votes,
         Popularity = Popularity,
