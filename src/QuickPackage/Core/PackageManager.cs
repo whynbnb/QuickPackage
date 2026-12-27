@@ -548,13 +548,21 @@ public sealed partial class PackageManager
         // du then exits 1 while still printing the correct total. Treat that
         // as a normal partial result instead of a failed command.
         var run = await CommandRunner.RunAsync(
-            "sh", ["-c", $"du -sh -- {path} 2>/dev/null"], 120_000, null, cancellationToken,
+            "du", ["-sh", "--", path], 120_000, null, cancellationToken,
             expectedExits: [new CommandRunner.ExpectedExit(
                 1, "Some cache files are not readable")])
             .ConfigureAwait(false);
-        var line = run.Output.Trim().Split('\n').LastOrDefault()?.Trim() ?? string.Empty;
-        var separator = line.IndexOf('\t');
-        return separator > 0 ? line[..separator] : (line.Length == 0 ? "—" : line);
+        // du prints "<size>\t<path>"; ignore a trailing error line produced
+        // for unreadable subdirectories.
+        var lines = run.Output
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.TrimEnd('\r'))
+            .ToList();
+        var separated = lines.LastOrDefault(line => line.IndexOf('\t') > 0);
+        if (separated is not null)
+            return separated[..separated.IndexOf('\t')];
+        var line = lines.LastOrDefault()?.Trim() ?? string.Empty;
+        return line.Length == 0 ? "—" : line;
     }
 
     /// <summary>
