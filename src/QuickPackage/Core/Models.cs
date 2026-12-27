@@ -66,6 +66,9 @@ public sealed class Package
     public string Depends { get; set; } = string.Empty;
     public string RequiredBy { get; set; } = string.Empty;
     public string Binaries { get; set; } = string.Empty;
+
+    /// <summary>Original source spec, for example cargo's git+/path+ origin.</summary>
+    public string Source { get; set; } = string.Empty;
     public Backend Backend { get; set; } = Backend.Pacman;
     public PackageStatus Status { get; set; } = PackageStatus.Idle;
     public bool Installed { get; set; }

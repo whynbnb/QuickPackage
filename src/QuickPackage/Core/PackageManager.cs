@@ -1309,6 +1309,7 @@ public sealed partial class PackageManager
                     PackageId = match.Groups[1].Value,
                     Version = match.Groups[2].Value,
                     Origin = origin,
+                    Source = source,
                     Binaries = string.Join(", ", binaries),
                     Backend = Backend.Cargo,
                     Installed = true,
@@ -3081,13 +3082,92 @@ public sealed partial class PackageManager
                 };
 
             default:
-                return operation switch
-                {
-                    PackageOperation.Remove => ["cargo", "uninstall", id],
-                    PackageOperation.Download => UnsupportedDownload(state),
-                    _ => ["cargo", "install", id],
-                };
+                if (operation == PackageOperation.Remove)
+                    return ["cargo", "uninstall", id];
+                if (operation == PackageOperation.Download)
+                    return UnsupportedDownload(state);
+                return BuildCargoInstallArguments(package, id, operation);
         }
+    }
+
+    /// <summary>
+    /// Restores a crate from its recorded source instead of always using
+    /// crates.io. Git URLs may carry branch/tag/rev in their query string.
+    /// </summary>
+    private static List<string> BuildCargoInstallArguments(
+        Package package, string id, PackageOperation operation)
+    {
+        var arguments = new List<string> { "cargo", "install" };
+        if (operation is PackageOperation.Reinstall or PackageOperation.Update)
+            arguments.Add("--force");
+
+        var source = package.Source;
+        if (source.StartsWith("git+", StringComparison.Ordinal))
+        {
+            var rest = source["git+".Length..];
+            var hash = rest.LastIndexOf('#');
+            if (hash >= 0)
+                rest = rest[..hash];
+            var queryIndex = rest.IndexOf('?');
+            var url = queryIndex >= 0 ? rest[..queryIndex] : rest;
+            if (url.Length > 0)
+            {
+                arguments.Add("--git");
+                arguments.Add(url);
+            }
+            if (queryIndex >= 0)
+            {
+                foreach (var pair in rest[(queryIndex + 1)..].Split(
+                             '&', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var equals = pair.IndexOf('=');
+                    var key = equals >= 0 ? pair[..equals] : pair;
+                    var value = equals >= 0 ? pair[(equals + 1)..] : string.Empty;
+                    if (value.Length == 0)
+                        continue;
+                    value = Uri.UnescapeDataString(value);
+                    switch (key)
+                    {
+                        case "branch":
+                            arguments.Add("--branch");
+                            arguments.Add(value);
+                            break;
+                        case "tag":
+                            arguments.Add("--tag");
+                            arguments.Add(value);
+                            break;
+                        case "rev":
+                            arguments.Add("--rev");
+                            arguments.Add(value);
+                            break;
+                    }
+                }
+            }
+            arguments.Add(id);
+            return arguments;
+        }
+        if (source.StartsWith("path+", StringComparison.Ordinal))
+        {
+            var path = source["path+".Length..];
+            try
+            {
+                if (path.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
+                    path = new Uri(path).LocalPath;
+            }
+            catch
+            {
+                // Keep the recorded path if it is not a valid file URI.
+            }
+            if (path.Length > 0)
+            {
+                arguments.Add("--path");
+                arguments.Add(path);
+                arguments.Add(id);
+                return arguments;
+            }
+        }
+        arguments.Add(id);
+        return arguments;
     }
 
     private static List<string>? UnsupportedDownload(OperationState state)
