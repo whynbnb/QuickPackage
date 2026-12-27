@@ -1576,14 +1576,15 @@ public sealed partial class AppImageManager
 
     private static List<AppImageEntry> ReadManifest()
     {
+        if (!File.Exists(ManifestPath))
+            return [];
         try
         {
-            if (!File.Exists(ManifestPath))
-                return [];
             var entries = JsonSerializer.Deserialize(
                 File.ReadAllText(ManifestPath),
-                AppJsonContext.Default.ListAppImageEntry) ?? [];
-            entries.RemoveAll(entry => entry is null);
+                AppJsonContext.Default.ListAppImageEntry);
+            if (entries is null || entries.Any(entry => entry is null))
+                throw new InvalidDataException("The AppImage manifest is empty or invalid.");
             foreach (var entry in entries)
             {
                 entry.Id ??= string.Empty;
@@ -1600,13 +1601,123 @@ public sealed partial class AppImageManager
                 if (entry.Id.Length == 0)
                     entry.Id = MakeId(entry.Name);
             }
+            if (entries.Any(entry => !IsSafeAppId(entry.Id))
+                || entries.Select(entry => entry.Id)
+                    .Distinct(StringComparer.Ordinal).Count() != entries.Count)
+            {
+                throw new InvalidDataException(
+                    "The AppImage manifest contains invalid or duplicate ids.");
+            }
             return entries;
         }
         catch
         {
-            // A damaged manifest must never prevent the window from opening.
-            return [];
+            // A damaged manifest must never prevent the window from opening,
+            // but it must not be silently overwritten either. Keep a backup
+            // and rebuild entries from the installed directories.
+            return RecoverDamagedManifest();
         }
+    }
+
+    private static List<AppImageEntry> RecoverDamagedManifest()
+    {
+        try
+        {
+            var stamp = DateTime.UtcNow.ToString(
+                "yyyyMMdd-HHmmssfff", System.Globalization.CultureInfo.InvariantCulture);
+            var backup = Path.Combine(RootDirectory, "index.json.corrupt-" + stamp);
+            if (File.Exists(ManifestPath))
+                File.Copy(ManifestPath, backup, overwrite: false);
+        }
+        catch
+        {
+            // The original file remains untouched if it cannot be copied.
+        }
+
+        var entries = new List<AppImageEntry>();
+        try
+        {
+            if (Directory.Exists(RootDirectory))
+            {
+                foreach (var directory in Directory.EnumerateDirectories(RootDirectory))
+                {
+                    var id = Path.GetFileName(directory);
+                    if (!IsSafeAppId(id))
+                        continue;
+                    var preferred = Path.Combine(directory, id + ".AppImage");
+                    var file = File.Exists(preferred)
+                        ? preferred
+                        : Directory.EnumerateFiles(directory, "*.AppImage").FirstOrDefault();
+                    if (string.IsNullOrEmpty(file))
+                        continue;
+                    var icon = string.Empty;
+                    try
+                    {
+                        icon = Directory.EnumerateFiles(directory, "icon.*").FirstOrDefault()
+                            ?? string.Empty;
+                    }
+                    catch
+                    {
+                        // An unreadable directory still yields a usable binary entry.
+                    }
+                    var (name, version) = ParseFileName(file);
+                    var info = new FileInfo(file);
+                    entries.Add(new AppImageEntry
+                    {
+                        Id = id,
+                        Name = string.IsNullOrWhiteSpace(name) ? id : name,
+                        Version = version,
+                        FilePath = file,
+                        IconPath = icon,
+                        DesktopFilePath = FindOwnedDesktopEntry(id),
+                        OriginalFileName = Path.GetFileName(file),
+                        Size = info.Exists ? info.Length : 0,
+                        InstalledAt = Directory.GetLastWriteTimeUtc(directory),
+                    });
+                }
+            }
+        }
+        catch
+        {
+            // Return whatever could be recovered.
+        }
+
+        try
+        {
+            Directory.CreateDirectory(RootDirectory);
+            WriteManifest(entries);
+        }
+        catch
+        {
+            // Reads still work with the recovered list; the next write retries.
+        }
+        return entries;
+    }
+
+    private static string FindOwnedDesktopEntry(string id)
+    {
+        try
+        {
+            var legacy = Path.Combine(ApplicationsDirectory, "quickpackage-" + id + ".desktop");
+            if (File.Exists(legacy)
+                && ReadDesktopEntryOwner(legacy) is null or "")
+            {
+                return legacy;
+            }
+            if (!Directory.Exists(ApplicationsDirectory))
+                return string.Empty;
+            foreach (var file in Directory.EnumerateFiles(
+                         ApplicationsDirectory, "*.desktop", SearchOption.TopDirectoryOnly))
+            {
+                if (string.Equals(ReadDesktopEntryOwner(file), id, StringComparison.Ordinal))
+                    return file;
+            }
+        }
+        catch
+        {
+            // Missing or unreadable desktop directories are harmless.
+        }
+        return string.Empty;
     }
 
     private static void WriteManifest(List<AppImageEntry> entries)
