@@ -71,7 +71,6 @@ packager = $MAINTAINER
 size = $INSTALL_SIZE
 arch = $ARCH_NAME
 license = $LICENSE_ID
-install = .INSTALL
 depend = glibc
 depend = fontconfig
 depend = freetype2
