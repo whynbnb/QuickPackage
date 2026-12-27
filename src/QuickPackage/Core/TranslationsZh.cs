@@ -437,6 +437,7 @@ internal static class TranslationsZh
         ["Everything in this snapshot is already installed."] = "该快照中的软件包均已安装。",
         ["Installing %1 missing packages…"] = "正在安装 %1 个缺失软件包…",
         ["Restore requested for %1 packages"] = "已请求恢复 %1 个软件包",
+        ["Restore failed"] = "恢复失败",
         ["Restore missing packages"] = "恢复缺失软件包",
         ["Install packages from the newest selected snapshot that are missing now?"] = "安装最新选中快照中存在但当前缺失的软件包吗?",
         ["Restore requested"] = "已请求恢复",

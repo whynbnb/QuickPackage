@@ -288,15 +288,19 @@ public sealed partial class SnapshotsViewModel : ObservableObject, IDisposable
     private const string StatusUnchanged = "unchanged";
 
     private readonly PackageManager _manager;
+    private readonly Func<IReadOnlyList<Package>, Task<bool>>? _restorePackages;
     private bool _suppressCompareRebuild;
     private int _addedCount;
     private int _removedCount;
     private int _updatedCount;
     private int _unchangedCount;
 
-    public SnapshotsViewModel(PackageManager manager)
+    public SnapshotsViewModel(
+        PackageManager manager,
+        Func<IReadOnlyList<Package>, Task<bool>>? restorePackages = null)
     {
         _manager = manager;
+        _restorePackages = restorePackages;
 
         DetailBackendFilters.Add(new OptionItem { Value = "all", Label = Loc.T("All backends") });
         CompareBackendFilters.Add(new OptionItem { Value = "all", Label = Loc.T("All backends") });
@@ -748,8 +752,14 @@ public sealed partial class SnapshotsViewModel : ObservableObject, IDisposable
 
             count = missing.Count;
             StatusText = Loc.T("Installing %1 missing packages…", count);
-            await _manager.RunOperationAsync(
-                PackageOperation.Install, missing, CancellationToken.None);
+            var ok = _restorePackages is not null
+                ? await _restorePackages(missing)
+                : await RunFallbackRestoreAsync(missing);
+            if (!ok)
+            {
+                StatusText = Loc.T("Restore failed");
+                return 0;
+            }
             StatusText = Loc.T("Restore requested for %1 packages", count);
             return count;
         }
@@ -762,6 +772,23 @@ public sealed partial class SnapshotsViewModel : ObservableObject, IDisposable
         {
             IsBusy = false;
         }
+    }
+
+    private async Task<bool> RunFallbackRestoreAsync(IReadOnlyList<Package> missing)
+    {
+        var ok = true;
+        void OnFinished(bool success, string _) => ok = success;
+        _manager.OperationFinished += OnFinished;
+        try
+        {
+            await _manager.RunOperationAsync(
+                PackageOperation.Install, missing, CancellationToken.None);
+        }
+        finally
+        {
+            _manager.OperationFinished -= OnFinished;
+        }
+        return ok;
     }
 
     /// <summary>Removes the selected snapshot after the window confirms it.</summary>

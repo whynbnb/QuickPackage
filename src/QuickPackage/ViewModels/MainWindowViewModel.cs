@@ -4615,6 +4615,9 @@ public partial class MainWindowViewModel : ObservableObject
         UpdateSidebarState();
     }
 
+    private Task<bool> RestoreSnapshotPackagesAsync(IReadOnlyList<Package> packages)
+        => RunOperationAsync(PackageOperation.Install, packages);
+
     /// <summary>Shows the inline snapshot manager.</summary>
     [RelayCommand]
     private void Snapshots()
@@ -4622,7 +4625,7 @@ public partial class MainWindowViewModel : ObservableObject
         CancelRemoteSearch();
         if (SnapshotsPage is null)
         {
-            SnapshotsPage = new SnapshotsViewModel(_manager);
+            SnapshotsPage = new SnapshotsViewModel(_manager, RestoreSnapshotPackagesAsync);
             OnPropertyChanged(nameof(SnapshotsPage));
         }
         ClearInlineScopes();
@@ -5109,7 +5112,7 @@ public partial class MainWindowViewModel : ObservableObject
         if (SnapshotsPage is not null)
         {
             SnapshotsPage.Dispose();
-            SnapshotsPage = new SnapshotsViewModel(_manager);
+            SnapshotsPage = new SnapshotsViewModel(_manager, RestoreSnapshotPackagesAsync);
             OnPropertyChanged(nameof(SnapshotsPage));
         }
         // The maintenance page is persistent, so its labels and sub-view
