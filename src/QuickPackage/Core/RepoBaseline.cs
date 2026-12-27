@@ -46,6 +46,7 @@ public static class RepoBaseline
         CancellationToken cancellationToken)
     {
         var requested = repositories
+            .Where(IsSupportedRepository)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -135,11 +136,13 @@ public static class RepoBaseline
         string repo,
         CancellationToken cancellationToken)
     {
+        if (!IsSupportedRepository(repo))
+            return (repo, false, []);
         var path = PathFor(date, repo);
         var (ok, fetched) = await online
             .GetArchivePackageNamesAsync(date, repo, cancellationToken)
             .ConfigureAwait(false);
-        if (!ok)
+        if (!ok || fetched.Count == 0)
             return (repo, false, []);
 
         var set = new HashSet<string>(fetched, StringComparer.Ordinal);
@@ -173,7 +176,7 @@ public static class RepoBaseline
                 if (line.Length > 0)
                     names.Add(line);
             }
-            return true;
+            return names.Count > 0;
         }
         catch
         {

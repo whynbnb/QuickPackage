@@ -87,7 +87,10 @@ public sealed class OnlineService
                     }
                 }
             }
-            return (true, names);
+            // An empty archive is a parsing or transport failure, not a
+            // valid empty repository; treating it as success would mark every
+            // package in the repository as newly added.
+            return (names.Count > 0, names);
         }
         catch (OperationCanceledException)
         {
