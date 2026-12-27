@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 
 namespace QuickPackage.Core;
 
@@ -63,11 +64,26 @@ public static class Loc
         return Format(pattern, args);
     }
 
+    private static readonly Regex Placeholder = new(
+        @"%([1-9][0-9]*)", RegexOptions.Compiled);
+
     private static string Format(string pattern, object?[] args)
     {
-        for (var i = args.Length; i >= 1; --i)
-            pattern = pattern.Replace("%" + i.ToString(), args[i - 1]?.ToString() ?? string.Empty);
-        return pattern;
+        if (args.Length == 0 || !pattern.Contains('%'))
+            return pattern;
+        // Single-pass substitution so a placeholder inside an argument value
+        // is never expanded again.
+        return Placeholder.Replace(pattern, match =>
+        {
+            if (int.TryParse(
+                    match.Groups[1].Value, NumberStyles.None,
+                    CultureInfo.InvariantCulture, out var index)
+                && index >= 1 && index <= args.Length)
+            {
+                return args[index - 1]?.ToString() ?? string.Empty;
+            }
+            return match.Value;
+        });
     }
 
     /// <summary>Opens a URL with the desktop handler.</summary>
