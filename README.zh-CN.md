@@ -14,7 +14,7 @@
 
 ---
 
-> Vibe Coding 而成（DeepSeek V4.1 Flash 1017 / OpenCode / HITL）
+> Vibe Coding而成（DeepSeek V4.1 Flash 1214 / OpenCode / HITL）
 
 QuickPackage 是一个使用 C# 14 和 Avalonia 编写的 Linux 包管理器。它会使用
 当前系统真正拥有的包管理器：Arch 及衍生版上的 pacman + AUR，或 Debian、

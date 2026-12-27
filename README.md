@@ -14,7 +14,7 @@
 
 ---
 
-> Made with vibe coding (DeepSeek V4.1 Flash 1017 / OpenCode / HITL)
+> Made with vibe coding (DeepSeek V4.1 Flash 1214 / OpenCode / HITL)
 
 QuickPackage is a package manager for Linux, built with C# 14 and Avalonia.
 It uses the package manager that actually owns the machine — pacman plus AUR
