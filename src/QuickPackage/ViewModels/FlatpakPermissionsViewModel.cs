@@ -334,7 +334,6 @@ public partial class FlatpakPermissionsViewModel : ObservableObject
         StatusMessage = Loc.T("Applying permissions…");
         try
         {
-            var persisted = false;
             if (_staticDirty)
             {
                 if (FilesystemsText != _loadedFilesystemsText)
@@ -362,7 +361,6 @@ public partial class FlatpakPermissionsViewModel : ObservableObject
                 }
                 await _manager.SaveAsync(_editor.Snapshot, CancellationToken.None);
                 _staticDirty = false;
-                persisted = true;
                 Applied = true;
             }
 
@@ -379,16 +377,15 @@ public partial class FlatpakPermissionsViewModel : ObservableObject
                     await _manager.SetPortalAsync(
                         AppId, portal.Definition, state == "allowed", CancellationToken.None);
                 }
+                Applied = true;
             }
 
-            Applied = true;
             await LoadAsync();
             if (ErrorMessage.Length == 0)
             {
                 StatusMessage = Loc.T("Permissions saved. Restart the application to apply them.");
                 Applied = true;
             }
-            _ = persisted;
         }
         catch (Exception exception)
         {
