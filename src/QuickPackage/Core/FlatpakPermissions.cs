@@ -563,11 +563,13 @@ public sealed class FlatpakPermissionEditor
                 _snapshot.Original.Filesystems, _snapshot.SystemGlobal.Filesystems,
                 _snapshot.SystemApp.Filesystems, _snapshot.Global.Filesystems));
         var tokens = new List<string>(resets);
+        var touchedPaths = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var (path, mode) in desired)
         {
             if (baseEntries.TryGetValue(path, out var baseMode) && baseMode == mode)
                 continue;
+            touchedPaths.Add(path);
             if (baseEntries.ContainsKey(path))
                 tokens.Add("!" + path);
             tokens.Add(FormatFilesystem(path, mode));
@@ -575,10 +577,13 @@ public sealed class FlatpakPermissionEditor
         foreach (var path in baseEntries.Keys)
         {
             if (!desired.ContainsKey(path))
+            {
+                touchedPaths.Add(path);
                 tokens.Add("!" + path);
+            }
         }
 
-        PreserveConditionalTokens("filesystems", tokens);
+        PreserveConditionalTokens("filesystems", tokens, touchedPaths);
         SetTokens("filesystems", tokens);
     }
 
@@ -791,13 +796,38 @@ public sealed class FlatpakPermissionEditor
         return merged;
     }
 
-    private void PreserveConditionalTokens(string key, List<string> tokens)
+    private void PreserveConditionalTokens(
+        string key, List<string> tokens, IReadOnlySet<string>? touchedPaths = null)
     {
         foreach (var token in _snapshot.User.Tokens(key))
         {
-            if (token.StartsWith("if:", StringComparison.Ordinal))
+            if (!IsConditionalToken(token))
+                continue;
+            if (touchedPaths is not null
+                && touchedPaths.Any(path => ConditionalReferences(token, path)))
+            {
+                // The user changed this permission; keeping a conditional
+                // clause for it would silently override the new selection.
+                continue;
+            }
+            if (!tokens.Contains(token, StringComparer.Ordinal))
                 tokens.Add(token);
         }
+    }
+
+    private static bool IsConditionalToken(string token)
+        => token.StartsWith("if:", StringComparison.Ordinal);
+
+    private static bool ConditionalReferences(string token, string name)
+    {
+        foreach (var part in token.Split(
+                     [':', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var cleaned = part.TrimStart('!');
+            if (string.Equals(cleaned, name, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 
     private void SetTokens(string key, IEnumerable<string> tokens)
@@ -861,6 +891,8 @@ public sealed class FlatpakPermissionEditor
     {
         foreach (var token in tokens)
         {
+            if (IsConditionalToken(token))
+                continue;
             if (token == option)
                 value = true;
             else if (token == "!" + option)
@@ -870,11 +902,15 @@ public sealed class FlatpakPermissionEditor
     }
 
     private static bool HasToken(IEnumerable<string> tokens, string option)
-        => tokens.Any(token => token == option || token == "!" + option);
+        => tokens.Any(token => !IsConditionalToken(token)
+            && (token == option || token == "!" + option));
 
     private static void RemoveTokens(List<string> tokens, string option)
     {
-        tokens.RemoveAll(token => token == option || token == "!" + option);
+        tokens.RemoveAll(token =>
+            token == option
+            || token == "!" + option
+            || (IsConditionalToken(token) && ConditionalReferences(token, option)));
     }
 
     private static List<string> ApplyFilesystemLayers(params IEnumerable<string>[] layers)
@@ -885,6 +921,8 @@ public sealed class FlatpakPermissionEditor
         {
             foreach (var token in layer)
             {
+                if (IsConditionalToken(token))
+                    continue;
                 var (path, mode, negated, reset) = ParseFilesystemToken(token);
                 if (path.Length == 0)
                     continue;
@@ -924,7 +962,10 @@ public sealed class FlatpakPermissionEditor
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var entry in entries)
         {
-            var (path, mode, negated, _) = ParseFilesystemToken(entry.Trim());
+            var trimmed = entry.Trim();
+            if (IsConditionalToken(trimmed))
+                continue;
+            var (path, mode, negated, _) = ParseFilesystemToken(trimmed);
             if (path.Length == 0 || negated)
                 continue;
             result[path] = mode;
