@@ -87,6 +87,7 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _repoBaselineLoaded;
     private bool _repoBaselineLoading;
     private bool _repoBaselineFailed;
+    private bool _disposed;
     private CancellationTokenSource? _repoBaselineCts;
     private int _repoBaselineGeneration;
 
@@ -2201,6 +2202,7 @@ public partial class MainWindowViewModel : ObservableObject
     /// <summary>Releases inline view models, bitmaps and event subscriptions.</summary>
     public void Dispose()
     {
+        _disposed = true;
         _operationCts?.Cancel();
         _remoteSearchCts?.Cancel();
         _repoBaselineGeneration++;
@@ -4152,17 +4154,48 @@ public partial class MainWindowViewModel : ObservableObject
 
         var viewModel = new FlatpakPermissionsViewModel(
             new FlatpakPermissionManager(), model);
-        await viewModel.LoadAsync();
-        await _dialogs.ShowFlatpakPermissionsAsync(viewModel);
-
-        if (viewModel.Applied && model.Flatpak is not null)
+        BeginBusy();
+        var cts = new CancellationTokenSource();
+        _operationCts = cts;
+        try
         {
-            var key = model.EffectiveId + "\n" + model.Flatpak.Installation;
-            _flatpakDetailsCache.Remove(key);
-            model.Flatpak.Loaded = false;
-            await LoadFlatpakDetailsAsync(model);
-            if (SelectedPackage?.Model == model)
-                RebuildDetail(SelectedPackage);
+            StatusMessage = Loc.T("Loading Flatpak permissions…");
+            await viewModel.LoadAsync(cts.Token);
+            if (cts.IsCancellationRequested || _disposed)
+            {
+                StatusMessage = Loc.T("Cancelled");
+                return;
+            }
+            if (viewModel.ErrorMessage.Length > 0)
+            {
+                StatusMessage = viewModel.ErrorMessage;
+                return;
+            }
+            await _dialogs.ShowFlatpakPermissionsAsync(viewModel);
+            if (_disposed)
+                return;
+
+            if (viewModel.Applied && model.Flatpak is not null)
+            {
+                var key = model.EffectiveId + "\n" + model.Flatpak.Installation;
+                _flatpakDetailsCache.Remove(key);
+                model.Flatpak.Loaded = false;
+                await LoadFlatpakDetailsAsync(model);
+                if (SelectedPackage?.Model == model)
+                    RebuildDetail(SelectedPackage);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = Loc.T("Cancelled");
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = exception.Message;
+        }
+        finally
+        {
+            EndBusy();
         }
     }
 

@@ -266,14 +266,14 @@ public partial class FlatpakPermissionsViewModel : ObservableObject
         OnPropertyChanged(nameof(CanReset));
     }
 
-    public async Task LoadAsync()
+    public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         IsBusy = true;
         IsDirty = false;
         ErrorMessage = string.Empty;
         try
         {
-            var snapshot = await _manager.LoadAsync(AppId, Installation, CancellationToken.None);
+            var snapshot = await _manager.LoadAsync(AppId, Installation, cancellationToken);
             if (snapshot is null)
             {
                 ErrorMessage = Loc.T("Could not read the Flatpak permissions of %1.", AppName);
@@ -293,7 +293,7 @@ public partial class FlatpakPermissionsViewModel : ObservableObject
                 _loading = false;
             }
 
-            var states = await _manager.LoadPortalsAsync(AppId, CancellationToken.None);
+            var states = await _manager.LoadPortalsAsync(AppId, cancellationToken);
             PortalPermissions.Clear();
             foreach (var definition in FlatpakPermissionManager.Portals)
             {
