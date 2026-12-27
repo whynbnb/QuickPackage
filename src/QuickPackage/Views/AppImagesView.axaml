@@ -102,14 +102,15 @@
 
             <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
               <Button Classes="detail primary" Content="{Binding RunText}"
-                      Click="OnRun"/>
+                      Click="OnRun" IsEnabled="{Binding !IsBusy}"/>
               <Button Classes="detail" Content="{Binding OpenFolderText}"
-                      Click="OnOpenFolder"/>
+                      Click="OnOpenFolder" IsEnabled="{Binding !IsBusy}"/>
               <Button Classes="detail" Content="{Binding EditTagsText}"
                       Command="{Binding EditTagsCommand}"
-                      IsVisible="{Binding CanEditTags}"/>
+                      IsVisible="{Binding CanEditTags}"
+                      IsEnabled="{Binding !IsBusy}"/>
               <Button Classes="detail danger" Content="{Binding RemoveText}"
-                      Click="OnRemove"/>
+                      Click="OnRemove" IsEnabled="{Binding !IsBusy}"/>
             </StackPanel>
 
             <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"

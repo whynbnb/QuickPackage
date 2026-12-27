@@ -281,7 +281,7 @@ public partial class AppImagesViewModel : ObservableObject
     [RelayCommand]
     private async Task EditTagsAsync()
     {
-        if (SelectedAppImage is not { } item || _editTags is null)
+        if (IsBusy || SelectedAppImage is not { } item || _editTags is null)
             return;
         var name = item.Entry.Name.Length > 0 ? item.Entry.Name : item.Entry.Id;
         var viewModel = new TagEditorViewModel(
@@ -295,7 +295,7 @@ public partial class AppImagesViewModel : ObservableObject
 
     public bool RemoveSelected()
     {
-        if (SelectedAppImage is not { } item)
+        if (IsBusy || SelectedAppImage is not { } item)
             return false;
         try
         {
@@ -314,7 +314,7 @@ public partial class AppImagesViewModel : ObservableObject
 
     public void RunSelected()
     {
-        if (SelectedAppImage is not { } item)
+        if (IsBusy || SelectedAppImage is not { } item)
             return;
         try
         {
@@ -329,7 +329,7 @@ public partial class AppImagesViewModel : ObservableObject
 
     public void OpenSelectedFolder()
     {
-        if (SelectedAppImage is not { } item)
+        if (IsBusy || SelectedAppImage is not { } item)
             return;
         try
         {
