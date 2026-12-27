@@ -146,6 +146,9 @@ public static class AurIndexStore
                 await WriteEntryAsync(writer, entry).ConfigureAwait(false);
             }
 
+            await writer.WriteAsync(
+                "#END\t" + entries.Count.ToString(CultureInfo.InvariantCulture) + "\n")
+                .ConfigureAwait(false);
             await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
             writer.Close();
             if (entries.Count == 0)
@@ -155,6 +158,11 @@ public static class AurIndexStore
             }
             File.Move(temporary, IndexPath, overwrite: true);
             return entries;
+        }
+        catch (OperationCanceledException)
+        {
+            TryDelete(temporary);
+            throw;
         }
         catch
         {
@@ -173,29 +181,45 @@ public static class AurIndexStore
             if (reader.ReadLine() != Header)
                 return null;
             var entries = new List<AurIndexEntry>(140_000);
+            var ended = false;
             while (reader.ReadLine() is { } line)
             {
-                var fields = line.Split('\t');
-                if (fields.Length != 11)
-                    continue;
-                if (!int.TryParse(
-                        fields[5], NumberStyles.Integer, CultureInfo.InvariantCulture,
-                        out var votes))
+                if (line.StartsWith("#END\t", StringComparison.Ordinal))
                 {
-                    continue;
+                    if (!int.TryParse(
+                            line[5..], NumberStyles.Integer, CultureInfo.InvariantCulture,
+                            out var expected)
+                        || expected != entries.Count
+                        || reader.ReadLine() is not null)
+                    {
+                        return null;
+                    }
+                    ended = true;
+                    break;
                 }
-                _ = double.TryParse(
-                    fields[6], NumberStyles.Float, CultureInfo.InvariantCulture,
-                    out var popularity);
-                _ = long.TryParse(
-                    fields[7], NumberStyles.Integer, CultureInfo.InvariantCulture,
-                    out var outOfDate);
-                _ = long.TryParse(
-                    fields[9], NumberStyles.Integer, CultureInfo.InvariantCulture,
-                    out var firstSubmitted);
-                _ = long.TryParse(
-                    fields[10], NumberStyles.Integer, CultureInfo.InvariantCulture,
-                    out var lastModified);
+                var fields = line.Split('\t');
+                if (fields.Length != 11
+                    || !int.TryParse(
+                        fields[5], NumberStyles.Integer, CultureInfo.InvariantCulture,
+                        out var votes)
+                    || !double.TryParse(
+                        fields[6], NumberStyles.Float, CultureInfo.InvariantCulture,
+                        out var popularity)
+                    || !long.TryParse(
+                        fields[7], NumberStyles.Integer, CultureInfo.InvariantCulture,
+                        out var outOfDate)
+                    || !long.TryParse(
+                        fields[9], NumberStyles.Integer, CultureInfo.InvariantCulture,
+                        out var firstSubmitted)
+                    || !long.TryParse(
+                        fields[10], NumberStyles.Integer, CultureInfo.InvariantCulture,
+                        out var lastModified)
+                    || fields[0].Length == 0)
+                {
+                    // A truncated or corrupt line means the cache is not
+                    // complete and must be downloaded again.
+                    return null;
+                }
                 entries.Add(new AurIndexEntry
                 {
                     Name = Decode(fields[0]),
@@ -211,7 +235,7 @@ public static class AurIndexStore
                     LastModified = lastModified,
                 });
             }
-            return entries.Count > 0 ? entries : null;
+            return ended && entries.Count > 0 ? entries : null;
         }
         catch
         {
