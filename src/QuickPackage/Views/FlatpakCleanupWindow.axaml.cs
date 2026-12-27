@@ -20,6 +20,16 @@ public partial class FlatpakCleanupWindow : Window
             Title = viewModel.Title;
     }
 
+    protected override void OnClosing(Avalonia.Controls.WindowClosingEventArgs e)
+    {
+        if (ViewModel?.IsBusy == true)
+        {
+            e.Cancel = true;
+            return;
+        }
+        base.OnClosing(e);
+    }
+
     private CacheViewModel? ViewModel => DataContext as CacheViewModel;
 
     private async void OnClean(object? sender, RoutedEventArgs e)
@@ -34,7 +44,12 @@ public partial class FlatpakCleanupWindow : Window
             await viewModel.CleanFlatpakAsync();
     }
 
-    private void OnClose(object? sender, RoutedEventArgs e) => Close();
+    private void OnClose(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel?.IsBusy == true)
+            return;
+        Close();
+    }
 
     private async Task<bool> ConfirmAsync(string title, string message, string ok, string cancel)
     {

@@ -33,7 +33,7 @@
       <Button Grid.Column="1" Classes="toolbar" Content="{Binding CleanFlatpakText}"
               Click="OnClean" IsEnabled="{Binding CanCleanFlatpak}"/>
       <Button Grid.Column="2" Classes="toolbar" Content="{Binding CloseText}"
-              Click="OnClose"/>
+              Click="OnClose" IsEnabled="{Binding !IsBusy}"/>
     </Grid>
   </Grid>
 </Window>
