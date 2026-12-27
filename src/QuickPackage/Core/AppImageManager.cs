@@ -186,7 +186,7 @@ public sealed partial class AppImageManager
             id += "-" + ShortHash(inspection.Name);
             previous = entries.FirstOrDefault(existing => existing.Id == id);
         }
-        else if (previous is not null && !IsSameApplication(previous, inspection))
+        if (previous is not null && !IsSameApplication(previous, inspection))
         {
             // Two different AppImages can still share one display name. Keep
             // the plain id for the first and give later ones a suffix derived
