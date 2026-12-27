@@ -59,7 +59,9 @@ public static partial class PacmanHistory
                 var oldVersion = arrow < 0
                     ? (action == HistoryAction.Installed ? string.Empty : detail)
                     : detail[..arrow];
-                var newVersion = arrow < 0 ? detail : detail[(arrow + 4)..];
+                var newVersion = arrow < 0
+                    ? (action == HistoryAction.Removed ? string.Empty : detail)
+                    : detail[(arrow + 4)..];
 
                 entries.Add(new HistoryEntry(
                     time, action.Value, match.Groups["name"].Value, oldVersion, newVersion));
