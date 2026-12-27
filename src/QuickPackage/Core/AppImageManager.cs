@@ -204,7 +204,7 @@ public sealed partial class AppImageManager
                 Path.GetFullPath(target),
                 StringComparison.Ordinal))
         {
-            File.Copy(inspection.SourcePath, target, overwrite: true);
+            CopyFileAtomically(inspection.SourcePath, target);
         }
         SetExecutable(target);
 
@@ -1416,6 +1416,30 @@ public sealed partial class AppImageManager
         catch
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Replaces a target file through a temporary file in the same directory
+    /// so an interrupted copy never leaves a truncated executable in place.
+    /// </summary>
+    private static void CopyFileAtomically(string source, string target)
+    {
+        var directory = Path.GetDirectoryName(target);
+        if (string.IsNullOrEmpty(directory))
+            directory = ".";
+        var temporary = Path.Combine(
+            directory, "." + Path.GetFileName(target) + "." + Guid.NewGuid().ToString("N") + ".tmp");
+        try
+        {
+            File.Copy(source, temporary, overwrite: false);
+            SetExecutable(temporary);
+            File.Move(temporary, target, overwrite: true);
+        }
+        catch
+        {
+            TryDelete(temporary);
+            throw;
         }
     }
 
