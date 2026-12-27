@@ -134,16 +134,7 @@ public partial class MainWindowViewModel : ObservableObject
         _contentSplitRatio = LoadContentSplitRatio();
         _sidebarWidth = LoadSidebarWidth();
 
-        _manager.Message += message =>
-        {
-            AddLog(() =>
-            {
-                LogItems.Add(LogItemViewModel.CreateInfo(message));
-                TrimLog();
-                _logDirty = true;
-            });
-            Dispatcher.UIThread.Post(() => StatusMessage = message);
-        };
+        _manager.Message += OnManagerMessage;
         CommandActivity.Started += OnCommandStarted;
         CommandActivity.Output += OnCommandOutput;
         CommandActivity.Finished += OnCommandFinished;
@@ -175,6 +166,17 @@ public partial class MainWindowViewModel : ObservableObject
         // batch operation removes rows without re-running the full filter.
         Packages.CollectionChanged += (_, _) =>
             OnPropertyChanged(nameof(VisibleCountText));
+    }
+
+    private void OnManagerMessage(string message)
+    {
+        AddLog(() =>
+        {
+            LogItems.Add(LogItemViewModel.CreateInfo(message));
+            TrimLog();
+            _logDirty = true;
+        });
+        Dispatcher.UIThread.Post(() => StatusMessage = message);
     }
 
     public LocStrings L { get; }
@@ -2196,8 +2198,26 @@ public partial class MainWindowViewModel : ObservableObject
     /// <summary>Cancels a running operation (called when the window closes).</summary>
     public void CancelCurrentOperation() => _operationCts?.Cancel();
 
-    /// <summary>Releases inline view models that cache decoded snapshot icons.</summary>
-    public void Dispose() => SnapshotsPage?.Dispose();
+    /// <summary>Releases inline view models, bitmaps and event subscriptions.</summary>
+    public void Dispose()
+    {
+        _operationCts?.Cancel();
+        _remoteSearchCts?.Cancel();
+        _repoBaselineGeneration++;
+        _repoBaselineCts?.Cancel();
+        _repoBaselineCts = null;
+        _aurIndexGeneration++;
+        _aurIndexCts?.Cancel();
+        _aurIndexCts = null;
+        CommandActivity.Started -= OnCommandStarted;
+        CommandActivity.Output -= OnCommandOutput;
+        CommandActivity.Finished -= OnCommandFinished;
+        _manager.Message -= OnManagerMessage;
+        AppImages.InstalledSetChanged -= MergeAppImagesAfterChange;
+        AppImages.TagsChanged -= RefreshGlobalTags;
+        AppImages.Dispose();
+        SnapshotsPage?.Dispose();
+    }
 
     // -------------------------------------------------------------- navigation
 
@@ -5294,6 +5314,7 @@ public partial class MainWindowViewModel : ObservableObject
         CultureInfo.CurrentUICulture = culture;
 
         L.NotifyAll();
+        AppImages.RefreshLocalization();
         // Persistent inline pages must pick up the new language instead of
         // keeping the old strings until a restart.
         if (SoftwareHistoryPage is not null)

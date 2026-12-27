@@ -174,6 +174,28 @@ public partial class AppImagesViewModel : ObservableObject
 
     partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(ShowEmpty));
 
+    /// <summary>Rebuilds localized labels and row text after a language switch.</summary>
+    public void RefreshLocalization()
+    {
+        Load();
+        OnPropertyChanged(nameof(CanEditTags));
+        OnPropertyChanged(nameof(EditTagsText));
+        OnPropertyChanged(nameof(ShowEmpty));
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(AddText));
+        OnPropertyChanged(nameof(InspectText));
+        OnPropertyChanged(nameof(RefreshText));
+        OnPropertyChanged(nameof(CloseText));
+        OnPropertyChanged(nameof(RunText));
+        OnPropertyChanged(nameof(OpenFolderText));
+        OnPropertyChanged(nameof(RemoveText));
+        OnPropertyChanged(nameof(EmptyText));
+        OnPropertyChanged(nameof(EmptyHint));
+        OnPropertyChanged(nameof(SelectHint));
+        OnPropertyChanged(nameof(BrowseText));
+    }
+
     public void Load()
     {
         var selectedId = SelectedAppImage?.Entry.Id;

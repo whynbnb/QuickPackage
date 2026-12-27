@@ -323,6 +323,7 @@ public partial class MainWindow : Window, IDialogService
 
         if (!_viewModel.IsBusy || _closeConfirmed)
         {
+            DetachViewModelEvents();
             _viewModel.Dispose();
             return;
         }
@@ -336,6 +337,15 @@ public partial class MainWindow : Window, IDialogService
         _closeConfirmed = true;
         _viewModel.CancelCurrentOperation();
         Close();
+    }
+
+    private void DetachViewModelEvents()
+    {
+        _viewModel.LogUpdated -= ScrollLogToEnd;
+        _viewModel.PackageNavigationRequested -= RequestPackageScroll;
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        Opened -= OnOpened;
+        Closing -= OnClosing;
     }
 
     /// <summary>
