@@ -265,9 +265,28 @@ public static class FontStrategy
             using var process = System.Diagnostics.Process.Start(startInfo);
             if (process is null)
                 return null;
-            var output = process.StandardOutput.ReadToEnd().Trim().Trim('\'', '"');
-            process.WaitForExit(1500);
-            return output;
+            // Read both pipes concurrently and enforce the timeout on the
+            // process itself; a blocked gsettings/dconf must not freeze startup.
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var stderr = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(1500))
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch
+                {
+                    // The process may have exited concurrently.
+                }
+                return null;
+            }
+            if (!Task.WaitAll(new Task[] { stdout, stderr }, 500)
+                || !stdout.IsCompletedSuccessfully)
+            {
+                return null;
+            }
+            return stdout.Result.Trim().Trim('\'', '"');
         }
         catch
         {
