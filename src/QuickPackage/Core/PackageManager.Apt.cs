@@ -55,8 +55,15 @@ public sealed partial class PackageManager
     /// not require SETENV privileges in sudoers.
     /// </summary>
     private List<string> AptSudo(params string[] command)
+        => AptSudoWith(null, command);
+
+    private List<string> AptSudoWith(string? sudoPath, params string[] command)
     {
-        var arguments = new List<string> { "sudo", "env" };
+        var arguments = new List<string>
+        {
+            string.IsNullOrEmpty(sudoPath) ? "sudo" : sudoPath,
+            "env",
+        };
         if (AptEnvironment() is { } environment)
         {
             foreach (var (key, value) in environment)

@@ -309,14 +309,19 @@ public sealed partial class PackageManager
     public async Task<CommandRunner.Result> CleanSystemCacheAsync(
         CacheCleanMode mode, CancellationToken cancellationToken)
     {
-        if (!(await EnsureSudoAsync(cancellationToken).ConfigureAwait(false)).Ok)
+        var sudo = await EnsureSudoAsync(cancellationToken).ConfigureAwait(false);
+        if (!sudo.Ok)
             return new CommandRunner.Result(false, Loc.T("Authentication failed"));
+        await using var askpass = CreateAskpass(sudo.Password, cancellationToken);
+        var sudoCommand = string.IsNullOrEmpty(askpass?.SudoPath)
+            ? "sudo"
+            : askpass.SudoPath;
 
         if (SystemBackend == Backend.Apt)
         {
             var action = mode == CacheCleanMode.All ? "clean" : "autoclean";
             Report(Loc.T("Cleaning APT cache…"));
-            var aptArguments = AptSudo("apt-get", action, "-y");
+            var aptArguments = AptSudoWith(askpass?.SudoPath, "apt-get", action, "-y");
             var aptRun = await CommandRunner.RunAsync(
                 aptArguments[0], aptArguments.Skip(1), _downloadTimeoutMilliseconds,
                 AptEnvironment(), cancellationToken, operation: true).ConfigureAwait(false);
@@ -329,7 +334,7 @@ public sealed partial class PackageManager
         string? standardInput = null;
         if (mode == CacheCleanMode.KeepLatest && CommandRunner.HasExecutable("paccache"))
         {
-            executable = "sudo";
+            executable = sudoCommand;
             arguments = ["paccache", "-rk1"];
         }
         else if (mode == CacheCleanMode.All)
@@ -338,7 +343,7 @@ public sealed partial class PackageManager
             {
                 // Keeping zero versions removes every cached package without
                 // an interactive prompt.
-                executable = "sudo";
+                executable = sudoCommand;
                 arguments = ["paccache", "-rk0"];
             }
             else
@@ -346,19 +351,19 @@ public sealed partial class PackageManager
                 // "pacman -Scc --noconfirm" answers "remove ALL files from
                 // cache?" with its default No, so the cache stays populated.
                 // Feed the two prompts explicitly instead.
-                executable = "sudo";
+                executable = sudoCommand;
                 arguments = ["pacman", "-Scc"];
                 standardInput = "y\ny\n";
             }
         }
         else if (CommandRunner.HasExecutable("paccache"))
         {
-            executable = "sudo";
+            executable = sudoCommand;
             arguments = ["paccache", "-ruk0"];
         }
         else
         {
-            executable = "sudo";
+            executable = sudoCommand;
             arguments = ["pacman", "-Sc", "--noconfirm"];
         }
 
@@ -444,11 +449,14 @@ public sealed partial class PackageManager
         if (SystemBackend == Backend.Pacman
             && (_enabled[Backend.Pacman] || _enabled[Backend.Aur]))
         {
-            if (!(await EnsureSudoAsync(cancellationToken).ConfigureAwait(false)).Ok)
+            var sudo = await EnsureSudoAsync(cancellationToken).ConfigureAwait(false);
+            if (!sudo.Ok)
                 return new CommandRunner.Result(false, Loc.T("Authentication failed"));
+            await using var askpass = CreateAskpass(sudo.Password, cancellationToken);
 
             Report(Loc.T("Syncing package databases…"));
-            var pacmanArguments = PacmanSudo("pacman", "-Sy", "--noconfirm");
+            var pacmanArguments = PacmanSudoWith(
+                askpass?.SudoPath, "pacman", "-Sy", "--noconfirm");
             var run = await RunNetworkAsync(
                 pacmanArguments[0], pacmanArguments.Skip(1), _downloadTimeoutMilliseconds,
                 null, cancellationToken, operation: true).ConfigureAwait(false);
@@ -459,11 +467,13 @@ public sealed partial class PackageManager
 
         if (SystemBackend == Backend.Apt && _enabled[Backend.Apt])
         {
-            if (!(await EnsureSudoAsync(cancellationToken).ConfigureAwait(false)).Ok)
+            var sudo = await EnsureSudoAsync(cancellationToken).ConfigureAwait(false);
+            if (!sudo.Ok)
                 return new CommandRunner.Result(false, Loc.T("Authentication failed"));
+            await using var askpass = CreateAskpass(sudo.Password, cancellationToken);
 
             Report(Loc.T("Syncing package databases…"));
-            var arguments = AptSudo("apt-get", "update", "-y");
+            var arguments = AptSudoWith(askpass?.SudoPath, "apt-get", "update", "-y");
             var run = await RunNetworkAsync(
                 arguments[0], arguments.Skip(1), _downloadTimeoutMilliseconds,
                 AptEnvironment(), cancellationToken, operation: true).ConfigureAwait(false);
@@ -2352,13 +2362,14 @@ public sealed partial class PackageManager
             sudoPassword = sudo.Password;
         }
 
-        // paru/yay run sudo themselves for the privileged steps. Give them a
-        // wrapper that uses the in-app askpass helper so a password prompt
-        // cannot block on the terminal that launched QuickPackage.
-        await using var askpass = packages.Any(package => package.Backend == Backend.Aur)
-            ? SudoAskpass.TryCreate(
-                _passwordProvider, sudoPassword,
-                candidate => ValidateSudoPasswordAsync(candidate, cancellationToken))
+        // All privileged operations use a sudo wrapper that points at the
+        // in-app askpass helper, so a password prompt cannot block on the
+        // terminal (or fail when sudo has no tty). AUR helpers additionally
+        // receive the wrapper through --sudo.
+        var needsSudo = packages.Any(package =>
+            package.Backend is Backend.Pacman or Backend.Aur or Backend.Apt);
+        await using var askpass = needsSudo
+            ? CreateAskpass(sudoPassword, cancellationToken)
             : null;
         var sudoPath = askpass?.SudoPath;
 
@@ -2385,7 +2396,7 @@ public sealed partial class PackageManager
                     Report(Loc.T("Upgrading system (pacman -Syu)…"));
                     var arguments = new List<string> { "pacman", "-Syu", "--noconfirm" };
                     arguments.AddRange(IgnoreArguments());
-                    var pacmanArguments = PacmanSudo(arguments.ToArray());
+                    var pacmanArguments = PacmanSudoWith(sudoPath, arguments.ToArray());
                     var run = await RunNetworkAsync(
                         pacmanArguments[0], pacmanArguments.Skip(1), _downloadTimeoutMilliseconds,
                         null, cancellationToken, operation: true)
@@ -2441,7 +2452,8 @@ public sealed partial class PackageManager
                 if (ids.Count > 0)
                 {
                     Report(Loc.T("Upgrading APT packages…"));
-                    var arguments = AptSudo(
+                    var arguments = AptSudoWith(
+                        sudoPath,
                         "apt-get", "install", "--only-upgrade", "-y",
                         "-o", "Dpkg::Options::=--force-confdef",
                         "-o", "Dpkg::Options::=--force-confold");
@@ -2557,7 +2569,10 @@ public sealed partial class PackageManager
         }
 
         var state = new OperationState();
-        if (packages.Any(package => package.Backend is Backend.Pacman or Backend.Aur or Backend.Apt))
+        var needsSudo = packages.Any(package =>
+            package.Backend is Backend.Pacman or Backend.Aur or Backend.Apt);
+        string? sudoPassword = null;
+        if (needsSudo)
         {
             var sudo = await EnsureSudoAsync(cancellationToken).ConfigureAwait(false);
             if (!sudo.Ok)
@@ -2568,7 +2583,12 @@ public sealed partial class PackageManager
                 OperationFinished?.Invoke(false, state.LastError);
                 return;
             }
+            sudoPassword = sudo.Password;
         }
+        await using var askpass = needsSudo
+            ? CreateAskpass(sudoPassword, cancellationToken)
+            : null;
+        var sudoPath = askpass?.SudoPath;
 
         var queues = BuildRemoveQueues(packages);
         var queueStates = new OperationState[queues.Count];
@@ -2579,7 +2599,7 @@ public sealed partial class PackageManager
             var queue = queues[index].Packages;
             var queueState = queueStates[index];
             tasks.Add(Task.Run(
-                () => DrainRemoveQueueAsync(queue, queueState, cancellationToken)));
+                () => DrainRemoveQueueAsync(queue, queueState, sudoPath, cancellationToken)));
         }
         await Task.WhenAll(tasks).ConfigureAwait(false);
 
@@ -2605,12 +2625,13 @@ public sealed partial class PackageManager
 
     private async Task DrainRemoveQueueAsync(
         IReadOnlyList<Package> packages, OperationState state,
-        CancellationToken cancellationToken)
+        string? sudoPath, CancellationToken cancellationToken)
     {
         if (packages.Count > 0
             && packages.All(package => package.Backend is Backend.Pacman or Backend.Aur))
         {
-            await RemovePacmanBatchAsync(packages, state, cancellationToken).ConfigureAwait(false);
+            await RemovePacmanBatchAsync(packages, state, sudoPath, cancellationToken)
+                .ConfigureAwait(false);
             return;
         }
 
@@ -2624,7 +2645,7 @@ public sealed partial class PackageManager
             }
 
             var arguments = BuildArguments(
-                PackageOperation.Remove, package, package.EffectiveId, state);
+                PackageOperation.Remove, package, package.EffectiveId, state, sudoPath);
             if (arguments is null)
                 continue;
 
@@ -2666,7 +2687,7 @@ public sealed partial class PackageManager
 
     private async Task RemovePacmanBatchAsync(
         IReadOnlyList<Package> packages, OperationState state,
-        CancellationToken cancellationToken)
+        string? sudoPath, CancellationToken cancellationToken)
     {
         if (cancellationToken.IsCancellationRequested)
         {
@@ -2689,7 +2710,7 @@ public sealed partial class PackageManager
 
         var removeArguments = new List<string> { "pacman", "-Rns", "--noconfirm" };
         removeArguments.AddRange(ids);
-        var arguments = PacmanSudo(removeArguments.ToArray());
+        var arguments = PacmanSudoWith(sudoPath, removeArguments.ToArray());
         try
         {
             // Remove all selected packages (and their cascade) in one pacman
@@ -2789,15 +2810,20 @@ public sealed partial class PackageManager
     public async Task<CommandRunner.Result> DowngradeAsync(
         Package package, string archivePath, CancellationToken cancellationToken)
     {
-        if (!(await EnsureSudoAsync(cancellationToken).ConfigureAwait(false)).Ok)
+        var sudo = await EnsureSudoAsync(cancellationToken).ConfigureAwait(false);
+        if (!sudo.Ok)
             return new CommandRunner.Result(false, Loc.T("Authentication failed"));
+        await using var askpass = CreateAskpass(sudo.Password, cancellationToken);
+        var sudoPath = askpass?.SudoPath;
 
         Report(Loc.T("Downgrading %1…", package.Name));
-        var aptArguments = AptSudo(
+        var aptArguments = AptSudoWith(
+            sudoPath,
             "apt-get", "install", "-y", "--allow-downgrades",
             "-o", "Dpkg::Options::=--force-confdef",
             "-o", "Dpkg::Options::=--force-confold", archivePath);
-        var pacmanArguments = PacmanSudo("pacman", "-U", "--noconfirm", archivePath);
+        var pacmanArguments = PacmanSudoWith(
+            sudoPath, "pacman", "-U", "--noconfirm", archivePath);
         var run = package.Backend == Backend.Apt
             ? await RunNetworkAsync(
                 aptArguments[0], aptArguments.Skip(1),
@@ -2815,16 +2841,21 @@ public sealed partial class PackageManager
     public async Task<CommandRunner.Result> InstallLocalPackageAsync(
         string archivePath, CancellationToken cancellationToken)
     {
-        if (!(await EnsureSudoAsync(cancellationToken).ConfigureAwait(false)).Ok)
+        var sudo = await EnsureSudoAsync(cancellationToken).ConfigureAwait(false);
+        if (!sudo.Ok)
             return new CommandRunner.Result(false, Loc.T("Authentication failed"));
+        await using var askpass = CreateAskpass(sudo.Password, cancellationToken);
+        var sudoPath = askpass?.SudoPath;
 
         Report(Loc.T("Installing local package…"));
         var apt = archivePath.EndsWith(".deb", StringComparison.OrdinalIgnoreCase);
-        var aptArguments = AptSudo(
+        var aptArguments = AptSudoWith(
+            sudoPath,
             "apt-get", "install", "-y", "--allow-downgrades",
             "-o", "Dpkg::Options::=--force-confdef",
             "-o", "Dpkg::Options::=--force-confold", Path.GetFullPath(archivePath));
-        var pacmanArguments = PacmanSudo("pacman", "-U", "--noconfirm", archivePath);
+        var pacmanArguments = PacmanSudoWith(
+            sudoPath, "pacman", "-U", "--noconfirm", archivePath);
         var run = apt
             ? await RunNetworkAsync(
                 aptArguments[0], aptArguments.Skip(1),
@@ -2857,16 +2888,20 @@ public sealed partial class PackageManager
             return new CommandRunner.Result(
                 false, Loc.T("This action is only available for system packages."));
 
-        if (!(await EnsureSudoAsync(cancellationToken).ConfigureAwait(false)).Ok)
+        var sudo = await EnsureSudoAsync(cancellationToken).ConfigureAwait(false);
+        if (!sudo.Ok)
             return new CommandRunner.Result(false, Loc.T("Authentication failed"));
+        await using var askpass = CreateAskpass(sudo.Password, cancellationToken);
+        var sudoPath = askpass?.SudoPath;
 
         Report(makeExplicit
             ? Loc.T("Marking %1 as explicitly installed…", package.Name)
             : Loc.T("Marking %1 as a dependency…", package.Name));
-        var aptArguments = AptSudo(
-            "apt-mark", makeExplicit ? "manual" : "auto", package.EffectiveId);
-        var pacmanArguments = PacmanSudo(
-            "pacman", "-D", makeExplicit ? "--asexplicit" : "--asdeps", package.EffectiveId);
+        var aptArguments = AptSudoWith(
+            sudoPath, "apt-mark", makeExplicit ? "manual" : "auto", package.EffectiveId);
+        var pacmanArguments = PacmanSudoWith(
+            sudoPath, "pacman", "-D",
+            makeExplicit ? "--asexplicit" : "--asdeps", package.EffectiveId);
         var run = package.Backend == Backend.Apt
             ? await CommandRunner.RunAsync(
                 aptArguments[0], aptArguments.Skip(1), 300_000,
@@ -2879,6 +2914,11 @@ public sealed partial class PackageManager
         return run;
     }
 
+    private SudoAskpass? CreateAskpass(string? password, CancellationToken cancellationToken)
+        => SudoAskpass.TryCreate(
+            _passwordProvider, password,
+            candidate => ValidateSudoPasswordAsync(candidate, cancellationToken));
+
     /// <summary>
     /// Command line for a privileged pacman call. sudo's default env_reset
     /// would drop proxy variables, so they are re-applied through env(1) just
@@ -2886,8 +2926,14 @@ public sealed partial class PackageManager
     /// settings in Preferences.
     /// </summary>
     private List<string> PacmanSudo(params string[] command)
+        => PacmanSudoWith(null, command);
+
+    private List<string> PacmanSudoWith(string? sudoPath, params string[] command)
     {
-        var arguments = new List<string> { "sudo" };
+        var arguments = new List<string>
+        {
+            string.IsNullOrEmpty(sudoPath) ? "sudo" : sudoPath,
+        };
         var assignments = new List<string>();
         if (ProxyEnvironment(Backend.Pacman) is { } environment)
         {
@@ -2933,7 +2979,7 @@ public sealed partial class PackageManager
 
             case Backend.Aur:
                 if (operation == PackageOperation.Remove)
-                    return PacmanSudo("pacman", "-Rns", "--noconfirm", id);
+                    return PacmanSudoWith(sudoPath, "pacman", "-Rns", "--noconfirm", id);
                 var helper = AurHelper();
                 if (helper is null)
                 {
@@ -2954,37 +3000,42 @@ public sealed partial class PackageManager
                 return operation switch
                 {
                     PackageOperation.Remove =>
-                        PacmanSudo("pacman", "-Rns", "--noconfirm", id),
+                        PacmanSudoWith(sudoPath, "pacman", "-Rns", "--noconfirm", id),
                     PackageOperation.Download =>
-                        PacmanSudo("pacman", "-Sw", "--noconfirm", id),
-                    _ => PacmanSudo("pacman", "-S", "--noconfirm", id),
+                        PacmanSudoWith(sudoPath, "pacman", "-Sw", "--noconfirm", id),
+                    _ => PacmanSudoWith(sudoPath, "pacman", "-S", "--noconfirm", id),
                 };
 
             case Backend.Apt:
                 return operation switch
                 {
                     PackageOperation.Remove =>
-                        AptSudo(
+                        AptSudoWith(
+                            sudoPath,
                             "apt-get", "remove", "-y",
                             "-o", "Dpkg::Options::=--force-confdef",
                             "-o", "Dpkg::Options::=--force-confold", id),
                     PackageOperation.Download =>
-                        AptSudo(
+                        AptSudoWith(
+                            sudoPath,
                             "apt-get", "install", "--download-only", "-y",
                             "-o", "Dpkg::Options::=--force-confdef",
                             "-o", "Dpkg::Options::=--force-confold", id),
                     PackageOperation.Reinstall =>
-                        AptSudo(
+                        AptSudoWith(
+                            sudoPath,
                             "apt-get", "install", "--reinstall", "-y",
                             "-o", "Dpkg::Options::=--force-confdef",
                             "-o", "Dpkg::Options::=--force-confold", id),
                     PackageOperation.Update =>
-                        AptSudo(
+                        AptSudoWith(
+                            sudoPath,
                             "apt-get", "install", "--only-upgrade", "-y",
                             "-o", "Dpkg::Options::=--force-confdef",
                             "-o", "Dpkg::Options::=--force-confold", id),
                     _ =>
-                        AptSudo(
+                        AptSudoWith(
+                            sudoPath,
                             "apt-get", "install", "-y",
                             "-o", "Dpkg::Options::=--force-confdef",
                             "-o", "Dpkg::Options::=--force-confold", id),
