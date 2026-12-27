@@ -1723,12 +1723,15 @@ public sealed partial class PackageManager
         var query = await CommandRunner.RunAsync(
             "pacman", ["-Ql", package.EffectiveId], _queryTimeoutMilliseconds,
             environment, cancellationToken).ConfigureAwait(false);
-        foreach (var rawLine in query.Output.Split('\n'))
+        if (query.Ok)
         {
-            var line = rawLine.TrimEnd('\r');
-            var space = line.IndexOf(' ');
-            if (space > 0)
-                files.Add(line[(space + 1)..]);
+            foreach (var rawLine in query.Output.Split('\n'))
+            {
+                var line = rawLine.TrimEnd('\r');
+                var space = line.IndexOf(' ');
+                if (space > 0)
+                    files.Add(line[(space + 1)..]);
+            }
         }
 
         var backups = new List<BackupFileInfo>();
@@ -1736,7 +1739,7 @@ public sealed partial class PackageManager
             "pacman", ["-Qii", package.EffectiveId], _queryTimeoutMilliseconds,
             environment, cancellationToken).ConfigureAwait(false);
         var inBackup = false;
-        foreach (var rawLine in info.Output.Split('\n'))
+        foreach (var rawLine in (info.Ok ? info.Output : string.Empty).Split('\n'))
         {
             var line = rawLine.TrimEnd('\r');
             if (line.StartsWith("Backup Files", StringComparison.OrdinalIgnoreCase))
@@ -1761,8 +1764,11 @@ public sealed partial class PackageManager
             var marker = text.LastIndexOf(" [", StringComparison.Ordinal);
             var path = marker > 0 ? text[..marker].Trim() : text;
             var status = marker > 0 ? text[(marker + 2)..].TrimEnd(']') : string.Empty;
-            if (path.Length > 0)
+            if (path.Length > 0
+                && !path.Equals("None", StringComparison.OrdinalIgnoreCase))
+            {
                 backups.Add(new BackupFileInfo(path, status));
+            }
         }
 
         var remnants = new List<string>();
