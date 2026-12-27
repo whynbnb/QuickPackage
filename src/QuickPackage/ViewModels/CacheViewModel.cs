@@ -172,7 +172,7 @@ public partial class CacheViewModel : ObservableObject
             {
                 var arch = await CommandRunner.RunAsync(
                     "dpkg", ["--print-architecture"], 30_000, null,
-                    CancellationToken.None).ConfigureAwait(false);
+                    CancellationToken.None);
                 _nativeArchitecture = arch.Ok ? arch.Output.Trim() : string.Empty;
             }
             else
