@@ -3683,10 +3683,10 @@ public partial class MainWindowViewModel : ObservableObject
         Loc.OpenUrl("https://aur.archlinux.org/packages/" + Uri.EscapeDataString(item.Model.Name));
     }
 
-    private async Task RunOperationAsync(PackageOperation operation, IReadOnlyList<Package> packages)
+    private async Task<bool> RunOperationAsync(PackageOperation operation, IReadOnlyList<Package> packages)
     {
         if (packages.Count == 0 || IsBusy)
-            return;
+            return false;
         BeginBusy();
         var cts = new CancellationTokenSource();
         _operationCts = cts;
@@ -3728,6 +3728,8 @@ public partial class MainWindowViewModel : ObservableObject
         }
         catch (Exception exception)
         {
+            ok = false;
+            message = exception.Message;
             StatusMessage = exception.Message;
         }
         finally
@@ -3737,7 +3739,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         if (cancelled)
-            return;
+            return false;
 
         // The just-updated packages must not be re-marked from the previous
         // update map while the list reloads; the check below refreshes the
@@ -3761,13 +3763,14 @@ public partial class MainWindowViewModel : ObservableObject
                     "Removed %1 package", "Removed %1 packages",
                     packages.Count, packages.Count);
             }
-            return;
+            return ok;
         }
 
         await RefreshAsync();
         await CheckUpdatesAsync();
         if (!ok && message.Length > 0)
             StatusMessage = message;
+        return ok;
     }
 
     [RelayCommand]
