@@ -1,5 +1,6 @@
 using System.Net.Sockets;
 using System.Runtime.Versioning;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace QuickPackage.Core;
@@ -17,6 +18,7 @@ public sealed class SudoAskpass : IAsyncDisposable
     private readonly CancellationTokenSource _cancellation = new();
     private readonly Task _acceptLoop;
     private readonly Func<string, Task<bool>>? _validatePassword;
+    private readonly string _requestToken;
     private string? _password;
 
     private SudoAskpass(
@@ -24,12 +26,14 @@ public sealed class SudoAskpass : IAsyncDisposable
         Socket listener,
         Func<Func<string, Task<bool>>?, Task<string?>> passwordProvider,
         string? initialPassword,
-        Func<string, Task<bool>>? validatePassword)
+        Func<string, Task<bool>>? validatePassword,
+        string requestToken)
     {
         _directory = directory;
         _listener = listener;
         _validatePassword = validatePassword;
         _password = initialPassword;
+        _requestToken = requestToken;
         _acceptLoop = AcceptLoopAsync(passwordProvider, _cancellation.Token);
     }
 
@@ -69,10 +73,11 @@ public sealed class SudoAskpass : IAsyncDisposable
             listener.Bind(new UnixDomainSocketEndPoint(socketPath));
             listener.Listen(8);
 
+            var requestToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             var askpassScript = Path.Combine(directory, "askpass");
             WriteExecutable(askpassScript,
                 "#!/bin/sh\n" +
-                $"exec {BuildHelperInvocation(socketPath)} \"$@\"\n");
+                $"exec {BuildHelperInvocation(socketPath, requestToken)} \"$@\"\n");
 
             var sudoWrapper = Path.Combine(directory, "sudo");
             WriteExecutable(sudoWrapper,
@@ -81,7 +86,8 @@ public sealed class SudoAskpass : IAsyncDisposable
                 $"exec {Quote(CommandRunner.FindExecutable("sudo") ?? "sudo")} -A \"$@\"\n");
 
             return new SudoAskpass(
-                directory, listener, passwordProvider, initialPassword, validatePassword);
+                directory, listener, passwordProvider, initialPassword, validatePassword,
+                requestToken);
         }
         catch
         {
@@ -112,11 +118,27 @@ public sealed class SudoAskpass : IAsyncDisposable
                 var request = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
                 if (request is null)
                     continue;
+                if (!CryptographicOperations.FixedTimeEquals(
+                        Encoding.UTF8.GetBytes(request),
+                        Encoding.UTF8.GetBytes(_requestToken)))
+                {
+                    continue;
+                }
 
                 var password = _password;
                 if (string.IsNullOrEmpty(password))
                 {
-                    password = await passwordProvider(_validatePassword).ConfigureAwait(false);
+                    var promptTask = passwordProvider(_validatePassword);
+                    var completed = await Task.WhenAny(
+                        promptTask,
+                        Task.Delay(Timeout.Infinite, cancellationToken))
+                        .ConfigureAwait(false);
+                    if (completed != promptTask)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        continue;
+                    }
+                    password = await promptTask.ConfigureAwait(false);
                     if (!string.IsNullOrEmpty(password))
                         _password = password;
                 }
@@ -143,6 +165,7 @@ public sealed class SudoAskpass : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _password = null;
         _cancellation.Cancel();
         try
         {
@@ -155,7 +178,7 @@ public sealed class SudoAskpass : IAsyncDisposable
 
         try
         {
-            await _acceptLoop.ConfigureAwait(false);
+            await Task.WhenAny(_acceptLoop, Task.Delay(2000)).ConfigureAwait(false);
         }
         catch
         {
@@ -167,7 +190,7 @@ public sealed class SudoAskpass : IAsyncDisposable
         TryDelete(_directory);
     }
 
-    private static string BuildHelperInvocation(string socketPath)
+    private static string BuildHelperInvocation(string socketPath, string requestToken)
     {
         var processPath = Environment.ProcessPath;
         // Native AOT and the apphost launch the executable directly. A
@@ -179,11 +202,14 @@ public sealed class SudoAskpass : IAsyncDisposable
                 .Equals("dotnet", StringComparison.OrdinalIgnoreCase);
 
         if (processPath is not null && !isDotnetHost)
-            return $"{Quote(processPath)} --askpass {Quote(socketPath)}";
+            return $"{Quote(processPath)} --askpass {Quote(socketPath)} {Quote(requestToken)}";
         if (processPath is not null && File.Exists(assemblyPath))
-            return $"{Quote(processPath)} {Quote(assemblyPath)} --askpass {Quote(socketPath)}";
+        {
+            return $"{Quote(processPath)} {Quote(assemblyPath)} --askpass " +
+                $"{Quote(socketPath)} {Quote(requestToken)}";
+        }
 
-        return $"QuickPackage --askpass {Quote(socketPath)}";
+        return $"QuickPackage --askpass {Quote(socketPath)} {Quote(requestToken)}";
     }
 
     [SupportedOSPlatform("linux")]

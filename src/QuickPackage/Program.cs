@@ -27,7 +27,7 @@ internal static class Program
         // so the password prompt never blocks on the launching terminal.
         if (args.Length >= 2 && args[0] == "--askpass")
         {
-            RunAskpass(args[1]);
+            RunAskpass(args[1], args.Length >= 3 ? args[2] : string.Empty);
             return;
         }
 
@@ -46,7 +46,7 @@ internal static class Program
     }
 
     /// <summary>Prints the password supplied by the running app for sudo -A.</summary>
-    private static void RunAskpass(string socketPath)
+    private static void RunAskpass(string socketPath, string requestToken)
     {
         try
         {
@@ -61,7 +61,7 @@ internal static class Program
             {
                 AutoFlush = true,
             };
-            writer.WriteLine("password");
+            writer.WriteLine(requestToken);
 
             using var reader = new StreamReader(
                 stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false,
