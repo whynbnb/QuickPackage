@@ -1373,10 +1373,10 @@ public sealed partial class AppImageManager
             if (!process.Start())
                 return false;
 
-            var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
-            var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromMinutes(3));
+            var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
             try
             {
                 await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
@@ -1391,10 +1391,13 @@ public sealed partial class AppImageManager
                 {
                     // The process may already have exited.
                 }
+                timeout.Cancel();
+                await DrainExtractionOutputAsync(
+                    process, stdout, stderr, timeout, 500).ConfigureAwait(false);
                 throw;
             }
-            _ = await stdout.ConfigureAwait(false);
-            _ = await stderr.ConfigureAwait(false);
+            await DrainExtractionOutputAsync(
+                process, stdout, stderr, timeout).ConfigureAwait(false);
             return Directory.Exists(root);
         }
         catch (OperationCanceledException)
@@ -1404,6 +1407,47 @@ public sealed partial class AppImageManager
         catch
         {
             return false;
+        }
+    }
+
+    private static async Task DrainExtractionOutputAsync(
+        Process process, Task<string> stdout, Task<string> stderr,
+        CancellationTokenSource timeout, int graceMilliseconds = 2000)
+    {
+        var all = Task.WhenAll(stdout, stderr);
+        try
+        {
+            var completed = await Task.WhenAny(
+                all, Task.Delay(graceMilliseconds)).ConfigureAwait(false);
+            if (completed == all)
+            {
+                await all.ConfigureAwait(false);
+                return;
+            }
+            // A detached child inherited the pipes and kept them open. Stop
+            // reading and close our ends instead of waiting forever.
+            timeout.Cancel();
+            try
+            {
+                process.StandardOutput.Close();
+            }
+            catch
+            {
+                // Already closed.
+            }
+            try
+            {
+                process.StandardError.Close();
+            }
+            catch
+            {
+                // Already closed.
+            }
+            await Task.WhenAny(all, Task.Delay(500)).ConfigureAwait(false);
+        }
+        catch
+        {
+            // The process exited or the stream was closed; output is optional.
         }
     }
 
