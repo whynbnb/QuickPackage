@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace QuickPackage.Core;
@@ -846,13 +847,13 @@ public sealed partial class PackageManager
         if (_enabled[Backend.Flatpak] && Wants(Backend.Flatpak))
             tasks.Add(Wrap(Backend.Flatpak, QueryFlatpakAsync(cancellationToken)));
         if (_enabled[Backend.Cargo] && Wants(Backend.Cargo))
-            tasks.Add(Wrap(Backend.Cargo, QueryCargoAsync()));
+            tasks.Add(Wrap(Backend.Cargo, QueryCargoAsync(cancellationToken)));
         if (_enabled[Backend.Mise] && Wants(Backend.Mise))
             tasks.Add(Wrap(Backend.Mise, QueryMiseAsync(cancellationToken)));
         if (_enabled[Backend.Rustup] && Wants(Backend.Rustup))
             tasks.Add(Wrap(Backend.Rustup, QueryRustupAsync(cancellationToken)));
         if (_enabled[Backend.Fvm] && Wants(Backend.Fvm))
-            tasks.Add(Wrap(Backend.Fvm, QueryFvmAsync()));
+            tasks.Add(Wrap(Backend.Fvm, QueryFvmAsync(cancellationToken)));
 
         var results = await Task.WhenAll(tasks).ConfigureAwait(false);
         var packages = new List<Package>();
@@ -1278,20 +1279,21 @@ public sealed partial class PackageManager
             .TrimEnd(';')
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
-    private static Task<QueryResult> QueryCargoAsync()
+    private static async Task<QueryResult> QueryCargoAsync(CancellationToken cancellationToken)
     {
         var result = new List<Package>();
         var cargoHome = Environment.GetEnvironmentVariable("CARGO_HOME")
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cargo");
         var listFile = Path.Combine(cargoHome, ".crates.toml");
         if (!File.Exists(listFile))
-            return Task.FromResult(new QueryResult(result, true));
+            return new QueryResult(result, true);
         try
         {
             // The value is a TOML array that may span several lines when a
             // crate installs more than one binary. Parse the whole file so
             // those entries are not silently dropped.
-            var text = File.ReadAllText(listFile);
+            var text = await File.ReadAllTextAsync(listFile, cancellationToken)
+                .ConfigureAwait(false);
             foreach (Match match in CargoEntryRegex().Matches(text))
             {
                 var source = match.Groups[3].Value;
@@ -1316,11 +1318,15 @@ public sealed partial class PackageManager
                 });
             }
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch
         {
-            return Task.FromResult(new QueryResult(result, false));
+            return new QueryResult(result, false);
         }
-        return Task.FromResult(new QueryResult(result, true));
+        return new QueryResult(result, true);
     }
 
     private async Task<QueryResult> QueryMiseAsync(CancellationToken cancellationToken)
@@ -1407,7 +1413,10 @@ public sealed partial class PackageManager
         return new QueryResult(result, true);
     }
 
-    private static Task<QueryResult> QueryFvmAsync()
+    private static Task<QueryResult> QueryFvmAsync(CancellationToken cancellationToken)
+        => Task.Run(() => QueryFvm(cancellationToken), cancellationToken);
+
+    private static QueryResult QueryFvm(CancellationToken cancellationToken)
     {
         var result = new List<Package>();
         // "fvm list" is slow and its output changed across releases; the
@@ -1429,7 +1438,7 @@ public sealed partial class PackageManager
             }
         }
         if (versionsDir.Length == 0)
-            return Task.FromResult(new QueryResult(result, CommandRunner.HasExecutable("fvm")));
+            return new QueryResult(result, CommandRunner.HasExecutable("fvm"));
 
         try
         {
@@ -1438,11 +1447,13 @@ public sealed partial class PackageManager
             var defaultTarget = CanonicalPath(defaultLink);
             foreach (var versionDir in Directory.EnumerateDirectories(versionsDir).OrderBy(Path.GetFileName))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var version = Path.GetFileName(versionDir);
                 result.Add(new Package
                 {
                     Name = version,
                     PackageId = version,
+                    Version = ReadFvmVersion(versionDir, version),
                     Origin = defaultTarget is not null && CanonicalPath(versionDir) == defaultTarget
                         ? Loc.T("global")
                         : string.Empty,
@@ -1451,11 +1462,56 @@ public sealed partial class PackageManager
                 });
             }
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch
         {
-            return Task.FromResult(new QueryResult(result, false));
+            return new QueryResult(result, false);
         }
-        return Task.FromResult(new QueryResult(result, true));
+        return new QueryResult(result, true);
+    }
+
+    /// <summary>
+    /// Reads the Flutter SDK version recorded inside an FVM directory. A
+    /// channel directory (for example "stable") uses the SDK metadata rather
+    /// than its channel name as the version.
+    /// </summary>
+    private static string ReadFvmVersion(string directory, string fallback)
+    {
+        try
+        {
+            var jsonPath = Path.Combine(directory, "bin", "cache", "flutter.version.json");
+            if (File.Exists(jsonPath))
+            {
+                using var document = JsonDocument.Parse(File.ReadAllText(jsonPath));
+                if (document.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var property in new[] { "frameworkVersion", "flutterVersion" })
+                    {
+                        if (document.RootElement.TryGetProperty(property, out var value)
+                            && value.ValueKind == JsonValueKind.String
+                            && value.GetString() is { Length: > 0 } text)
+                        {
+                            return text;
+                        }
+                    }
+                }
+            }
+            var versionPath = Path.Combine(directory, "version");
+            if (File.Exists(versionPath))
+            {
+                var text = File.ReadAllText(versionPath).Trim();
+                if (text.Length > 0)
+                    return text;
+            }
+        }
+        catch
+        {
+            // Fall back to the directory name when metadata is unreadable.
+        }
+        return fallback;
     }
 
     /// <summary>Full path with symlinks resolved (the path itself may be a link or a directory).</summary>
