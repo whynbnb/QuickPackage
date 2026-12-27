@@ -2153,6 +2153,7 @@ public partial class MainWindowViewModel : ObservableObject
     /// </summary>
     private void RefreshBackendUi()
     {
+        var previousSystem = _chipSystem;
         var leavingAur = _activeBackend == Backend.Aur;
         if (_activeBackend is { } active && !IsOtherBackendEnabled(active))
         {
@@ -2185,6 +2186,18 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowEmpty));
         if (_sidebarItems.TryGetValue("aur", out var aurNav))
             aurNav.IsVisible = _aurEnabled && SystemBackend == Backend.Pacman;
+        if (previousSystem is { } oldSystem && oldSystem != SystemBackend)
+        {
+            OnPropertyChanged(nameof(ShowMaintenanceOrphans));
+            MaintenanceHistory = new HistoryViewModel(SystemBackend, _tagStore);
+            MaintenanceCache = new CacheViewModel(_manager, refreshOnCreate: false);
+            OnPropertyChanged(nameof(MaintenanceHistory));
+            OnPropertyChanged(nameof(MaintenanceCache));
+            if (!ShowMaintenanceOrphans && MaintenanceTabIndex == 0)
+                MaintenanceTabIndex = 1;
+            if (IsMaintenanceScope)
+                _ = LoadMaintenanceAsync();
+        }
         NotifyScopeUi();
     }
 
