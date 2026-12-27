@@ -112,6 +112,7 @@ if command -v bsdtar >/dev/null 2>&1; then
         cd "$ROOTDIR"
         find . -mindepth 1 ! -name .MTREE -printf '%P\0' |
             LANG=C bsdtar -cnf - --format=mtree \
+                --uid 0 --gid 0 --uname root --gname root \
                 --options='!all,use-set,type,uid,gid,mode,time,size,sha256,link' \
                 --null --files-from - --exclude .MTREE |
             gzip -c -f -n > .MTREE
@@ -130,7 +131,9 @@ FILES=(.PKGINFO .BUILDINFO .INSTALL)
 FILES+=(usr)
 (
     cd "$ROOTDIR"
-    LANG=C bsdtar --no-fflags --no-read-sparse -cf - "${FILES[@]}" |
+    LANG=C bsdtar --no-fflags --no-read-sparse \
+        --uid 0 --gid 0 --uname root --gname root \
+        -cf - "${FILES[@]}" |
         zstd -q -f -T0 -19 -o "$PKG"
 )
 zstd -t "$PKG" >/dev/null
