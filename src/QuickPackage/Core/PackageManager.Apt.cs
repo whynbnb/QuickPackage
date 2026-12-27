@@ -818,20 +818,54 @@ public sealed partial class PackageManager
             cancellationToken, logOutput: false).ConfigureAwait(false);
         if (!run.Ok)
             return fallback;
+
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var rawLine in run.Output.Split('\n'))
         {
             var line = rawLine.Trim();
-            if (!line.StartsWith("Dir::Cache::archives", StringComparison.Ordinal))
+            if (line.Length == 0 || line[0] == '#')
                 continue;
-            var value = line["Dir::Cache::archives".Length..]
-                .Trim()
-                .TrimEnd(';')
-                .Trim()
-                .Trim('"');
+            var space = line.IndexOfAny([' ', '\t']);
+            if (space <= 0)
+                continue;
+            var key = line[..space];
+            var value = line[(space + 1)..].Trim();
+            if (value.EndsWith(';'))
+                value = value[..^1].Trim();
+            if (value.Length >= 2 && value[0] == '"' && value[^1] == '"')
+                value = value[1..^1];
             if (value.Length > 0)
-                return value;
+                values[key] = value;
         }
-        return fallback;
+
+        if (!values.TryGetValue("Dir::Cache::archives", out var archives)
+            || archives.Length == 0)
+        {
+            return fallback;
+        }
+        try
+        {
+            // apt-config dump prints raw config values, which are commonly
+            // relative to their parent directory (for example "archives/"
+            // under Dir::Cache). Resolve the chain against Dir before use.
+            if (Path.IsPathRooted(archives))
+                return Path.GetFullPath(archives);
+            var root = values.TryGetValue("Dir", out var dir) && dir.Length > 0
+                ? dir
+                : "/";
+            var cache = values.TryGetValue("Dir::Cache", out var cacheValue)
+                && cacheValue.Length > 0
+                ? cacheValue
+                : "var/cache/apt/";
+            var cachePath = Path.IsPathRooted(cache)
+                ? cache
+                : Path.Combine(root, cache);
+            return Path.GetFullPath(Path.Combine(cachePath, archives));
+        }
+        catch
+        {
+            return fallback;
+        }
     }
 
     private static List<CachedPackage> GetAptCachedVersions(Package package, string cache)
