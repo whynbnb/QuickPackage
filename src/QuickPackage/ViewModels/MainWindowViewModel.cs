@@ -85,6 +85,8 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _repoBaselineLoaded;
     private bool _repoBaselineLoading;
     private bool _repoBaselineFailed;
+    private CancellationTokenSource? _repoBaselineCts;
+    private int _repoBaselineGeneration;
 
     /// <summary>The Arch Linux Archive only carries x86_64 repositories.</summary>
     private static bool SupportsRepoBaseline
@@ -1209,6 +1211,8 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (_suppressRepoNewChange)
             return;
+        if (value is { Value: not "any" })
+            _repoBaselineFailed = false;
         EnsureRepoBaseline();
         ApplyFilter();
         SyncFilterSelection();
@@ -1369,9 +1373,13 @@ public partial class MainWindowViewModel : ObservableObject
         // same session, so the next comparison uses a fresh reference date.
         _repoBaselineLoaded = false;
         _repoBaselineNames = null;
+        _repoBaselineCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _repoBaselineCts = cts;
+        var generation = ++_repoBaselineGeneration;
         _repoBaselineLoading = true;
         StatusMessage = Loc.T("Loading repository history…");
-        _ = LoadRepoBaselineAsync();
+        _ = LoadRepoBaselineAsync(generation, cts);
     }
 
     private HashSet<string> CurrentOfficialNames()
@@ -1382,8 +1390,10 @@ public partial class MainWindowViewModel : ObservableObject
             .Select(item => item.Model.Name)
             .ToHashSet(StringComparer.Ordinal);
 
-    private async Task LoadRepoBaselineAsync()
+    private async Task LoadRepoBaselineAsync(
+        int generation, CancellationTokenSource cts)
     {
+        var token = cts.Token;
         var repositories = _all
             .Where(item => item.Model.Backend == Backend.Pacman)
             .Select(item => item.Model.Origin)
@@ -1394,7 +1404,11 @@ public partial class MainWindowViewModel : ObservableObject
         if (repositories.Count == 0)
         {
             // No package list yet; a later refresh retries the download.
-            _repoBaselineLoading = false;
+            if (generation == _repoBaselineGeneration)
+                _repoBaselineLoading = false;
+            if (ReferenceEquals(_repoBaselineCts, cts))
+                _repoBaselineCts = null;
+            cts.Dispose();
             return;
         }
         var currentNames = CurrentOfficialNames();
@@ -1402,7 +1416,9 @@ public partial class MainWindowViewModel : ObservableObject
         try
         {
             var baseline = await RepoBaseline.LoadOrFetchAsync(
-                _online, date, repositories, currentNames, CancellationToken.None);
+                _online, date, repositories, currentNames, token);
+            if (generation != _repoBaselineGeneration || token.IsCancellationRequested)
+                return;
             _repoBaselineNames = baseline.Names;
             _repoBaselineRepos.Clear();
             _repoBaselineRepos.UnionWith(baseline.Repos);
@@ -1410,20 +1426,31 @@ public partial class MainWindowViewModel : ObservableObject
             _repoBaselineLoaded = baseline.Repos.Count > 0;
             _repoBaselineFailed = !_repoBaselineLoaded;
         }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
         catch
         {
-            _repoBaselineFailed = true;
+            if (generation == _repoBaselineGeneration)
+                _repoBaselineFailed = true;
         }
         finally
         {
-            _repoBaselineLoading = false;
-            StatusMessage = _repoBaselineLoaded
-                ? Loc.T("Repository history loaded")
-                : Loc.T("Could not load repository history");
-            ApplyFilter();
-            SyncFilterSelection();
-            UpdateCounters();
-            NotifyFilterState();
+            if (generation == _repoBaselineGeneration)
+            {
+                _repoBaselineLoading = false;
+                StatusMessage = _repoBaselineLoaded
+                    ? Loc.T("Repository history loaded")
+                    : Loc.T("Could not load repository history");
+                ApplyFilter();
+                SyncFilterSelection();
+                UpdateCounters();
+                NotifyFilterState();
+            }
+            if (ReferenceEquals(_repoBaselineCts, cts))
+                _repoBaselineCts = null;
+            cts.Dispose();
         }
     }
 
@@ -2981,6 +3008,7 @@ public partial class MainWindowViewModel : ObservableObject
         _operationCts = cts;
         CancelRemoteSearch();
         StatusMessage = Loc.T("Loading package lists…");
+        _repoBaselineFailed = false;
         try
         {
             // Detect desktop applications while the package lists load: the
@@ -4622,14 +4650,20 @@ public partial class MainWindowViewModel : ObservableObject
         if (enableRepoNew != _enableRepoNewFilter)
         {
             _enableRepoNewFilter = enableRepoNew;
+            _repoBaselineGeneration++;
+            _repoBaselineCts?.Cancel();
+            _repoBaselineCts = null;
+            _repoBaselineLoading = false;
+            _repoBaselineFailed = false;
+            _repoBaselineLoaded = false;
+            _repoBaselineNames = null;
+            _repoBaselineSeenNames = null;
+            _repoBaselineRepos.Clear();
             if (!enableRepoNew)
             {
                 _suppressRepoNewChange = true;
                 SelectedRepoNewOption = RepoNewOptions[0];
                 _suppressRepoNewChange = false;
-                _repoBaselineLoaded = false;
-                _repoBaselineNames = null;
-                _repoBaselineSeenNames = null;
             }
             OnPropertyChanged(nameof(ShowRepoNewFilter));
             ApplyFilter();
